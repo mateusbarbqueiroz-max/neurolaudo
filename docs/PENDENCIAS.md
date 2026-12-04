@@ -40,6 +40,13 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 
 ## Feito
 
+- Revisão do código do complemento (04/12/2026): 7 correções. Painel do ASPECTS: mostra para que
+  exame vai a pontuação e não a guarda se a janela da frente for de outro exame ou se não houver exame
+  identificado. Medida sem exame identificado avisa que não entrou no texto para o laudo; o texto para o
+  laudo, com uma série sem exame na frente, mostra o último exame medido, com aviso. Mensagem do
+  espaçamento entre cortes com os números certos; série grande demais recusada com mensagem, em vez de
+  derrubar o IsiX; abertura automática sem abrir uma série a mais quando uma série do protocolo falha.
+  Conferido em Linux (91 testes).
 - Texto para o laudo (22/11/2026): comando em **Plugins > ROI Tools** que junta as frases das medidas
   (linha média, ABC/2, ASPECTS, Evans) e da volumetria do exame aberto, uma por linha, para colar no
   Laudite. Copiar leva só as frases; avisos ficam fora. Só na memória, nada gravado. Frases provisórias,

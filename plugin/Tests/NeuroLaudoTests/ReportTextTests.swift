@@ -145,14 +145,78 @@ final class ReportTextTests: XCTestCase {
         h.addViewer(study: "study-1")
         try h.context.stubRun(NeuroLaudoPlugin.Command.aspects)
         XCTAssertEqual(h.presenter.aspectsStudy, "study-1")
+        // O painel diz para onde vai a pontuação.
+        let opening = try XCTUnwrap(h.presenter.aspectsNote)
+        XCTAssertTrue(opening.hasPrefix("Vai para o texto para o laudo do exame"), opening)
         let sentence = try Aspects.summary(affected: ["I", "M2"], side: .left)
-        h.presenter.aspectsChange?(sentence)
+        XCTAssertEqual(h.presenter.aspectsChange?(sentence), opening)
         try h.context.stubRun(NeuroLaudoPlugin.Command.reportText)
         XCTAssertEqual(h.presenter.shown.last?.copyText, sentence)
         // Limpar o painel tira o ASPECTS do texto.
-        h.presenter.aspectsChange?(nil)
+        _ = h.presenter.aspectsChange?(nil)
         try h.context.stubRun(NeuroLaudoPlugin.Command.reportText)
         XCTAssertEqual(h.presenter.shown.last?.copyText, "")
+        }
+    }
+
+    func testAspectsIsNotSavedWhileAnotherStudyIsInFront() throws {
+        try onMain { h in
+        h.addViewer(study: "study-1")
+        try h.context.stubRun(NeuroLaudoPlugin.Command.aspects)
+        // O usuário deixa o painel aberto e passa para outro exame.
+        h.addViewer(study: "study-2", series: "series-2")
+        let note = try XCTUnwrap(h.presenter.aspectsChange?(try Aspects.summary(affected: ["M2"], side: .right)))
+        XCTAssertTrue(note.hasPrefix("A janela da frente é de outro exame"), note)
+        XCTAssertNil(h.plugin.reports.book(for: "study-1"))
+        XCTAssertNil(h.plugin.reports.book(for: "study-2"))
+        // De volta ao exame do painel, a mudança seguinte é guardada nele.
+        h.context.stubViewers.removeLast()
+        let sentence = try Aspects.summary(affected: ["M2", "M3"], side: .right)
+        _ = h.presenter.aspectsChange?(sentence)
+        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.text, sentence)
+        }
+    }
+
+    func testAspectsWithoutAStudySaysThatNothingIsSaved() throws {
+        try onMain { h in
+        try h.context.stubRun(NeuroLaudoPlugin.Command.aspects)     // nenhuma série aberta
+        XCTAssertNil(h.presenter.aspectsStudy)
+        XCTAssertTrue(try XCTUnwrap(h.presenter.aspectsNote).hasPrefix("Nenhum exame identificado"))
+        // Abrir o exame depois não muda o painel: é preciso chamar o ASPECTS de novo.
+        h.addViewer(study: "study-1")
+        let note = try XCTUnwrap(h.presenter.aspectsChange?(try Aspects.summary(affected: ["C"], side: .left)))
+        XCTAssertTrue(note.hasPrefix("Nenhum exame identificado"), note)
+        XCTAssertNil(h.plugin.reports.lastStudy)
+        }
+    }
+
+    func testMeasureOfASeriesWithoutStudySaysItWasNotSaved() throws {
+        try onMain { h in
+        let viewer = h.addViewer(study: nil)
+        h.addLine(viewer, 40, 200, 160, 200)
+        h.addLine(viewer, 80, 180, 122, 180)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.evans)
+        let shown = try XCTUnwrap(h.presenter.shown.last)
+        XCTAssertTrue(shown.text.hasSuffix(ReportCommands.notRecordedNote), shown.text)
+        // Copiar continua levando só a medida.
+        let copied = try XCTUnwrap(shown.copyText)
+        XCTAssertTrue(copied.hasPrefix("Índice de Evans"), copied)
+        XCTAssertFalse(copied.contains(ReportCommands.notRecordedNote))
+        XCTAssertNil(h.plugin.reports.lastStudy)
+        }
+    }
+
+    func testFrontWindowWithoutStudyShowsTheLastMeasuredStudyWithANote() throws {
+        try onMain { h in
+        let viewer = h.addViewer()
+        h.addLine(viewer, 40, 200, 160, 200)
+        h.addLine(viewer, 80, 180, 122, 180)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.evans)
+        let loose = h.addViewer(study: nil, series: "loose")
+        try h.context.stubRun(NeuroLaudoPlugin.Command.reportText, viewer: loose)
+        let outcome = try XCTUnwrap(h.presenter.shown.last)
+        XCTAssertEqual(outcome.copyText, evans)
+        XCTAssertTrue(outcome.text.contains(ReportCommands.unidentifiedFrontNote), outcome.text)
         }
     }
 

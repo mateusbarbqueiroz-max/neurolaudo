@@ -745,6 +745,8 @@ public struct IsiXStudyQuery: Hashable, Sendable {
     public var stubSelection = IsiXDatabaseSelection()
     /// As séries abertas por `openViewer(forSeries:)`, na ordem.
     public var stubOpened: [String] = []
+    /// Séries que o IsiX não consegue abrir (para testar falhas no meio de um protocolo).
+    public var stubUnopenable: Set<String> = []
     /// Os pedidos feitos a `writeDerivedSeries`, com os arquivos devolvidos.
     public var stubWritten: [(request: IsiXDerivedSeriesRequest, files: [URL])] = []
     weak var stubContext: IsiXPluginContext?
@@ -783,6 +785,7 @@ public struct IsiXStudyQuery: Hashable, Sendable {
         guard let series = stubSeries.first(where: { $0.seriesInstanceUID == seriesInstanceUID }) else {
             throw IsiXPluginError.notFound(seriesInstanceUID)
         }
+        if stubUnopenable.contains(seriesInstanceUID) { throw IsiXPluginError.notFound(seriesInstanceUID) }
         stubOpened.append(seriesInstanceUID)
         let geometry = IsiXImageGeometry(columns: 256, rows: 256, columnSpacing: 1, rowSpacing: 1,
                                          imagePosition: IsiXVector3(x: 0, y: 0, z: 0),

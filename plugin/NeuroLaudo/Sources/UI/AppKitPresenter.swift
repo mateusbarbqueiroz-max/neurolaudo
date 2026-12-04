@@ -87,11 +87,13 @@ import AppKit
         }
     }
 
-    func showAspects(for study: String?, onChange: @escaping @MainActor @Sendable (String?) -> Void) {
+    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (String?) -> String) {
         if aspectsPanel == nil { aspectsPanel = AspectsPanelController() }
-        if study != aspectsStudy { aspectsPanel?.reset() }
+        // Outro exame, ou nenhum identificado: começa do zero.
+        if study == nil || study != aspectsStudy { aspectsPanel?.reset() }
         aspectsStudy = study
         aspectsPanel?.onChange = onChange
+        aspectsPanel?.note = note
         aspectsPanel?.showWindow(nil)
         aspectsPanel?.window?.makeKeyAndOrderFront(nil)
     }
@@ -110,11 +112,19 @@ import AppKit
     private let sidePopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let scoreLabel = NSTextField(labelWithString: "ASPECTS 10")
     private let sentenceLabel = NSTextField(wrappingLabelWithString: "")
-    /// Avisado a cada mudança feita pelo usuário (a frase) e quando ele limpa o painel (`nil`).
-    var onChange: (@MainActor @Sendable (String?) -> Void)?
+    private let noteLabel = NSTextField(wrappingLabelWithString: "")
+    /// Avisado a cada mudança feita pelo usuário (a frase) e quando ele limpa o painel (`nil`);
+    /// devolve o aviso a mostrar (para que exame foi a pontuação, ou por que não foi guardada).
+    var onChange: (@MainActor @Sendable (String?) -> String)?
+
+    /// O aviso embaixo do painel.
+    var note: String {
+        get { noteLabel.stringValue }
+        set { noteLabel.stringValue = newValue }
+    }
 
     init() {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: 400),
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: 470),
                             styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: true)
         panel.title = "ASPECTS"
         panel.isFloatingPanel = true
@@ -155,6 +165,8 @@ import AppKit
         scoreLabel.font = NSFont.boldSystemFont(ofSize: 20)
         sentenceLabel.preferredMaxLayoutWidth = 400
         sentenceLabel.isSelectable = true
+        noteLabel.preferredMaxLayoutWidth = 400
+        noteLabel.textColor = .secondaryLabelColor
 
         let copyButton = NSButton(title: "Copiar frase", target: self, action: #selector(copySentence(_:)))
         let clearButton = NSButton(title: "Limpar", target: self, action: #selector(clear(_:)))
@@ -163,7 +175,7 @@ import AppKit
         buttons.spacing = 12
 
         let hint = NSTextField(labelWithString: "Marque as regiões com sinais de isquemia precoce:")
-        let stack = NSStackView(views: [sidePopup, hint, columns, scoreLabel, sentenceLabel, buttons])
+        let stack = NSStackView(views: [sidePopup, hint, columns, scoreLabel, sentenceLabel, buttons, noteLabel])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
@@ -193,17 +205,17 @@ import AppKit
 
     @objc private func changed(_ sender: Any?) {
         update()
-        onChange?(sentenceLabel.stringValue)
+        if let onChange { note = onChange(sentenceLabel.stringValue) }
     }
 
     @objc private func copySentence(_ sender: Any?) {
         AppKitPresenter.copy(sentenceLabel.stringValue)
-        onChange?(sentenceLabel.stringValue)
+        if let onChange { note = onChange(sentenceLabel.stringValue) }
     }
 
     @objc private func clear(_ sender: Any?) {
         reset()
-        onChange?(nil)
+        if let onChange { note = onChange(nil) }
     }
 }
 #endif

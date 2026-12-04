@@ -61,6 +61,24 @@ final class VolumeGridTests: XCTestCase {
         XCTAssertEqual(grid.position(column: 3, row: 0, slice: 0).x, 97, accuracy: 1e-9)
     }
 
+    func testUnevenSpacingNamesTheUsualGapAndTheOddOne() {
+        var missing = sagittalSeries()
+        missing.remove(at: 2)
+        XCTAssertThrowsError(try VolumeGrid.make(missing)) { error in
+            guard case .unevenSpacing(let expected, let found) = error as? VolumeGridError else { return XCTFail("\(error)") }
+            // Um corte faltando: o espaço entre os vizinhos dele é o dobro do comum.
+            XCTAssertEqual(found, 2 * expected, accuracy: 1e-6)
+        }
+    }
+
+    func testSeriesTooLargeForTheFileIsRefused() {
+        var wide = sagittalSeries()
+        for n in wide.indices { wide[n].columns = 40_000 }
+        XCTAssertThrowsError(try VolumeGrid.make(wide)) {
+            XCTAssertEqual($0 as? VolumeGridError, .tooLarge(columns: 40_000, rows: wide[0].rows, slices: wide.count))
+        }
+    }
+
     func testProblemsInTheSeriesAreRefused() {
         XCTAssertThrowsError(try VolumeGrid.make([sagittalSeries()[0]])) {
             XCTAssertEqual($0 as? VolumeGridError, .tooFewSlices(1))

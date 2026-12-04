@@ -16,9 +16,10 @@ import IsiXPluginKit
     func show(_ outcome: MeasureOutcome, in window: NSWindow?)
     /// Pergunta em quantos cortes o hematoma aparece; `nil` se o usuário cancelou.
     func askSliceCount(intervalMM: Double, in window: NSWindow?, completion: @escaping @MainActor @Sendable (Double?) -> Void)
-    /// Abre o painel do ASPECTS do exame `study`. `onChange` recebe a frase a cada mudança do usuário,
-    /// ou `nil` quando ele limpa o painel.
-    func showAspects(for study: String?, onChange: @escaping @MainActor @Sendable (String?) -> Void)
+    /// Abre o painel do ASPECTS do exame `study`, com o aviso `note` (para que exame vai a pontuação).
+    /// `onChange` recebe a frase a cada mudança do usuário, ou `nil` quando ele limpa o painel, e devolve
+    /// o novo aviso.
+    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (String?) -> String)
     /// Fecha o que estiver aberto, ao desativar o complemento.
     func closeAll()
 }
@@ -29,8 +30,9 @@ import IsiXPluginKit
     var sliceCountAnswer: Double?
     var aspectsRequests = 0
     var aspectsStudy: String?
+    var aspectsNote: String?
     /// O que o painel do ASPECTS chamaria; os testes o chamam no lugar do usuário.
-    var aspectsChange: (@MainActor @Sendable (String?) -> Void)?
+    var aspectsChange: (@MainActor @Sendable (String?) -> String)?
 
     func show(_ outcome: MeasureOutcome, in window: NSWindow?) { shown.append(outcome) }
 
@@ -38,9 +40,10 @@ import IsiXPluginKit
         completion(sliceCountAnswer)
     }
 
-    func showAspects(for study: String?, onChange: @escaping @MainActor @Sendable (String?) -> Void) {
+    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (String?) -> String) {
         aspectsRequests += 1
         aspectsStudy = study
+        aspectsNote = note
         aspectsChange = onChange
     }
 
@@ -244,26 +247,36 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
                                          requirement: .none)) { [weak self] invocation in
             guard let self, let context = self.context else { return }
             let study = ReportCommands.study(of: invocation.viewer ?? (try? context.frontmostViewer()))
-            self.presenter?.showAspects(for: study) { [weak self] sentence in
-                guard let self, let study else { return }
-                self.recordAspects(sentence, study: study)
+            let label = study.flatMap { ReportCommands.examLabel($0, database: try? context.database()) }
+            let note = ReportCommands.aspectsNote(ReportCommands.aspectsDestination(panel: study, front: study), label: label)
+            self.presenter?.showAspects(for: study, note: note) { [weak self] sentence in
+                self?.aspectsChanged(sentence, panelStudy: study, label: label) ?? ""
             }
         }
         try context.register(IsiXCommand(id: Command.reportText, title: "Texto para o laudo (medidas deste exame)",
                                          placement: .roiTools, requirement: .none)) { [weak self] invocation in
             guard let self, let context = self.context else { return }
-            // O exame da série aberta; sem série aberta, o último exame medido.
+            // O exame da série aberta; sem série aberta (ou sem exame identificado), o último exame medido.
             let viewer = invocation.viewer ?? (try? context.frontmostViewer())
-            let study = viewer == nil ? self.reports.lastStudy : ReportCommands.study(of: viewer)
-            let outcome = ReportCommands.outcome(study: study, store: self.reports, database: try? context.database())
+            let target = ReportCommands.textStudy(viewer: viewer, store: self.reports)
+            let outcome = ReportCommands.outcome(study: target.study, store: self.reports,
+                                                 database: try? context.database(), note: target.note)
             self.presenter?.show(outcome, in: invocation.parentWindow)
         }
     }
 
     /// Mostra o resultado de uma medida e guarda a frase dela no texto para o laudo do exame.
     private func present(_ outcome: MeasureOutcome, study: String?, in window: NSWindow?) {
-        if let entry = outcome.entry, let study { reports.record(entry, study: study) }
-        presenter?.show(outcome, in: window)
+        presenter?.show(ReportCommands.record(outcome, study: study, in: &reports), in: window)
+    }
+
+    /// Uma mudança no painel do ASPECTS, aberto no exame `panelStudy`: guarda a frase se a janela da frente
+    /// ainda for desse exame (ou se não houver janela) e devolve o aviso que o painel mostra.
+    private func aspectsChanged(_ sentence: String?, panelStudy: String?, label: String?) -> String {
+        let front = ReportCommands.study(of: try? context?.frontmostViewer())
+        let destination = ReportCommands.aspectsDestination(panel: panelStudy, front: front)
+        if case .study(let study) = destination { recordAspects(sentence, study: study) }
+        return ReportCommands.aspectsNote(destination, label: label)
     }
 
     private func recordAspects(_ sentence: String?, study: String) {

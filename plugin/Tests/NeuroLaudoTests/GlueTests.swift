@@ -35,7 +35,7 @@ import IsiXPluginKit
     }
 
     @discardableResult
-    func addViewer(modality: String = "CT", study: String = "study-1", series: String = "series-1",
+    func addViewer(modality: String = "CT", study: String? = "study-1", series: String = "series-1",
                            description: String = "CRANIO", spacing: Double = 1, interval: Double = 5) -> IsiXViewer {
         let viewer = IsiXViewer(stubSeries: IsiXSeriesSummary(stubSliceCount: 40, currentSlice: 20, studyInstanceUID: study,
                                                               seriesInstanceUID: series, seriesDescription: description,

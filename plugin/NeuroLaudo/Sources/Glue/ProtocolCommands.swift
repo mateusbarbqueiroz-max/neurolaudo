@@ -52,13 +52,15 @@ extension StudyInfo {
     static func openArrived(studyUID: String, context: IsiXPluginContext) throws -> [String] {
         let database = try context.database()
         let before = openSeriesUIDs(context)
-        if (try? apply(nil, context: context, studyUID: studyUID)) != nil {
-            let opened = openSeriesUIDs(context).subtracting(before)
-            return try database.series(inStudy: studyUID).filter { opened.contains($0.seriesInstanceUID) }
-                .map { $0.seriesDescription ?? "" }
-        }
+        let protocolWorked = (try? apply(nil, context: context, studyUID: studyUID)) != nil
+        let now = openSeriesUIDs(context)
+        let opened = now.subtracting(before)
         let series = try database.series(inStudy: studyUID)
-        if series.contains(where: { before.contains($0.seriesInstanceUID) }) { return [] }
+        // Se o protocolo abriu alguma série, mesmo falhando depois em outra, o exame já está aberto.
+        if protocolWorked || !opened.isEmpty {
+            return series.filter { opened.contains($0.seriesInstanceUID) }.map { $0.seriesDescription ?? "" }
+        }
+        if series.contains(where: { now.contains($0.seriesInstanceUID) }) { return [] }
         let candidates = series
             .filter { $0.imageCount > 0 && !nonImageModalities.contains(($0.modality ?? "").uppercased()) }
             .sorted { ($0.seriesNumber ?? Int.max) < ($1.seriesNumber ?? Int.max) }

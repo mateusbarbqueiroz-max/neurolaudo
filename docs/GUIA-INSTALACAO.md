@@ -159,6 +159,11 @@ Vale a última medida de cada tipo: medir de novo troca a frase. Nada fica grava
 que o IsiX fecha. As frases ainda são as provisórias do NeuroLaudo; vão seguir as suas
 máscaras quando você mandá-las.
 
+O painel do ASPECTS mostra, embaixo, para que exame vai a pontuação. Se você passar para
+outro exame com o painel aberto, a mudança não é guardada e o painel avisa: chame o ASPECTS
+de novo com o outro exame na frente. Se o IsiX não informar de que exame é a série, a
+medida aparece normalmente, com o aviso de que não entrou no texto para o laudo.
+
 O complemento também abre sozinho, com as séries arrumadas pelo protocolo de
 neuro, o exame que chega pela rede sem ter sido aberto pelo IsiX (por exemplo,
 um exame que o PACS envia por conta própria). O exame do botão do PACS o IsiX

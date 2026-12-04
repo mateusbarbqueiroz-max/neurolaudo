@@ -29,6 +29,7 @@ enum VolumeGridError: Error, Equatable, LocalizedError {
     case orientationMismatch(slice: Int)
     case repeatedPosition(slice: Int)
     case unevenSpacing(expected: Double, found: Double)
+    case tooLarge(columns: Int, rows: Int, slices: Int)
 
     var errorDescription: String? {
         switch self {
@@ -43,6 +44,8 @@ enum VolumeGridError: Error, Equatable, LocalizedError {
         case .unevenSpacing(let expected, let found):
             return "Os cortes não estão igualmente espaçados (\(Fmt.number(expected, decimals: 2)) e "
                 + "\(Fmt.number(found, decimals: 2)) mm): falta algum corte na série."
+        case .tooLarge(let columns, let rows, let slices):
+            return "A série é grande demais para a volumetria (\(columns) × \(rows) pontos, \(slices) cortes)."
         }
     }
 }
@@ -73,6 +76,11 @@ struct VolumeGrid: Equatable, Sendable {
 
     static func make(_ slices: [SliceGeometry]) throws -> VolumeGrid {
         guard slices.count >= 2, let first = slices.first else { throw VolumeGridError.tooFewSlices(slices.count) }
+        // O arquivo NIfTI guarda cada dimensão em 16 bits.
+        let limit = Int(Int16.max)
+        guard first.columns <= limit, first.rows <= limit, slices.count <= limit else {
+            throw VolumeGridError.tooLarge(columns: first.columns, rows: first.rows, slices: slices.count)
+        }
         let rowDir = first.rowDirection
         let colDir = first.columnDirection
         let normal = Vec3(x: rowDir.y * colDir.z - rowDir.z * colDir.y,
@@ -98,8 +106,11 @@ struct VolumeGrid: Equatable, Sendable {
         }
         let step = (along[order[order.count - 1]] - along[order[0]]) / Double(slices.count - 1)
         let tolerance = max(0.02, 0.02 * step)
-        if let uneven = gaps.first(where: { abs($0 - step) > tolerance }) {
-            throw VolumeGridError.unevenSpacing(expected: gaps.min() ?? step, found: uneven)
+        if gaps.contains(where: { abs($0 - step) > tolerance }) {
+            // O espaço comum é a mediana; o que destoa é o mais longe dela (um corte faltando dobra o espaço).
+            let typical = gaps.sorted()[gaps.count / 2]
+            let odd = gaps.max { abs($0 - typical) < abs($1 - typical) } ?? typical
+            throw VolumeGridError.unevenSpacing(expected: typical, found: odd)
         }
         let origin = slices[order[0]].position
         let last = slices[order[order.count - 1]].position
