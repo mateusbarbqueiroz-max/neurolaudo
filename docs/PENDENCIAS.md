@@ -1,6 +1,6 @@
 # Pendências
 
-Atualizado em 22/11/2026.
+Atualizado em 04/12/2026.
 
 ## Situação do Mac
 
@@ -17,7 +17,7 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 | Pendência | Quando | Importância |
 | --- | --- | --- |
 | Instalar o IsiX e o complemento e testar o botão do PACS, seguindo `docs/GUIA-INSTALACAO.md` (IsiX 6.0.7 ou mais novo). Se o IsiX disser que o pedido não foi enviado, conferir no link se está escrito `StudyInstanceUID` (na transcrição de 15/11 veio `StudyInstancrUID`) | Quando houver um Mac com macOS 15+ (amigo ou Mac novo) | Alta: é o teste da Etapa 1 |
-| Usar as medidas em um exame real, desenhando as linhas à mão (Evans, linha média, ABC/2), e abrir o painel do ASPECTS | Junto com o item acima | Média: o cálculo já foi conferido dentro do IsiX com marcas desenhadas pelo complemento; faltam o uso à mão e as telas |
+| Usar as medidas em um exame real, desenhando as linhas à mão (Evans, linha média, ABC/2). No ASPECTS, com dois exames abertos: abrir o painel em um, trazer o outro para a frente, marcar uma região e ver se o painel avisa que a mudança não foi guardada | Junto com o item acima | Média: o cálculo das medidas e o painel do ASPECTS (aviso do exame, frase no texto para o laudo) já foram conferidos dentro do IsiX com o fantoma; faltam o uso à mão, as janelas de resultado das medidas e o caso de dois exames abertos |
 | Mandar ao Claude os nomes das séries do serviço: com os exames reais já no IsiX, abrir **Plugins > Database > Nomes das séries (para ensinar o NeuroLaudo)**, tocar em **Copiar** e colar na conversa. Junto, dizer como gosta de ver a RM de encéfalo e a TC de crânio na tela (quantas janelas e qual série em cada) | Quando o Mac novo chegar e os primeiros exames tiverem passado pelo botão do PACS. Dá para adiantar pelo OsiriX MD, com a página explicativa entregue na conversa de 20/11/2026 | Média: com isso o IsiX passa a abrir o exame do botão já arrumado para neuro, e os nomes não reconhecidos são ensinados ao NeuroLaudo |
 | Mandar 2 ou 3 máscaras de laudo que usa no Laudite (RM de crânio, TC de crânio), sem dados de paciente | Quando puder; não precisa de Mac | Alta para a etapa do laudo |
 | Conferir os valores das janelas de TC (encéfalo 40/80, AVC 40/40, subdural 75/215, osso 600/2800, angio-TC 200/700, partes moles 50/350) | Quando puder | Média |
@@ -46,7 +46,10 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
   laudo, com uma série sem exame na frente, mostra o último exame medido, com aviso. Mensagem do
   espaçamento entre cortes com os números certos; série grande demais recusada com mensagem, em vez de
   derrubar o IsiX; abertura automática sem abrir uma série a mais quando uma série do protocolo falha.
-  Conferido em Linux (91 testes).
+  Conferido em Linux (91 testes) e no servidor Mac: compila e, dentro do IsiX, com o fantoma, o painel
+  mostra para que exame vai a pontuação e marcar M2 leva "ASPECTS 9" ao texto para o laudo
+  (`docs/exemplo-aspects.png`). O painel ficou mais largo (o texto da coluna da direita encostava na
+  borda). Não conferido num Mac: o caso de dois exames abertos (fica para o usuário, na tabela acima).
 - Texto para o laudo (22/11/2026): comando em **Plugins > ROI Tools** que junta as frases das medidas
   (linha média, ABC/2, ASPECTS, Evans) e da volumetria do exame aberto, uma por linha, para colar no
   Laudite. Copiar leva só as frases; avisos ficam fora. Só na memória, nada gravado. Frases provisórias,

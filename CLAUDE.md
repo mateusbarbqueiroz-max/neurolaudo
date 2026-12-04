@@ -114,6 +114,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   vídeo do teste é feito de uma captura por segundo. A tela tem 1024 x 768.
 - Arquivo vazio derruba `gh release upload` de todos os arquivos; artefatos do GitHub não chegam a esta
   sessão (`republicar.yml` os copia para uma versão de teste).
+- AppleScript do teste: `repeat with e in (entire contents of window ...)` não acha nada (o erro some
+  no `try`); ler a lista antes, `set todos to (get entire contents of window ...)`, como no ASPECTS de `isix.yml`.
 - Botão do PACS sem hospital: `engine/scripts/fake_pacs.py` é um PACS de teste (C-FIND com número
   de imagens, C-MOVE); `isix.yml` o usa com um link no formato do hospital.
 - O matplotlib desta sessão usa a fonte Inter por configuração local; as páginas fixam DejaVu Sans
