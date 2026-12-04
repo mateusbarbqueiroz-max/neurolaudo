@@ -396,10 +396,14 @@ jobs:
           /usr/bin/osascript - "M2" 2>&1 <<'EOF' || true
           on run argv
             set codigo to (item 1 of argv) & " "
-            set saida to "caixa nao encontrada: " & codigo
             tell application "System Events"
               tell process "IsiX DICOM Viewer"
-                repeat with e in (entire contents of window "ASPECTS")
+                -- A lista precisa ser lida antes de percorrida: "repeat with e in (entire contents of ...)"
+                -- pede ao macOS "item N de entire contents", que ele não resolve, e o erro some no try.
+                set todos to (get entire contents of window "ASPECTS")
+                set saida to "caixa nao encontrada: " & codigo & " (" & (count todos) & " elementos)"
+                repeat with i from 1 to (count todos)
+                  set e to item i of todos
                   try
                     if (role of e is "AXCheckBox") and ((name of e) starts with codigo) then
                       click e
@@ -408,8 +412,18 @@ jobs:
                     end if
                   end try
                 end repeat
+                if saida starts with "caixa nao" then
+                  repeat with i from 1 to (count todos)
+                    if i > 30 then exit repeat
+                    try
+                      set saida to saida & linefeed & "  elemento " & (role of (item i of todos)) & ": " & ((name of (item i of todos)) as text)
+                    end try
+                  end repeat
+                end if
                 delay 1
-                repeat with e in (entire contents of window "ASPECTS")
+                set todos to (get entire contents of window "ASPECTS")
+                repeat with i from 1 to (count todos)
+                  set e to item i of todos
                   try
                     if role of e is "AXStaticText" then
                       set v to (value of e) as text

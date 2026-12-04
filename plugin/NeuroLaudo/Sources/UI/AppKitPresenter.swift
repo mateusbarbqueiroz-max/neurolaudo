@@ -124,7 +124,7 @@ import AppKit
     }
 
     init() {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: 470),
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 470),
                             styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: true)
         panel.title = "ASPECTS"
         panel.isFloatingPanel = true
