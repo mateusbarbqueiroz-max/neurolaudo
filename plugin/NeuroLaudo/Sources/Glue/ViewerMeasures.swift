@@ -91,6 +91,21 @@ struct HematomaInputs: Sendable {
                               entry: ReportEntry(kind: .evans, sentence: result.summary, styled: ClinicPhrases.evans(result)))
     }
 
+    // MARK: Índice do corpo caloso
+
+    static func callosalIndex(in viewer: IsiXViewer) throws -> MeasureOutcome {
+        let all = try lines(in: viewer)
+        let selected = all.filter(\.roi.isSelected)
+        let chosen = selected.count == 4 ? selected : all
+        let result = try NeuroMeasures.callosalIndex(chosen.map(\.segment))
+        let longest = chosen.max { $0.segment.lengthMM < $1.segment.lengthMM }
+        for line in chosen {
+            rename(line.roi, to: line.roi.id == longest?.roi.id ? "Corpo caloso (AP)" : "Espessura", in: viewer)
+        }
+        return MeasureOutcome(title: "Índice do corpo caloso", text: result.summary,
+                              entry: ReportEntry(kind: .callosal, sentence: result.summary, styled: ClinicPhrases.callosal(result)))
+    }
+
     // MARK: Desvio da linha média
 
     /// Uma linha sobre a linha média ideal e um ponto no septo pelúcido. Sem

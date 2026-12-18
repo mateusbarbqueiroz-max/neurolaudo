@@ -150,9 +150,15 @@ comandos ficam nos menus **Plugins > Image Filters** (janelas), **Plugins > ROI
 Tools** (medidas e texto para o laudo) e **Plugins > Database** (protocolo, comparação e nomes das séries). A ajuda
 está em **Plugins > Others > NeuroLaudo: ajuda**.
 
-**Texto para o laudo.** Depois das medidas (Evans, linha média, ABC/2, ASPECTS) e da
+**Índice do corpo caloso** (para a máscara de esclerose múltipla). No corte sagital
+médio, desenhe quatro linhas: o maior diâmetro anteroposterior do corpo caloso e as
+espessuras do joelho, do corpo e do esplênio. **Plugins > ROI Tools > Índice do corpo
+caloso** usa a mais longa como o diâmetro e divide a soma das outras três por ela
+(Figueira et al., 2007). Se houver outras linhas no corte, selecione as quatro que valem.
+
+**Texto para o laudo.** Depois das medidas (Evans, linha média, ABC/2, ASPECTS, corpo caloso) e da
 volumetria, **Plugins > ROI Tools > Texto para o laudo (medidas deste exame)** junta as
-frases do exame aberto, uma por linha, na ordem: linha média, hematoma, ASPECTS, Evans,
+frases do exame aberto, uma por linha, na ordem: linha média, hematoma, ASPECTS, Evans, corpo caloso,
 volumetria. **Copiar** leva só as frases, para colar no Laudite; os avisos (por exemplo,
 medidas do ABC/2 que não são perpendiculares) aparecem na janela e não vão para o texto.
 Vale a última medida de cada tipo: medir de novo troca a frase. Nada fica gravado depois

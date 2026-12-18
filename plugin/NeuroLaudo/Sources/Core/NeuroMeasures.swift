@@ -6,6 +6,7 @@ import Foundation
 /// Erros com uma frase que o usuário consegue seguir.
 enum MeasureError: Error, Equatable {
     case needsTwoLines(found: Int)
+    case needsFourLines(found: Int)
     case needsLineAndPoint
     case degenerate
     case invalidValue(String)
@@ -17,6 +18,10 @@ extension MeasureError: LocalizedError {
         case .needsTwoLines(let found):
             return "Preciso de duas medidas de comprimento neste corte (encontrei \(found)). "
                 + "Desenhe as duas linhas; se houver mais de duas, selecione as duas que valem."
+        case .needsFourLines(let found):
+            return "Preciso de quatro medidas de comprimento no corte sagital médio (encontrei \(found)): o maior "
+                + "diâmetro anteroposterior do corpo caloso e as espessuras do joelho, do corpo e do esplênio. "
+                + "Se houver mais de quatro, selecione as quatro que valem."
         case .needsLineAndPoint:
             return "Preciso de uma linha sobre a linha média ideal e de um ponto (ou de uma segunda linha) "
                 + "no septo pelúcido, neste corte."
@@ -44,6 +49,20 @@ struct EvansResult: Equatable, Sendable {
         let verdict = isEnlarged ? "acima de 0,30 (sugere ventriculomegalia)" : "dentro do limite de 0,30"
         return "Índice de Evans: \(Fmt.number(index, decimals: 2)), \(verdict). "
             + "Cornos frontais \(Fmt.mm(hornsMM)); diâmetro interno do crânio \(Fmt.mm(skullMM))."
+    }
+}
+
+/// Índice do corpo caloso (Figueira et al., 2007): soma das espessuras do joelho, do corpo e do
+/// esplênio dividida pelo maior diâmetro anteroposterior do corpo caloso, no corte sagital médio.
+struct CallosalIndexResult: Equatable, Sendable {
+    var lengthMM: Double
+    var thicknessesMM: [Double]
+
+    var index: Double { thicknessesMM.reduce(0, +) / lengthMM }
+
+    var summary: String {
+        "Índice do corpo caloso: \(Fmt.number(index, decimals: 2)). Soma das espessuras do joelho, do corpo e do esplênio "
+            + "\(Fmt.mm(thicknessesMM.reduce(0, +))); diâmetro anteroposterior \(Fmt.mm(lengthMM))."
     }
 }
 
@@ -102,6 +121,15 @@ enum NeuroMeasures {
         let a = first.lengthMM, b = second.lengthMM
         guard a > 1e-6, b > 1e-6 else { throw MeasureError.degenerate }
         return EvansResult(hornsMM: min(a, b), skullMM: max(a, b))
+    }
+
+    /// Quatro linhas no corte sagital médio: a mais longa é o diâmetro anteroposterior do corpo caloso,
+    /// as outras três são as espessuras.
+    static func callosalIndex(_ segments: [Segment]) throws -> CallosalIndexResult {
+        guard segments.count == 4 else { throw MeasureError.needsFourLines(found: segments.count) }
+        let lengths = segments.map(\.lengthMM).sorted()
+        guard lengths[0] > 1e-6 else { throw MeasureError.degenerate }
+        return CallosalIndexResult(lengthMM: lengths[3], thicknessesMM: Array(lengths[0..<3]))
     }
 
     /// Duas linhas no corte de maior hematoma (A = a maior, B = a menor) e a

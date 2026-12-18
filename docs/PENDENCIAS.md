@@ -35,11 +35,14 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 | Volumetria: ver se as notas automáticas de qualidade cabem na memória do Mac novo e, se couberem, oferecê-las como conferência extra | Mac novo |
 | Volumetria: ajustar a página de comparação com o exame anterior (palavras, estruturas, limites) | opinião do usuário e primeiro uso em exame real |
 | Volumetria: medir o limite de repetição em idosos e em 1,5 T, se aparecer um banco público com exames repetidos nessas condições | dados públicos |
-| Laudo: frases novas que as máscaras pedem e o NeuroLaudo ainda não calcula (índice do corpo caloso da máscara de EM, MTA de Scheltens, carga lesional) | opinião do usuário |
+| Laudo: frases novas que as máscaras pedem e o NeuroLaudo ainda não calcula (MTA de Scheltens, carga lesional) | opinião do usuário |
 | Lesões de substância branca no FLAIR: o estudo (`docs/LESOES-FLAIR.md`) mostrou que roda num Mac de 16 GB com a versão por fatias. A repetição em 164 exames públicos deu ±2,3 mL no mesmo aparelho e ±4,6 mL entre aparelhos, com mediana de 7,3 mL em voluntários saudáveis. Falta a decisão do usuário sobre a utilidade | opinião do usuário |
 
 ## Feito
 
+- Índice do corpo caloso (18/12/2026), para a máscara estruturada de EM: quatro linhas no corte sagital médio;
+  a frase entra no texto para o laudo ("Índice do corpo caloso (1): 0,40." no Sabin). Conferido em Linux
+  (95 testes); no IsiX, só a compilação no servidor Mac (o autoteste não desenha estas linhas).
 - Texto para o laudo no formato das máscaras (18/12/2026): máscaras do Sabin (9 arquivos) e do DF Star (copiadas
   do Web RIS) recebidas, sem dados de paciente; os textos das máscaras não ficam no repositório, que é público.
   Comando **Clínica do texto para o laudo: Sabin ou DF Star** (DF Star sem escolha); linha média, ABC/2, ASPECTS,

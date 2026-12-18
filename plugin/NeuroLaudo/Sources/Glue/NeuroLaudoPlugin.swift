@@ -65,6 +65,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     enum Command {
         static let evans = "medida-evans"
         static let midline = "medida-linha-media"
+        static let callosal = "medida-corpo-caloso"
         static let hematoma = "medida-abc2"
         static let aspects = "medida-aspects"
         static let reportText = "texto-laudo"
@@ -88,8 +89,11 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         • Desvio da linha média: uma linha sobre a linha média ideal e um ponto no septo pelúcido.
         • Volume de hematoma (ABC/2): duas linhas perpendiculares no corte de maior hematoma.
         • ASPECTS: painel com as dez regiões.
+        • Índice do corpo caloso: no corte sagital médio, quatro linhas, o maior diâmetro anteroposterior \
+        e as espessuras do joelho, do corpo e do esplênio.
         • Texto para o laudo: junta as frases das medidas e da volumetria deste exame, uma por linha, \
         para copiar e colar no Laudite. Vale a última medida de cada tipo; nada fica gravado depois que o IsiX fecha.
+        • Clínica do texto para o laudo: troca o formato das frases entre as máscaras do DF Star e do Sabin.
 
         Exames (menu Plugins › Database):
         • Protocolo de neuro: abre as séries do exame na ordem do protocolo.
@@ -225,6 +229,12 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
                                          requirement: .viewer)) { [weak self] invocation in
             guard let viewer = invocation.viewer else { return }
             self?.present(try ViewerMeasures.evans(in: viewer), study: ReportCommands.study(of: viewer), in: invocation.parentWindow)
+        }
+        try context.register(IsiXCommand(id: Command.callosal, title: "Índice do corpo caloso", placement: .roiTools,
+                                         requirement: .viewer)) { [weak self] invocation in
+            guard let viewer = invocation.viewer else { return }
+            self?.present(try ViewerMeasures.callosalIndex(in: viewer), study: ReportCommands.study(of: viewer),
+                          in: invocation.parentWindow)
         }
         try context.register(IsiXCommand(id: Command.midline, title: "Desvio da linha média", placement: .roiTools,
                                          requirement: .viewer)) { [weak self] invocation in

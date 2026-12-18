@@ -269,4 +269,31 @@ final class ReportTextTests: XCTestCase {
         XCTAssertEqual(h.plugin.clinic, .dfStar)
         }
     }
+
+    // MARK: índice do corpo caloso
+
+    func testCallosalIndexUsesTheLongestLineAsTheLength() throws {
+        let segments = [Segment(start: Vec3(x: 0, y: 0, z: 0), end: Vec3(x: 0, y: 70, z: 0)),
+                        Segment(start: Vec3(x: 0, y: 0, z: 0), end: Vec3(x: 0, y: 0, z: 12)),
+                        Segment(start: Vec3(x: 0, y: 0, z: 0), end: Vec3(x: 0, y: 0, z: 6)),
+                        Segment(start: Vec3(x: 0, y: 0, z: 0), end: Vec3(x: 0, y: 0, z: 10))]
+        let result = try NeuroMeasures.callosalIndex(segments)
+        XCTAssertEqual(result.index, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(ClinicPhrases.callosal(result)[.sabin], "Índice do corpo caloso (1): 0,40.")
+        XCTAssertThrowsError(try NeuroMeasures.callosalIndex(Array(segments.prefix(3))))
+    }
+
+    func testCallosalIndexCommandGoesToTheReportText() throws {
+        try onMain { h in
+        let viewer = h.addViewer(modality: "MR")
+        h.addLine(viewer, 20, 100, 160, 100)    // diâmetro anteroposterior
+        h.addLine(viewer, 30, 90, 30, 114)      // joelho
+        h.addLine(viewer, 90, 95, 90, 107)      // corpo
+        h.addLine(viewer, 150, 90, 150, 110)    // esplênio
+        try h.context.stubRun(NeuroLaudoPlugin.Command.callosal)
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.text).hasPrefix("Índice do corpo caloso: 0,40"))
+        try h.context.stubRun(NeuroLaudoPlugin.Command.reportText)
+        XCTAssertEqual(h.presenter.shown.last?.copyText, "Corpo caloso: índice do corpo caloso de 0,40.")
+        }
+    }
 }

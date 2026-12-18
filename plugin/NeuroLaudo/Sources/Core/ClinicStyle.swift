@@ -53,6 +53,13 @@ enum ClinicPhrases {
                 .dfStar: "Sistema ventricular: \(value) (\(verdict))."]
     }
 
+    /// A máscara estruturada de EM do Sabin tem a linha "Índice do corpo caloso (1):", com a referência (1).
+    static func callosal(_ r: CallosalIndexResult) -> [ClinicStyle: String] {
+        let value = Fmt.number(r.index, decimals: 2)
+        return [.sabin: "Índice do corpo caloso (1): \(value).",
+                .dfStar: "Corpo caloso: índice do corpo caloso de \(value)."]
+    }
+
     /// A máscara de protocolo AVC do Sabin tem a linha "ASPECTS:"; o DF Star usa o mesmo formato de campo.
     static func aspects(affected: Set<String>, side: BrainSide) throws -> [ClinicStyle: String] {
         let value = try Aspects.score(affected: affected)
