@@ -17,6 +17,7 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 | Pendência | Quando | Importância |
 | --- | --- | --- |
 | Instalar o IsiX e o complemento e testar o botão do PACS, seguindo `docs/GUIA-INSTALACAO.md` (IsiX 6.0.7 ou mais novo). Se o IsiX disser que o pedido não foi enviado, conferir no link se está escrito `StudyInstanceUID` (na transcrição de 15/11 veio `StudyInstancrUID`) | Quando houver um Mac com macOS 15+ (amigo ou Mac novo) | Alta: é o teste da Etapa 1 |
+| Responder ao Thales (pedido 48 do IsiX, fechado por ele): só depois do teste do botão do PACS no hospital, item acima. O rascunho em inglês está na conversa de 18/12/2026; nada foi publicado | Depois do item acima | Média: ele pediu o teste dos links na versão nova |
 | Usar as medidas em um exame real, desenhando as linhas à mão (Evans, linha média, ABC/2). No ASPECTS, com dois exames abertos: abrir o painel em um, trazer o outro para a frente, marcar uma região e ver se o painel avisa que a mudança não foi guardada | Junto com o item acima | Média: o cálculo das medidas e o painel do ASPECTS (aviso do exame, frase no texto para o laudo) já foram conferidos dentro do IsiX com o fantoma; faltam o uso à mão, as janelas de resultado das medidas e o caso de dois exames abertos |
 | Mandar ao Claude os nomes das séries do serviço: com os exames reais já no IsiX, abrir **Plugins > Database > Nomes das séries (para ensinar o NeuroLaudo)**, tocar em **Copiar** e colar na conversa. Junto, dizer como gosta de ver a RM de encéfalo e a TC de crânio na tela (quantas janelas e qual série em cada) | Quando o Mac novo chegar e os primeiros exames tiverem passado pelo botão do PACS. Dá para adiantar pelo OsiriX MD, com a página explicativa entregue na conversa de 20/11/2026 | Média: com isso o IsiX passa a abrir o exame do botão já arrumado para neuro, e os nomes não reconhecidos são ensinados ao NeuroLaudo |
 | Ler as frases de exemplo de cada clínica (na conversa de 18/12/2026) e dizer o que mudar | Quando puder; não precisa de Mac | Alta: as frases vão direto para o laudo |
@@ -39,6 +40,11 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 | Lesões de substância branca no FLAIR: o estudo (`docs/LESOES-FLAIR.md`) mostrou que roda num Mac de 16 GB com a versão por fatias. A repetição em 164 exames públicos deu ±2,3 mL no mesmo aparelho e ±4,6 mL entre aparelhos, com mediana de 7,3 mL em voluntários saudáveis. Falta a decisão do usuário sobre a utilidade | opinião do usuário |
 
 ## Feito
+
+- Teste que o Thales pediu, no servidor Mac (18/12/2026, IsiX 6.1.8): links ligados à parte, porta de comandos
+  (XML-RPC) desligada, link no formato do hospital apontando para um PACS de teste. O IsiX buscou o exame
+  (96 imagens), abriu sozinho e, no segundo clique, não buscou de novo. Não apareceu a pergunta "Should I
+  activate it now?". Falta o PACS do hospital, no Mac novo.
 
 - Índice do corpo caloso (18/12/2026), para a máscara estruturada de EM: quatro linhas no corte sagital médio;
   a frase entra no texto para o laudo ("Índice do corpo caloso (1): 0,40." no Sabin). Conferido em Linux
