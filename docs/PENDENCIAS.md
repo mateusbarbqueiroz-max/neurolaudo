@@ -42,7 +42,8 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 
 - Índice do corpo caloso (18/12/2026), para a máscara estruturada de EM: quatro linhas no corte sagital médio;
   a frase entra no texto para o laudo ("Índice do corpo caloso (1): 0,40." no Sabin). Conferido em Linux
-  (95 testes); no IsiX, só a compilação no servidor Mac (o autoteste não desenha estas linhas).
+  (95 testes) e dentro do IsiX no servidor Mac: o autoteste desenha as quatro linhas, confere 0,40 e a frase
+  no texto do Sabin (autoteste 7 de 7). Falta só o uso à mão num exame de verdade, com o Mac novo.
 - Texto para o laudo no formato das máscaras (18/12/2026): máscaras do Sabin (9 arquivos) e do DF Star (copiadas
   do Web RIS) recebidas, sem dados de paciente; os textos das máscaras não ficam no repositório, que é público.
   Comando **Clínica do texto para o laudo: Sabin ou DF Star** (DF Star sem escolha); linha média, ABC/2, ASPECTS,
