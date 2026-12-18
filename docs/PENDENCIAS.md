@@ -44,7 +44,8 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
   do Web RIS) recebidas, sem dados de paciente; os textos das máscaras não ficam no repositório, que é público.
   Comando **Clínica do texto para o laudo: Sabin ou DF Star** (DF Star sem escolha); linha média, ABC/2, ASPECTS,
   Evans e a frase dos hipocampos da volumetria nos dois formatos. Conferido em Linux (93 testes do complemento,
-  44 do motor).
+  44 do motor) e dentro do IsiX no servidor Mac, com o fantoma: o texto sai no formato do DF Star e, depois da
+  troca, no do Sabin, com o ASPECTS e a volumetria já feitos. Linha média, ABC/2 e Evans à mão: só em Linux.
 - Revisão do código do complemento (04/12/2026): 7 correções. Painel do ASPECTS: mostra para que
   exame vai a pontuação e não a guarda se a janela da frente for de outro exame ou se não houver exame
   identificado. Medida sem exame identificado avisa que não entrou no texto para o laudo; o texto para o
