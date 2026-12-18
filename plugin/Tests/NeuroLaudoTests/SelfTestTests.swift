@@ -10,7 +10,7 @@ final class SelfTestTests: XCTestCase {
             let h = try Harness(selfTest: true)
             let viewer = h.addViewer(spacing: 0.8, interval: 2.5)
             let checks = try SelfTest.run(in: viewer)
-            XCTAssertEqual(checks.map(\.name), ["comprimento", "Evans", "linha média", "ABC/2", "janela", "texto para o laudo"])
+            XCTAssertEqual(checks.map(\.name), ["comprimento", "Evans", "linha média", "ABC/2", "corpo caloso", "janela", "texto para o laudo"])
             for check in checks { XCTAssertTrue(check.passed, check.line) }
             XCTAssertTrue(viewer.stubROIs.isEmpty)
             // A janela que estava antes é devolvida.

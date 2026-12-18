@@ -89,7 +89,19 @@ import IsiXPluginKit
                                 + "intervalo entre cortes \(text(inputs.sliceIntervalMM)) mm"))
         clear()
 
-        // 5. Janela: aplicar e ler de volta, depois devolver a que estava.
+        // 5. Índice do corpo caloso: 70 mm de diâmetro e espessuras de 12, 6 e 10 mm = 0,40. Usa o comando inteiro,
+        // que também rotula as linhas.
+        _ = try addLine(20, 150, 90, 150)
+        _ = try addLine(25, 140, 25, 152)
+        _ = try addLine(55, 145, 55, 151)
+        _ = try addLine(85, 140, 85, 150)
+        let callosal = try ViewerMeasures.callosalIndex(in: viewer)
+        let callosalLabelled = try viewer.rois().contains { $0.name == "Corpo caloso (AP)" }
+        checks.append(Check(name: "corpo caloso", passed: callosal.text.hasPrefix("Índice do corpo caloso: 0,40") && callosalLabelled,
+                            detail: callosal.text + (callosalLabelled ? "" : " [marcas não rotuladas]")))
+        clear()
+
+        // 6. Janela: aplicar e ler de volta, depois devolver a que estava.
         let before = try viewer.windowLevel()
         try viewer.setWindowLevel(IsiXWindowLevel(center: 600, width: 2800))
         let after = try viewer.windowLevel()
@@ -97,16 +109,18 @@ import IsiXPluginKit
         checks.append(Check(name: "janela", passed: near(after.center, 600, tolerance: 1) && near(after.width, 2800, tolerance: 1),
                             detail: "lida \(text(after.center))/\(text(after.width)), esperado 600/2800"))
 
-        // 6. Texto para o laudo: as frases das medidas acima, na ordem do laudo, guardadas pelo exame da série.
+        // 7. Texto para o laudo: as frases das medidas acima, na ordem do laudo, guardadas pelo exame da série.
         var book = ReportBook()
         book.record(ReportEntry(kind: .evans, sentence: evans.summary, styled: ClinicPhrases.evans(evans)))
         book.record(midline.entry ?? ReportEntry(kind: .midline, sentence: midline.text))
         book.record(ReportEntry(kind: .hematoma, sentence: hematoma.sentence, warning: hematoma.warning,
                                 styled: ClinicPhrases.hematoma(hematoma)))
+        if let entry = callosal.entry { book.record(entry) }
         let sentences = book.text(for: .sabin).components(separatedBy: "\n")
         let study = ReportCommands.study(of: viewer)
-        let ordered = sentences.count == 3 && (sentences[0].hasPrefix("Desvio") || sentences[0].hasPrefix("Estruturas")) && sentences[1].hasPrefix("Hematoma")
-            && sentences[2].hasPrefix("Índice de Evans")
+        let ordered = sentences.count == 4 && (sentences[0].hasPrefix("Desvio") || sentences[0].hasPrefix("Estruturas"))
+            && sentences[1].hasPrefix("Hematoma") && sentences[2].hasPrefix("Índice de Evans")
+            && sentences[3].hasPrefix("Índice do corpo caloso (1)")
         checks.append(Check(name: "texto para o laudo", passed: ordered && study != nil,
                             detail: "\(sentences.count) frases\(ordered ? " na ordem" : " FORA DE ORDEM"); "
                                 + "exame da série \(study == nil ? "não identificado" : "identificado")"))
