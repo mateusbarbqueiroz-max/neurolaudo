@@ -50,6 +50,8 @@ struct VolumetryResult: Sendable, Equatable {
 
     var summary: [String]
     var reportSentence: String
+    /// A frase no formato das máscaras de cada clínica (os hipocampos), se o motor a mandou.
+    var clinicSentences: [ClinicStyle: String] = [:]
     var warnings: [String]
     var disclaimer: String
     var pages: [Page]
@@ -77,6 +79,7 @@ struct VolumetryResult: Sendable, Equatable {
         let input = root["entrada"] as? [String: Any]
         return VolumetryResult(summary: root["resumo"] as? [String] ?? [],
                                reportSentence: root["frase_laudo"] as? String ?? "",
+                               clinicSentences: parseClinicSentences(root["frase_laudo_clinicas"]),
                                warnings: root["avisos"] as? [String] ?? [],
                                disclaimer: root["aviso"] as? String ?? Volumetry.disclaimer,
                                pages: pages, mapFile: mapFile, mapColumns: columns, mapRows: rows, mapSlices: slices,
@@ -182,6 +185,17 @@ struct VolumetryStored: Sendable, Equatable {
     var comparedWith: String?
     /// A frase para o laudo, com a comparação, se houve.
     var sentence = ""
+    /// A mesma, no formato de cada clínica.
+    var clinicSentences: [ClinicStyle: String] = [:]
+}
+
+/// "frase_laudo_clinicas" do motor: {"sabin": ..., "dfstar": ...}.
+func parseClinicSentences(_ raw: Any?) -> [ClinicStyle: String] {
+    guard let raw = raw as? [String: String] else { return [:] }
+    var out: [ClinicStyle: String] = [:]
+    if let text = raw["sabin"], !text.isEmpty { out[.sabin] = text }
+    if let text = raw["dfstar"], !text.isEmpty { out[.dfStar] = text }
+    return out
 }
 
 enum Volumetry {
@@ -400,6 +414,7 @@ enum Volumetry {
             stored.pages = result.pages.count
             stored.comparedWith = result.comparedWith
             stored.sentence = result.reportSentence
+            stored.clinicSentences = result.clinicSentences
             return (outcome(result), stored)
         } catch is CancellationError {
             return (MeasureOutcome(title: title, text: "Volumetria cancelada. Nada foi gravado no exame."), nil)

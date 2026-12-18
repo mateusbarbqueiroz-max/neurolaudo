@@ -48,3 +48,12 @@ enum Aspects {
         return "ASPECTS \(value) no \(territory) (acometimento de: \(ordered.joined(separator: ", ")))."
     }
 }
+
+/// O que o usuário marcou no painel: as regiões acometidas e o lado.
+struct AspectsChoice: Equatable, Sendable {
+    var affected: Set<String>
+    var side: BrainSide
+
+    var sentence: String { (try? Aspects.summary(affected: affected, side: side)) ?? "" }
+    var styled: [ClinicStyle: String] { (try? ClinicPhrases.aspects(affected: affected, side: side)) ?? [:] }
+}

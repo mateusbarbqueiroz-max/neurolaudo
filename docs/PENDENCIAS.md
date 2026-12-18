@@ -1,6 +1,6 @@
 # Pendências
 
-Atualizado em 04/12/2026.
+Atualizado em 18/12/2026.
 
 ## Situação do Mac
 
@@ -19,7 +19,7 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 | Instalar o IsiX e o complemento e testar o botão do PACS, seguindo `docs/GUIA-INSTALACAO.md` (IsiX 6.0.7 ou mais novo). Se o IsiX disser que o pedido não foi enviado, conferir no link se está escrito `StudyInstanceUID` (na transcrição de 15/11 veio `StudyInstancrUID`) | Quando houver um Mac com macOS 15+ (amigo ou Mac novo) | Alta: é o teste da Etapa 1 |
 | Usar as medidas em um exame real, desenhando as linhas à mão (Evans, linha média, ABC/2). No ASPECTS, com dois exames abertos: abrir o painel em um, trazer o outro para a frente, marcar uma região e ver se o painel avisa que a mudança não foi guardada | Junto com o item acima | Média: o cálculo das medidas e o painel do ASPECTS (aviso do exame, frase no texto para o laudo) já foram conferidos dentro do IsiX com o fantoma; faltam o uso à mão, as janelas de resultado das medidas e o caso de dois exames abertos |
 | Mandar ao Claude os nomes das séries do serviço: com os exames reais já no IsiX, abrir **Plugins > Database > Nomes das séries (para ensinar o NeuroLaudo)**, tocar em **Copiar** e colar na conversa. Junto, dizer como gosta de ver a RM de encéfalo e a TC de crânio na tela (quantas janelas e qual série em cada) | Quando o Mac novo chegar e os primeiros exames tiverem passado pelo botão do PACS. Dá para adiantar pelo OsiriX MD, com a página explicativa entregue na conversa de 20/11/2026 | Média: com isso o IsiX passa a abrir o exame do botão já arrumado para neuro, e os nomes não reconhecidos são ensinados ao NeuroLaudo |
-| Mandar 2 ou 3 máscaras de laudo que usa no Laudite (RM de crânio, TC de crânio), sem dados de paciente | Quando puder; não precisa de Mac | Alta para a etapa do laudo |
+| Ler as frases de exemplo de cada clínica (na conversa de 18/12/2026) e dizer o que mudar | Quando puder; não precisa de Mac | Alta: as frases vão direto para o laudo |
 | Conferir os valores das janelas de TC (encéfalo 40/80, AVC 40/40, subdural 75/215, osso 600/2800, angio-TC 200/700, partes moles 50/350) | Quando puder | Média |
 | Ver os exemplos da volumetria (`docs/exemplo-volumetria.png`, `docs/exemplo-conferencia.png`, `docs/volumetria-no-isix.png`, `docs/exemplo-comparacao.png`, `docs/exemplo-texto-laudo.png`) e dizer o que mudar: estruturas, ordem, cores, palavras, frase para o laudo | Quando puder; não precisa de Mac | Média: é a hora mais barata de mudar |
 | Instalar o motor de volumetria (Passo 8 do guia) e rodar em um T1 volumétrico; conferir o mapa colorido e contar o tempo que levou | Quando houver o Mac novo | Alta para a volumetria: é o primeiro teste em exame real |
@@ -35,11 +35,16 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 | Volumetria: ver se as notas automáticas de qualidade cabem na memória do Mac novo e, se couberem, oferecê-las como conferência extra | Mac novo |
 | Volumetria: ajustar a página de comparação com o exame anterior (palavras, estruturas, limites) | opinião do usuário e primeiro uso em exame real |
 | Volumetria: medir o limite de repetição em idosos e em 1,5 T, se aparecer um banco público com exames repetidos nessas condições | dados públicos |
-| Laudo: o usuário dita no Laudite, com máscaras e frases prontas. Já existe o comando **Texto para o laudo** (frases provisórias das medidas e da volumetria do exame, prontas para colar); falta pôr as frases no formato das máscaras dele | máscaras do usuário |
+| Laudo: frases novas que as máscaras pedem e o NeuroLaudo ainda não calcula (índice do corpo caloso da máscara de EM, MTA de Scheltens, carga lesional) | opinião do usuário |
 | Lesões de substância branca no FLAIR: o estudo (`docs/LESOES-FLAIR.md`) mostrou que roda num Mac de 16 GB com a versão por fatias. A repetição em 164 exames públicos deu ±2,3 mL no mesmo aparelho e ±4,6 mL entre aparelhos, com mediana de 7,3 mL em voluntários saudáveis. Falta a decisão do usuário sobre a utilidade | opinião do usuário |
 
 ## Feito
 
+- Texto para o laudo no formato das máscaras (18/12/2026): máscaras do Sabin (9 arquivos) e do DF Star (copiadas
+  do Web RIS) recebidas, sem dados de paciente; os textos das máscaras não ficam no repositório, que é público.
+  Comando **Clínica do texto para o laudo: Sabin ou DF Star** (DF Star sem escolha); linha média, ABC/2, ASPECTS,
+  Evans e a frase dos hipocampos da volumetria nos dois formatos. Conferido em Linux (93 testes do complemento,
+  44 do motor).
 - Revisão do código do complemento (04/12/2026): 7 correções. Painel do ASPECTS: mostra para que
   exame vai a pontuação e não a guarda se a janela da frente for de outro exame ou se não houver exame
   identificado. Medida sem exame identificado avisa que não entrou no texto para o laudo; o texto para o

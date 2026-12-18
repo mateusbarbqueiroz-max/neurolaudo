@@ -23,7 +23,7 @@ final class SelfTestTests: XCTestCase {
             let normal = try Harness()
             XCTAssertFalse(normal.context.stubCommands.contains { $0.command.id == NeuroLaudoPlugin.Command.selfTest })
             let ci = try Harness(selfTest: true)
-            XCTAssertEqual(ci.context.stubCommands.count, 19)
+            XCTAssertEqual(ci.context.stubCommands.count, 20)
             let viewer = ci.addViewer()
             try ci.context.stubRun(NeuroLaudoPlugin.Command.selfTestMiddle)
             XCTAssertEqual(try viewer.series().currentSlice, 20)

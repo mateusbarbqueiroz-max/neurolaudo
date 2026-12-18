@@ -17,9 +17,9 @@ import IsiXPluginKit
     /// Pergunta em quantos cortes o hematoma aparece; `nil` se o usuário cancelou.
     func askSliceCount(intervalMM: Double, in window: NSWindow?, completion: @escaping @MainActor @Sendable (Double?) -> Void)
     /// Abre o painel do ASPECTS do exame `study`, com o aviso `note` (para que exame vai a pontuação).
-    /// `onChange` recebe a frase a cada mudança do usuário, ou `nil` quando ele limpa o painel, e devolve
+    /// `onChange` recebe o que foi marcado a cada mudança do usuário, ou `nil` quando ele limpa o painel, e devolve
     /// o novo aviso.
-    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (String?) -> String)
+    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String)
     /// Fecha o que estiver aberto, ao desativar o complemento.
     func closeAll()
 }
@@ -32,7 +32,7 @@ import IsiXPluginKit
     var aspectsStudy: String?
     var aspectsNote: String?
     /// O que o painel do ASPECTS chamaria; os testes o chamam no lugar do usuário.
-    var aspectsChange: (@MainActor @Sendable (String?) -> String)?
+    var aspectsChange: (@MainActor @Sendable (AspectsChoice?) -> String)?
 
     func show(_ outcome: MeasureOutcome, in window: NSWindow?) { shown.append(outcome) }
 
@@ -40,7 +40,7 @@ import IsiXPluginKit
         completion(sliceCountAnswer)
     }
 
-    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (String?) -> String) {
+    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String) {
         aspectsRequests += 1
         aspectsStudy = study
         aspectsNote = note
@@ -68,6 +68,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         static let hematoma = "medida-abc2"
         static let aspects = "medida-aspects"
         static let reportText = "texto-laudo"
+        static let clinicToggle = "texto-laudo-clinica"
         static let protocolAuto = "protocolo-neuro"
         static let comparePrior = "comparar-anterior"
         static let autoOpenToggle = "abrir-ao-chegar"
@@ -113,6 +114,10 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var presenter: Presenting?
     /// Onde ficam as opções. Trocado pelos testes; por padrão, as preferências do IsiX.
     var settings: SettingsStore?
+    /// As opções em uso desde a ativação.
+    private var settingsInUse: SettingsStore?
+    /// A clínica do texto para o laudo (Sabin ou DF Star).
+    var clinic: ClinicStyle { settingsInUse.map(ReportCommands.clinic(in:)) ?? .standard }
     /// Espera da abertura automática (ver AutoOpen). Os testes usam zero.
     var autoOpenDelay: TimeInterval = AutoOpen.defaultDelay
     private var eventObservation: IsiXObservation?
@@ -131,6 +136,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         self.context = context
         if presenter == nil { presenter = PresenterFactory.make() }
         let store = settings ?? DefaultsStore()
+        settingsInUse = store
         autoOpen = AutoOpen(store: store, delay: autoOpenDelay)
 
         try registerWindowCommands(context)
@@ -249,9 +255,14 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             let study = ReportCommands.study(of: invocation.viewer ?? (try? context.frontmostViewer()))
             let label = study.flatMap { ReportCommands.examLabel($0, database: try? context.database()) }
             let note = ReportCommands.aspectsNote(ReportCommands.aspectsDestination(panel: study, front: study), label: label)
-            self.presenter?.showAspects(for: study, note: note) { [weak self] sentence in
-                self?.aspectsChanged(sentence, panelStudy: study, label: label) ?? ""
+            self.presenter?.showAspects(for: study, note: note) { [weak self] choice in
+                self?.aspectsChanged(choice, panelStudy: study, label: label) ?? ""
             }
+        }
+        try context.register(IsiXCommand(id: Command.clinicToggle, title: ReportCommands.clinicToggleTitle,
+                                         placement: .roiTools, requirement: .none)) { [weak self] invocation in
+            guard let self, let store = self.settingsInUse else { return }
+            self.presenter?.show(ReportCommands.toggleClinic(in: store), in: invocation.parentWindow)
         }
         try context.register(IsiXCommand(id: Command.reportText, title: "Texto para o laudo (medidas deste exame)",
                                          placement: .roiTools, requirement: .none)) { [weak self] invocation in
@@ -260,7 +271,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             let viewer = invocation.viewer ?? (try? context.frontmostViewer())
             let target = ReportCommands.textStudy(viewer: viewer, store: self.reports)
             let outcome = ReportCommands.outcome(study: target.study, store: self.reports,
-                                                 database: try? context.database(), note: target.note)
+                                                 database: try? context.database(), note: target.note,
+                                                 style: self.clinic)
             self.presenter?.show(outcome, in: invocation.parentWindow)
         }
     }
@@ -272,16 +284,16 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
 
     /// Uma mudança no painel do ASPECTS, aberto no exame `panelStudy`: guarda a frase se a janela da frente
     /// ainda for desse exame (ou se não houver janela) e devolve o aviso que o painel mostra.
-    private func aspectsChanged(_ sentence: String?, panelStudy: String?, label: String?) -> String {
+    private func aspectsChanged(_ choice: AspectsChoice?, panelStudy: String?, label: String?) -> String {
         let front = ReportCommands.study(of: try? context?.frontmostViewer())
         let destination = ReportCommands.aspectsDestination(panel: panelStudy, front: front)
-        if case .study(let study) = destination { recordAspects(sentence, study: study) }
+        if case .study(let study) = destination { recordAspects(choice, study: study) }
         return ReportCommands.aspectsNote(destination, label: label)
     }
 
-    private func recordAspects(_ sentence: String?, study: String) {
-        if let sentence, !sentence.isEmpty {
-            reports.record(ReportEntry(kind: .aspects, sentence: sentence), study: study)
+    private func recordAspects(_ choice: AspectsChoice?, study: String) {
+        if let choice, !choice.sentence.isEmpty {
+            reports.record(ReportEntry(kind: .aspects, sentence: choice.sentence, styled: choice.styled), study: study)
         } else {
             reports.remove(.aspects, study: study)
         }
@@ -355,7 +367,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     private func finishVolumetry(_ outcome: MeasureOutcome, stored: VolumetryStored?, study: String,
                                  context: IsiXPluginContext) {
         if let stored {
-            if !stored.sentence.isEmpty { reports.record(ReportEntry(kind: .volumetry, sentence: stored.sentence), study: study) }
+            if !stored.sentence.isEmpty { reports.record(ReportEntry(kind: .volumetry, sentence: stored.sentence,
+                                                                     styled: stored.clinicSentences), study: study) }
             let compared = stored.comparedWith.map { ", comparado com o exame de \($0)" } ?? ""
             PluginLog.note("volumetria: concluída, relatório \(stored.reportSeriesUID ?? "-") (\(stored.pages) página(s)\(compared)), "
                 + "mapa \(stored.mapSeriesUID ?? "-")")

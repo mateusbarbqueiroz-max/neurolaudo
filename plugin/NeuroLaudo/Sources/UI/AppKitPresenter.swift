@@ -87,7 +87,7 @@ import AppKit
         }
     }
 
-    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (String?) -> String) {
+    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String) {
         if aspectsPanel == nil { aspectsPanel = AspectsPanelController() }
         // Outro exame, ou nenhum identificado: começa do zero.
         if study == nil || study != aspectsStudy { aspectsPanel?.reset() }
@@ -113,9 +113,9 @@ import AppKit
     private let scoreLabel = NSTextField(labelWithString: "ASPECTS 10")
     private let sentenceLabel = NSTextField(wrappingLabelWithString: "")
     private let noteLabel = NSTextField(wrappingLabelWithString: "")
-    /// Avisado a cada mudança feita pelo usuário (a frase) e quando ele limpa o painel (`nil`);
+    /// Avisado a cada mudança feita pelo usuário (o que foi marcado) e quando ele limpa o painel (`nil`);
     /// devolve o aviso a mostrar (para que exame foi a pontuação, ou por que não foi guardada).
-    var onChange: (@MainActor @Sendable (String?) -> String)?
+    var onChange: (@MainActor @Sendable (AspectsChoice?) -> String)?
 
     /// O aviso embaixo do painel.
     var note: String {
@@ -205,12 +205,12 @@ import AppKit
 
     @objc private func changed(_ sender: Any?) {
         update()
-        if let onChange { note = onChange(sentenceLabel.stringValue) }
+        if let onChange { note = onChange(AspectsChoice(affected: affected, side: side)) }
     }
 
     @objc private func copySentence(_ sender: Any?) {
         AppKitPresenter.copy(sentenceLabel.stringValue)
-        if let onChange { note = onChange(sentenceLabel.stringValue) }
+        if let onChange { note = onChange(AspectsChoice(affected: affected, side: side)) }
     }
 
     @objc private func clear(_ sender: Any?) {

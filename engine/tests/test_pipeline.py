@@ -170,6 +170,12 @@ def test_command_line_reads_the_header_file(fake_tools, tmp_path, capsys):
     assert result["frase_laudo"].startswith("Volumetria cerebral automática (SynthSeg 2.0; percentis para a idade e o sexo;")
     assert "hipocampo direito 3,2 mL (percentil < 1)" in result["frase_laudo"]
     assert result["frase_laudo"].endswith("Assimetria dos hipocampos de 14,4 % (esquerdo maior).")
+    # No formato das máscaras de cada clínica: os dois abaixo do percentil 5, então "reduzido".
+    clinics = result["frase_laudo_clinicas"]
+    assert "hipocampos apresentam volume reduzido em comparação com indivíduos na mesma faixa etária e sexo" in clinics["sabin"]
+    assert clinics["sabin"].endswith("esquerdo apresenta volume de 3,68 cm³ (percentil 2) e o direito de 3,19 cm³ (percentil < 1).")
+    assert clinics["dfstar"].startswith("Hipocampos: volume reduzido para a faixa etária e o sexo (volumetria automatizada")
+    assert "uso em pesquisa, não validada para diagnóstico" in clinics["dfstar"]
     assert cli.main(["verificar"]) == 0
 
 

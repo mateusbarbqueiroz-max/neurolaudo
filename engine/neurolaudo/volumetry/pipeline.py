@@ -285,6 +285,8 @@ def run_exam(nifti_path: str, out_dir: str, age: float | None, sex: str | None,
     result = result_json(assessment)
     if comparison:
         result["frase_laudo"] += " " + comparison["frase"]
+        for clinic in result["frase_laudo_clinicas"]:
+            result["frase_laudo_clinicas"][clinic] += " " + comparison["frase"]
     result.update({
         "avisos": list(assessment.warnings) + notes + (comparison["avisos"] if comparison else history_notes),
         "comparacao": comparison,

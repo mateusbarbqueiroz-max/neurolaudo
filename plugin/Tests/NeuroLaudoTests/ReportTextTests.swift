@@ -8,10 +8,10 @@ final class ReportTextTests: XCTestCase {
         try MainActor.assumeIsolated { try body(Harness()) }
     }
 
-    private let midline = "Desvio das estruturas da linha média de 6,2 mm para a esquerda."
-    private let hematoma = "Hematoma medindo 4,0 x 3,0 x 2,0 cm, com volume estimado de 12,0 mL (método ABC/2)."
-    private let evans = "Índice de Evans: 0,35, acima de 0,30 (sugere ventriculomegalia). "
-        + "Cornos frontais 42,0 mm; diâmetro interno do crânio 120,0 mm."
+    // As frases no formato do DF Star, a clínica usada sem escolha.
+    private let midline = "Estruturas da linha média: desvio de 6,2 mm para a esquerda."
+    private let hematoma = "Hematoma: medindo 4,0 x 3,0 x 2,0 cm, com volume estimado de 12,0 mL (método ABC/2)."
+    private let evans = "Sistema ventricular: índice de Evans de 0,35 (acima de 0,30, sugerindo ventriculomegalia)."
 
     // MARK: núcleo
 
@@ -22,10 +22,10 @@ final class ReportTextTests: XCTestCase {
         book.record(ReportEntry(kind: .evans, sentence: "E1"))
         book.record(ReportEntry(kind: .midline, sentence: "L", warning: "aviso"))
         book.record(ReportEntry(kind: .evans, sentence: "E2"))
-        XCTAssertEqual(book.text, "L\nE2\nV")
+        XCTAssertEqual(book.text(for: .sabin), "L\nE2\nV")
         XCTAssertEqual(book.warnings, ["aviso"])
         book.remove(.midline)
-        XCTAssertEqual(book.text, "E2\nV")
+        XCTAssertEqual(book.text(for: .dfStar), "E2\nV")
         XCTAssertTrue(book.warnings.isEmpty)
     }
 
@@ -35,7 +35,7 @@ final class ReportTextTests: XCTestCase {
             store.record(ReportEntry(kind: .evans, sentence: "E\(n)"), study: "s\(n)")
         }
         XCTAssertNil(store.book(for: "s0"))
-        XCTAssertEqual(store.book(for: "s1")?.text, "E1")
+        XCTAssertEqual(store.book(for: "s1")?.text(for: .sabin), "E1")
         XCTAssertEqual(store.recent.count, ReportStore.capacity)
         // Medir de novo um exame antigo o traz para o fim da fila.
         store.record(ReportEntry(kind: .midline, sentence: "L"), study: "s1")
@@ -107,7 +107,7 @@ final class ReportTextTests: XCTestCase {
 
         try h.context.stubRun(NeuroLaudoPlugin.Command.reportText, viewer: first)
         let text = try XCTUnwrap(h.presenter.shown.last?.copyText)
-        XCTAssertTrue(text.hasPrefix("Índice de Evans: 0,30"), text)
+        XCTAssertTrue(text.hasPrefix("Sistema ventricular: índice de Evans de 0,30"), text)
         XCTAssertFalse(text.contains("0,35"))
         XCTAssertFalse(text.contains("\n"))
         }
@@ -148,10 +148,11 @@ final class ReportTextTests: XCTestCase {
         // O painel diz para onde vai a pontuação.
         let opening = try XCTUnwrap(h.presenter.aspectsNote)
         XCTAssertTrue(opening.hasPrefix("Vai para o texto para o laudo do exame"), opening)
-        let sentence = try Aspects.summary(affected: ["I", "M2"], side: .left)
-        XCTAssertEqual(h.presenter.aspectsChange?(sentence), opening)
+        let choice = AspectsChoice(affected: ["I", "M2"], side: .left)
+        XCTAssertEqual(h.presenter.aspectsChange?(choice), opening)
         try h.context.stubRun(NeuroLaudoPlugin.Command.reportText)
-        XCTAssertEqual(h.presenter.shown.last?.copyText, sentence)
+        XCTAssertEqual(h.presenter.shown.last?.copyText,
+                       "ASPECTS: 8 (território da artéria cerebral média esquerda; acometimento de: I, M2).")
         // Limpar o painel tira o ASPECTS do texto.
         _ = h.presenter.aspectsChange?(nil)
         try h.context.stubRun(NeuroLaudoPlugin.Command.reportText)
@@ -165,15 +166,15 @@ final class ReportTextTests: XCTestCase {
         try h.context.stubRun(NeuroLaudoPlugin.Command.aspects)
         // O usuário deixa o painel aberto e passa para outro exame.
         h.addViewer(study: "study-2", series: "series-2")
-        let note = try XCTUnwrap(h.presenter.aspectsChange?(try Aspects.summary(affected: ["M2"], side: .right)))
+        let note = try XCTUnwrap(h.presenter.aspectsChange?(AspectsChoice(affected: ["M2"], side: .right)))
         XCTAssertTrue(note.hasPrefix("A janela da frente é de outro exame"), note)
         XCTAssertNil(h.plugin.reports.book(for: "study-1"))
         XCTAssertNil(h.plugin.reports.book(for: "study-2"))
         // De volta ao exame do painel, a mudança seguinte é guardada nele.
         h.context.stubViewers.removeLast()
-        let sentence = try Aspects.summary(affected: ["M2", "M3"], side: .right)
-        _ = h.presenter.aspectsChange?(sentence)
-        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.text, sentence)
+        let choice = AspectsChoice(affected: ["M2", "M3"], side: .right)
+        _ = h.presenter.aspectsChange?(choice)
+        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.text(for: .sabin), choice.styled[.sabin])
         }
     }
 
@@ -184,7 +185,7 @@ final class ReportTextTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(h.presenter.aspectsNote).hasPrefix("Nenhum exame identificado"))
         // Abrir o exame depois não muda o painel: é preciso chamar o ASPECTS de novo.
         h.addViewer(study: "study-1")
-        let note = try XCTUnwrap(h.presenter.aspectsChange?(try Aspects.summary(affected: ["C"], side: .left)))
+        let note = try XCTUnwrap(h.presenter.aspectsChange?(AspectsChoice(affected: ["C"], side: .left)))
         XCTAssertTrue(note.hasPrefix("Nenhum exame identificado"), note)
         XCTAssertNil(h.plugin.reports.lastStudy)
         }
@@ -229,6 +230,43 @@ final class ReportTextTests: XCTestCase {
         XCTAssertNotNil(h.plugin.reports.book(for: "study-1"))
         h.plugin.deactivate()
         XCTAssertNil(h.plugin.reports.book(for: "study-1"))
+        }
+    }
+
+    // MARK: clínica
+
+    func testPhrasesFollowEachClinicMask() throws {
+        let shift = ClinicPhrases.midline(MidlineShiftResult(shiftMM: 6.2, side: .left))
+        XCTAssertEqual(shift[.sabin], "Desvio das estruturas da linha média de 6,2 mm para a esquerda.")
+        XCTAssertEqual(shift[.dfStar], "Estruturas da linha média: desvio de 6,2 mm para a esquerda.")
+        let none = ClinicPhrases.midline(MidlineShiftResult(shiftMM: 0.2, side: .indeterminate))
+        XCTAssertEqual(none[.sabin], "Estruturas da linha média sem desvio significativo.")
+        let evans = ClinicPhrases.evans(EvansResult(hornsMM: 42, skullMM: 120))
+        XCTAssertEqual(evans[.sabin], "Índice de Evans de 0,35 (acima de 0,30, sugerindo ventriculomegalia).")
+        XCTAssertEqual(evans[.dfStar], "Sistema ventricular: índice de Evans de 0,35 (acima de 0,30, sugerindo ventriculomegalia).")
+        let blood = ClinicPhrases.hematoma(HematomaResult(aMM: 40, bMM: 30, cMM: 20, angleDegrees: 90))
+        XCTAssertEqual(blood[.dfStar], "Hematoma: medindo 4,0 x 3,0 x 2,0 cm, com volume estimado de 12,0 mL (método ABC/2).")
+        XCTAssertEqual(try ClinicPhrases.aspects(affected: [], side: .right)[.sabin],
+                       "ASPECTS: 10 (território da artéria cerebral média direita, sem sinais de isquemia precoce).")
+    }
+
+    func testClinicChoiceIsRememberedAndAppliesToMeasuresAlreadyMade() throws {
+        try onMain { h in
+        let viewer = h.addViewer()
+        h.addLine(viewer, 40, 200, 160, 200)
+        h.addLine(viewer, 80, 180, 122, 180)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.evans)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.reportText)
+        // Sem escolha, vale o DF Star, a principal.
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.copyText).hasPrefix("Sistema ventricular: índice de Evans"))
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.text).contains("formato das máscaras do DF Star"))
+        try h.context.stubRun(NeuroLaudoPlugin.Command.clinicToggle)
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.text).hasPrefix("Agora o texto para o laudo segue as máscaras do Sabin"))
+        XCTAssertEqual(h.settings.bool(forKey: ReportCommands.clinicSettingsKey), true)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.reportText)
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.copyText).hasPrefix("Índice de Evans de 0,"))
+        try h.context.stubRun(NeuroLaudoPlugin.Command.clinicToggle)
+        XCTAssertEqual(h.plugin.clinic, .dfStar)
         }
     }
 }

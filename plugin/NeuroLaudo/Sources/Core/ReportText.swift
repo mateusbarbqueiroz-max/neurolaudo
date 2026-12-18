@@ -1,8 +1,7 @@
 //  NeuroLaudo — texto para o laudo: junta, por exame, a última frase de cada medida.
 //
 //  O usuário lauda por ditado no Laudite, com máscaras e frases prontas próprias; este
-//  texto é para colar nelas. Formato provisório (as frases de cada comando, uma por linha),
-//  até chegarem as máscaras do usuário.
+//  texto é para colar nelas, no formato das máscaras da clínica escolhida (ClinicStyle.swift).
 
 import Foundation
 
@@ -16,8 +15,13 @@ struct ReportEntry: Equatable, Sendable {
     }
 
     var kind: Kind
+    /// A frase neutra, usada quando não há versão no formato da clínica.
     var sentence: String
     var warning: String? = nil
+    /// A frase no formato de cada clínica.
+    var styled: [ClinicStyle: String] = [:]
+
+    func sentence(for style: ClinicStyle) -> String { styled[style] ?? sentence }
 }
 
 /// As frases de um exame: a última de cada tipo. Medir de novo troca a frase anterior.
@@ -26,8 +30,8 @@ struct ReportBook: Equatable, Sendable {
 
     var isEmpty: Bool { entries.isEmpty }
     var ordered: [ReportEntry] { entries.values.sorted { $0.kind < $1.kind } }
-    /// O texto para colar: uma frase por linha, na ordem dos tipos.
-    var text: String { ordered.map(\.sentence).joined(separator: "\n") }
+    /// O texto para colar: uma frase por linha, na ordem dos tipos, no formato da clínica.
+    func text(for style: ClinicStyle) -> String { ordered.map { $0.sentence(for: style) }.joined(separator: "\n") }
     var warnings: [String] { ordered.compactMap(\.warning) }
 
     mutating func record(_ entry: ReportEntry) { entries[entry.kind] = entry }

@@ -156,8 +156,15 @@ frases do exame aberto, uma por linha, na ordem: linha média, hematoma, ASPECTS
 volumetria. **Copiar** leva só as frases, para colar no Laudite; os avisos (por exemplo,
 medidas do ABC/2 que não são perpendiculares) aparecem na janela e não vão para o texto.
 Vale a última medida de cada tipo: medir de novo troca a frase. Nada fica gravado depois
-que o IsiX fecha. As frases ainda são as provisórias do NeuroLaudo; vão seguir as suas
-máscaras quando você mandá-las.
+que o IsiX fecha.
+
+As frases seguem o formato das máscaras do **DF Star** (por exemplo, "Estruturas da linha
+média: desvio de 6,2 mm para a esquerda."). Para laudar no **Sabin**, use **Plugins > ROI
+Tools > Clínica do texto para o laudo: Sabin ou DF Star**; a escolha fica guardada e vale
+também para as medidas já feitas (por exemplo, "Desvio das estruturas da linha média de
+6,2 mm para a esquerda."). A volumetria entra como a frase dos hipocampos da máscara de
+estudo volumétrico, com o volume de cada lado em cm³, o percentil e o aviso "uso em
+pesquisa, não validada para diagnóstico".
 
 O painel do ASPECTS mostra, embaixo, para que exame vai a pontuação. Se você passar para
 outro exame com o painel aberto, a mudança não é guardada e o painel avisa: chame o ASPECTS

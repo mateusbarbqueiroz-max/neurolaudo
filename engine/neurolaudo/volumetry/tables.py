@@ -95,12 +95,49 @@ def report_sentence(assessment: Assessment) -> str:
     return text + (" " + asymmetry if asymmetry else "")
 
 
+def clinic_sentences(assessment: Assessment) -> dict[str, str]:
+    """Os hipocampos no formato das máscaras de cada clínica ("sabin", "dfstar").
+
+    Segue a máscara de RM com estudo volumétrico: volume preservado ou reduzido para a idade e o sexo,
+    e o volume de cada lado em cm³. Sem os dois hipocampos, devolve vazio (vale a frase geral).
+    """
+    try:
+        left = assessment.result("hippocampus_left")
+        right = assessment.result("hippocampus_right")
+    except (KeyError, ValueError):
+        return {}
+    note = "volumetria automatizada SynthSeg 2.0; uso em pesquisa, não validada para diagnóstico"
+    group = "mesma faixa etária e sexo" if assessment.model_key != "all" else "mesma faixa etária"
+    with_norms = left.percentile is not None and right.percentile is not None
+    reduced = with_norms and (left.flag.startswith("abaixo") or right.flag.startswith("abaixo"))
+    state = "reduzido" if reduced else "preservado"
+
+    def side(r) -> str:
+        text = f"{br(r.volume_ml, 2)} cm³"
+        return text + (f" (percentil {percentile_text(r)})" if r.percentile is not None else "")
+
+    if with_norms:
+        sabin = (f"A análise volumétrica quantitativa ({note}) evidencia que os hipocampos apresentam volume {state} "
+                 f"em comparação com indivíduos na {group}. O hipocampo esquerdo apresenta volume de {side(left)} "
+                 f"e o direito de {side(right)}.")
+        group_df = "faixa etária e o sexo" if assessment.model_key != "all" else "faixa etária"
+        dfstar = (f"Hipocampos: volume {state} para a {group_df} ({note}); "
+                  f"esquerdo {side(left)}, direito {side(right)}.")
+    else:
+        sabin = (f"A análise volumétrica quantitativa ({note}; sem comparação com a faixa etária, idade não informada) "
+                 f"mostra o hipocampo esquerdo com volume de {side(left)} e o direito de {side(right)}.")
+        dfstar = (f"Hipocampos ({note}; sem comparação com a faixa etária, idade não informada): "
+                  f"esquerdo {side(left)}, direito {side(right)}.")
+    return {"sabin": sabin, "dfstar": dfstar}
+
+
 def result_json(assessment: Assessment) -> dict:
     """O resultado em forma de dados, para o complemento do IsiX mostrar."""
     return {
         "aviso": DISCLAIMER,
         "resumo": summary_lines(assessment),
         "frase_laudo": report_sentence(assessment),
+        "frase_laudo_clinicas": clinic_sentences(assessment),
         "referencia": assessment.norms.description,
         "idade": assessment.age,
         "modelo": assessment.model_key,

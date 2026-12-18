@@ -39,7 +39,8 @@ import IsiXPluginKit
     }
 
     /// O texto do exame `study`. Copiar leva só as frases; o resto é para conferir antes de colar.
-    static func outcome(study: String?, store: ReportStore, database: IsiXDatabase?, note: String? = nil) -> MeasureOutcome {
+    static func outcome(study: String?, store: ReportStore, database: IsiXDatabase?, note: String? = nil,
+                        style: ClinicStyle = .standard) -> MeasureOutcome {
         guard let study, let book = store.book(for: study), !book.isEmpty else {
             return MeasureOutcome(title: title, text: "Ainda não há medidas deste exame. Faça as medidas (menu Plugins › "
                 + "ROI Tools) ou a volumetria e chame este comando de novo. Vale o que foi medido desde que o IsiX foi aberto.",
@@ -47,13 +48,35 @@ import IsiXPluginKit
         }
         var notes: [String] = []
         if let label = examLabel(study, database: database) { notes.append("Exame: \(label).") }
+        notes.append("Frases no formato das máscaras do \(style.name). Para usar o do \(style.other.name): "
+            + "Plugins › ROI Tools › \(clinicToggleTitle).")
         if let note { notes.append(note) }
         notes.append("Vale a última medida de cada tipo feita neste exame desde que o IsiX foi aberto; refaça uma "
             + "medida para trocá-la. Copiar leva só as frases acima.")
         if !book.warnings.isEmpty {
             notes.append("Antes de colar, confira:\n" + book.warnings.map { "• " + $0 }.joined(separator: "\n"))
         }
-        return MeasureOutcome(title: title, text: book.text + "\n\n" + notes.joined(separator: "\n\n"), copyText: book.text)
+        let text = book.text(for: style)
+        return MeasureOutcome(title: title, text: text + "\n\n" + notes.joined(separator: "\n\n"), copyText: text)
+    }
+
+    // MARK: clínica
+
+    static let clinicToggleTitle = "Clínica do texto para o laudo: Sabin ou DF Star"
+    /// Guardado no Mac: verdadeiro = Sabin. Sem escolha, vale o DF Star.
+    static let clinicSettingsKey = "NeuroLaudoTextoSabin"
+
+    static func clinic(in settings: SettingsStore) -> ClinicStyle {
+        settings.bool(forKey: clinicSettingsKey) == true ? .sabin : .dfStar
+    }
+
+    /// Troca a clínica e diz qual ficou.
+    static func toggleClinic(in settings: SettingsStore) -> MeasureOutcome {
+        let now = clinic(in: settings).other
+        settings.set(now == .sabin, forKey: clinicSettingsKey)
+        return MeasureOutcome(title: "Texto para o laudo", text: "Agora o texto para o laudo segue as máscaras do \(now.name). "
+            + "Vale também para as medidas já feitas. Chame este comando de novo para voltar ao \(now.other.name).",
+            copyText: "")
     }
 
     // MARK: painel do ASPECTS

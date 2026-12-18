@@ -99,12 +99,13 @@ import IsiXPluginKit
 
         // 6. Texto para o laudo: as frases das medidas acima, na ordem do laudo, guardadas pelo exame da série.
         var book = ReportBook()
-        book.record(ReportEntry(kind: .evans, sentence: evans.summary))
+        book.record(ReportEntry(kind: .evans, sentence: evans.summary, styled: ClinicPhrases.evans(evans)))
         book.record(midline.entry ?? ReportEntry(kind: .midline, sentence: midline.text))
-        book.record(ReportEntry(kind: .hematoma, sentence: hematoma.sentence, warning: hematoma.warning))
-        let sentences = book.text.components(separatedBy: "\n")
+        book.record(ReportEntry(kind: .hematoma, sentence: hematoma.sentence, warning: hematoma.warning,
+                                styled: ClinicPhrases.hematoma(hematoma)))
+        let sentences = book.text(for: .sabin).components(separatedBy: "\n")
         let study = ReportCommands.study(of: viewer)
-        let ordered = sentences.count == 3 && sentences[0].hasPrefix("Desvio") && sentences[1].hasPrefix("Hematoma")
+        let ordered = sentences.count == 3 && (sentences[0].hasPrefix("Desvio") || sentences[0].hasPrefix("Estruturas")) && sentences[1].hasPrefix("Hematoma")
             && sentences[2].hasPrefix("Índice de Evans")
         checks.append(Check(name: "texto para o laudo", passed: ordered && study != nil,
                             detail: "\(sentences.count) frases\(ordered ? " na ordem" : " FORA DE ORDEM"); "

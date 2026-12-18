@@ -88,7 +88,7 @@ struct HematomaInputs: Sendable {
         rename(horns.roi, to: "Cornos frontais", in: viewer)
         rename(skull.roi, to: "Crânio (interno)", in: viewer)
         return MeasureOutcome(title: "Índice de Evans", text: result.summary,
-                              entry: ReportEntry(kind: .evans, sentence: result.summary))
+                              entry: ReportEntry(kind: .evans, sentence: result.summary, styled: ClinicPhrases.evans(result)))
     }
 
     // MARK: Desvio da linha média
@@ -117,7 +117,7 @@ struct HematomaInputs: Sendable {
         rename(longest.roi, to: "Linha média", in: viewer)
         let result = try NeuroMeasures.midlineShift(midline: longest.segment, septum: septum)
         return MeasureOutcome(title: "Desvio da linha média", text: result.summary,
-                              entry: ReportEntry(kind: .midline, sentence: result.summary))
+                              entry: ReportEntry(kind: .midline, sentence: result.summary, styled: ClinicPhrases.midline(result)))
     }
 
     // MARK: Volume de hematoma (ABC/2)
@@ -138,6 +138,7 @@ struct HematomaInputs: Sendable {
             rename(aIsFirst ? inputs.second.roi : inputs.first.roi, to: "Hematoma B", in: viewer)
         }
         return MeasureOutcome(title: "Volume de hematoma (ABC/2)", text: result.summary,
-                              entry: ReportEntry(kind: .hematoma, sentence: result.sentence, warning: result.warning))
+                              entry: ReportEntry(kind: .hematoma, sentence: result.sentence, warning: result.warning,
+                                                 styled: ClinicPhrases.hematoma(result)))
     }
 }

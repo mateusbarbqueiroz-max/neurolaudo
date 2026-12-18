@@ -455,8 +455,23 @@ jobs:
           sleep 2
           clicar_isix "Fechar"
           echo "--- área de transferência:"; pbpaste | head -c 600; echo
-          pbpaste | grep -q "^Volumetria cerebral automática" && echo "TEXTO PARA O LAUDO: OK" || echo "TEXTO PARA O LAUDO: NÃO VEIO"
-          pbpaste | grep -q "^ASPECTS 9" && echo "ASPECTS NO TEXTO: OK" || echo "ASPECTS NO TEXTO: NÃO VEIO"
+          # Sem escolha, as frases seguem as máscaras do DF Star ("Hipocampos: ...", "ASPECTS: 9 (...)").
+          pbpaste | grep -q "^Hipocampos: volume" && echo "TEXTO PARA O LAUDO: OK" || echo "TEXTO PARA O LAUDO: NÃO VEIO"
+          pbpaste | grep -q "^ASPECTS: 9" && echo "ASPECTS NO TEXTO: OK" || echo "ASPECTS NO TEXTO: NÃO VEIO"
+          # Trocar para o Sabin vale também para o que já foi medido.
+          plugin_clicar "ROI Tools" "Clínica do texto para o laudo: Sabin ou DF Star"
+          sleep 3
+          clicar_isix "Fechar"
+          sleep 1
+          plugin_clicar "ROI Tools" "Texto para o laudo (medidas deste exame)"
+          sleep 4
+          screencapture -x "$SAIDA/7c-texto-sabin.png" || echo "captura falhou"
+          clicar_isix "Copiar"
+          sleep 2
+          clicar_isix "Fechar"
+          echo "--- área de transferência (Sabin):"; pbpaste | head -c 600; echo
+          pbpaste | grep -q "^A análise volumétrica quantitativa" && echo "TEXTO NO FORMATO DO SABIN: OK" \
+            || echo "TEXTO NO FORMATO DO SABIN: NÃO VEIO"
 
       - name: Botão do PACS simulado (link no formato do PACS do hospital)
         run: |
