@@ -156,10 +156,16 @@ espessuras do joelho, do corpo e do esplênio. **Plugins > ROI Tools > Índice d
 caloso** usa a mais longa como o diâmetro e divide a soma das outras três por ela
 (Figueira et al., 2007). Se houver outras linhas no corte, selecione as quatro que valem.
 
-**Texto para o laudo.** Depois das medidas (Evans, linha média, ABC/2, ASPECTS, corpo caloso) e da
+**Escala de Scheltens (MTA).** **Plugins > ROI Tools > Escala de Scheltens (MTA)…** pede a
+nota de 0 a 4 de cada hipocampo, dada por você no coronal oblíquo; o NeuroLaudo não mede nada.
+A frase fala em redução volumétrica a partir da nota 2 (como na máscara do Sabin). A referência
+para a idade (anormal a partir de 2 antes dos 75 anos e a partir de 3 depois) aparece na janela
+e não vai para o texto.
+
+**Texto para o laudo.** Depois das medidas (Evans, linha média, ABC/2, ASPECTS, corpo caloso, Scheltens) e da
 volumetria, **Plugins > ROI Tools > Texto para o laudo (medidas deste exame)** junta as
 frases do exame aberto, uma por linha, na ordem: linha média, hematoma, ASPECTS, Evans, corpo caloso,
-volumetria. **Copiar** leva só as frases, para colar no Laudite; os avisos (por exemplo,
+Scheltens, volumetria. **Copiar** leva só as frases, para colar no Laudite; os avisos (por exemplo,
 medidas do ABC/2 que não são perpendiculares) aparecem na janela e não vão para o texto.
 Vale a última medida de cada tipo: medir de novo troca a frase. Nada fica gravado depois
 que o IsiX fecha.

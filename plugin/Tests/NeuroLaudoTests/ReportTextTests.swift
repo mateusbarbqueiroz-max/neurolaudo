@@ -296,4 +296,42 @@ final class ReportTextTests: XCTestCase {
         XCTAssertEqual(h.presenter.shown.last?.copyText, "Corpo caloso: índice do corpo caloso de 0,40.")
         }
     }
+
+    // MARK: escala de Scheltens
+
+    func testScheltensSentencesFollowTheScoresOfEachSide() throws {
+        XCTAssertNil(MTAScore(left: 5, right: 0))
+        let normal = try XCTUnwrap(MTAScore(left: 1, right: 1))
+        XCTAssertEqual(normal.styled[.sabin],
+                       "Hipocampos com volume preservado pela análise qualitativa (MTA 1 bilateralmente pela escala de Scheltens).")
+        let right = try XCTUnwrap(MTAScore(left: 1, right: 3))
+        XCTAssertEqual(right.styled[.sabin], "Redução volumétrica do hipocampo direito pela análise qualitativa "
+                       + "(MTA 3 à direita e 1 à esquerda pela escala de Scheltens).")
+        XCTAssertEqual(right.styled[.dfStar], "Hipocampos: redução volumétrica do hipocampo direito pela análise visual "
+                       + "(MTA 3 à direita e 1 à esquerda, escala de Scheltens).")
+        let both = try XCTUnwrap(MTAScore(left: 2, right: 2))
+        XCTAssertEqual(both.styled[.dfStar], "Hipocampos: redução volumétrica pela análise visual (MTA 2 bilateralmente, escala de Scheltens).")
+    }
+
+    func testScheltensCommandGoesToTheReportTextBeforeTheVolumetry() throws {
+        try onMain { h in
+        let viewer = h.addViewer(modality: "MR")
+        h.presenter.mtaAnswer = nil
+        try h.context.stubRun(NeuroLaudoPlugin.Command.mta)
+        XCTAssertTrue(h.presenter.shown.isEmpty)    // cancelado: nada mostrado nem guardado
+        h.presenter.mtaAnswer = MTAScore(left: 2, right: 3)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.mta)
+        let shown = try XCTUnwrap(h.presenter.shown.last)
+        XCTAssertEqual(shown.copyText, "Hipocampos: redução volumétrica pela análise visual (MTA 3 à direita e 2 à esquerda, escala de Scheltens).")
+        XCTAssertTrue(shown.text.contains("antes dos 75 anos"))
+        h.addLine(viewer, 20, 100, 160, 100)
+        h.addLine(viewer, 30, 90, 30, 114)
+        h.addLine(viewer, 90, 95, 90, 107)
+        h.addLine(viewer, 150, 90, 150, 110)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.callosal)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.reportText)
+        XCTAssertEqual(h.presenter.shown.last?.copyText, "Corpo caloso: índice do corpo caloso de 0,40.\n"
+                       + "Hipocampos: redução volumétrica pela análise visual (MTA 3 à direita e 2 à esquerda, escala de Scheltens).")
+        }
+    }
 }

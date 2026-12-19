@@ -87,6 +87,42 @@ import AppKit
         }
     }
 
+    func askMTA(in window: NSWindow?, completion: @escaping @MainActor @Sendable (MTAScore?) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = "Escala de Scheltens (MTA)"
+        alert.informativeText = "Nota de cada lado, no coronal oblíquo perpendicular ao hipocampo: "
+            + "0 normal; 1 fissura coroide alargada; 2 também corno temporal alargado e perda de altura do hipocampo; "
+            + "3 redução moderada; 4 redução acentuada."
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 60))
+        func row(_ title: String, y: CGFloat) -> NSPopUpButton {
+            let label = NSTextField(labelWithString: title)
+            label.frame = NSRect(x: 0, y: y + 3, width: 140, height: 20)
+            let popup = NSPopUpButton(frame: NSRect(x: 150, y: y, width: 80, height: 26), pullsDown: false)
+            popup.addItems(withTitles: MTAScore.range.map(String.init))
+            popup.setAccessibilityLabel(title)
+            box.addSubview(label)
+            box.addSubview(popup)
+            return popup
+        }
+        let right = row("Hipocampo direito", y: 32)
+        let left = row("Hipocampo esquerdo", y: 0)
+        alert.accessoryView = box
+        alert.addButton(withTitle: "Pronto")
+        alert.addButton(withTitle: "Cancelar")
+        if let window, window.isVisible, window.attachedSheet == nil {
+            alert.beginSheetModal(for: window) { response in
+                Task { @MainActor in
+                    completion(response == .alertFirstButtonReturn
+                               ? MTAScore(left: left.indexOfSelectedItem, right: right.indexOfSelectedItem) : nil)
+                }
+            }
+        } else {
+            let response = alert.runModal()
+            completion(response == .alertFirstButtonReturn
+                       ? MTAScore(left: left.indexOfSelectedItem, right: right.indexOfSelectedItem) : nil)
+        }
+    }
+
     func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String) {
         if aspectsPanel == nil { aspectsPanel = AspectsPanelController() }
         // Outro exame, ou nenhum identificado: começa do zero.

@@ -20,6 +20,8 @@ import IsiXPluginKit
     /// `onChange` recebe o que foi marcado a cada mudança do usuário, ou `nil` quando ele limpa o painel, e devolve
     /// o novo aviso.
     func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String)
+    /// Pergunta a nota da escala de Scheltens de cada lado; `nil` se o usuário cancelou.
+    func askMTA(in window: NSWindow?, completion: @escaping @MainActor @Sendable (MTAScore?) -> Void)
     /// Fecha o que estiver aberto, ao desativar o complemento.
     func closeAll()
 }
@@ -33,6 +35,7 @@ import IsiXPluginKit
     var aspectsNote: String?
     /// O que o painel do ASPECTS chamaria; os testes o chamam no lugar do usuário.
     var aspectsChange: (@MainActor @Sendable (AspectsChoice?) -> String)?
+    var mtaAnswer: MTAScore?
 
     func show(_ outcome: MeasureOutcome, in window: NSWindow?) { shown.append(outcome) }
 
@@ -45,6 +48,10 @@ import IsiXPluginKit
         aspectsStudy = study
         aspectsNote = note
         aspectsChange = onChange
+    }
+
+    func askMTA(in window: NSWindow?, completion: @escaping @MainActor @Sendable (MTAScore?) -> Void) {
+        completion(mtaAnswer)
     }
 
     func closeAll() {}
@@ -68,6 +75,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         static let callosal = "medida-corpo-caloso"
         static let hematoma = "medida-abc2"
         static let aspects = "medida-aspects"
+        static let mta = "escala-scheltens"
         static let reportText = "texto-laudo"
         static let clinicToggle = "texto-laudo-clinica"
         static let protocolAuto = "protocolo-neuro"
@@ -89,6 +97,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         • Desvio da linha média: uma linha sobre a linha média ideal e um ponto no septo pelúcido.
         • Volume de hematoma (ABC/2): duas linhas perpendiculares no corte de maior hematoma.
         • ASPECTS: painel com as dez regiões.
+        • Escala de Scheltens (MTA): a nota de cada lado, dada por quem lê, vira a frase do laudo.
         • Índice do corpo caloso: no corte sagital médio, quatro linhas, o maior diâmetro anteroposterior \
         e as espessuras do joelho, do corpo e do esplênio.
         • Texto para o laudo: junta as frases das medidas e da volumetria deste exame, uma por linha, \
@@ -267,6 +276,21 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             let note = ReportCommands.aspectsNote(ReportCommands.aspectsDestination(panel: study, front: study), label: label)
             self.presenter?.showAspects(for: study, note: note) { [weak self] choice in
                 self?.aspectsChanged(choice, panelStudy: study, label: label) ?? ""
+            }
+        }
+        try context.register(IsiXCommand(id: Command.mta, title: "Escala de Scheltens (MTA)…", placement: .roiTools,
+                                         requirement: .viewer)) { [weak self] invocation in
+            guard let self, let viewer = invocation.viewer else { return }
+            let study = ReportCommands.study(of: viewer)
+            let window = invocation.parentWindow
+            self.presenter?.askMTA(in: window) { [weak self] score in
+                guard let self, let score else { return }
+                // Copiar leva a frase no formato da clínica; a referência para a idade fica só na janela.
+                let sentence = score.entry.sentence(for: self.clinic)
+                self.present(MeasureOutcome(title: "Escala de Scheltens (MTA)",
+                                            text: sentence + "\n\n" + MTAScore.ageNote,
+                                            copyText: sentence, entry: score.entry),
+                             study: study, in: window)
             }
         }
         try context.register(IsiXCommand(id: Command.clinicToggle, title: ReportCommands.clinicToggleTitle,

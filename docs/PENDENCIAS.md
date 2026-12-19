@@ -35,10 +35,14 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 | Volumetria: ver se as notas automáticas de qualidade cabem na memória do Mac novo e, se couberem, oferecê-las como conferência extra | Mac novo |
 | Volumetria: ajustar a página de comparação com o exame anterior (palavras, estruturas, limites) | opinião do usuário e primeiro uso em exame real |
 | Volumetria: medir o limite de repetição em idosos e em 1,5 T, se aparecer um banco público com exames repetidos nessas condições | dados públicos |
-| Laudo: frases novas que as máscaras pedem e o NeuroLaudo ainda não calcula (MTA de Scheltens, carga lesional) | opinião do usuário |
+| Laudo: frases novas que as máscaras pedem e o NeuroLaudo ainda não calcula (carga lesional) | opinião do usuário |
 | Lesões de substância branca no FLAIR: o estudo (`docs/LESOES-FLAIR.md`) mostrou que roda num Mac de 16 GB com a versão por fatias. A repetição em 164 exames públicos deu ±2,3 mL no mesmo aparelho e ±4,6 mL entre aparelhos, com mediana de 7,3 mL em voluntários saudáveis. Falta a decisão do usuário sobre a utilidade | opinião do usuário |
 
 ## Feito
+
+- Escala de Scheltens (MTA) (19/12/2026), para a máscara de RM de encéfalo do Sabin: o radiologista escolhe
+  a nota de cada lado e a frase vai para o texto para o laudo, antes da volumetria. Conferido em Linux
+  (97 testes); a janela de escolha só pela compilação no servidor Mac. Falta o uso num exame de verdade.
 
 - Teste que o Thales pediu, no servidor Mac (18/12/2026, IsiX 6.1.8): links ligados à parte, porta de comandos
   (XML-RPC) desligada, link no formato do hospital apontando para um PACS de teste. O IsiX buscou o exame
