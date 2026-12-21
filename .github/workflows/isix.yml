@@ -446,6 +446,45 @@ jobs:
           end tell
           EOF
           sleep 1
+          # Escala de Scheltens: notas 3 à direita (primeira lista) e 2 à esquerda (segunda), depois Pronto.
+          plugin_clicar "ROI Tools" "Escala de Scheltens (MTA)…"
+          sleep 3
+          /usr/bin/osascript 2>&1 <<'EOF' || true
+          tell application "System Events" to tell process "IsiX DICOM Viewer"
+            set listas to {}
+            repeat with w in windows
+              try
+                set todos to (get entire contents of w)
+                repeat with e in todos
+                  try
+                    if role of e is "AXPopUpButton" then set end of listas to e
+                  end try
+                end repeat
+              end try
+            end repeat
+            log "listas de nota: " & (count of listas)
+            if (count of listas) ≥ 2 then
+              set notas to {"3", "2"}
+              repeat with i from 1 to 2
+                set p to item i of listas
+                click p
+                delay 0.5
+                click menu item (item i of notas) of menu 1 of p
+                delay 0.5
+              end repeat
+            end if
+          end tell
+          EOF
+          sleep 1
+          screencapture -x "$SAIDA/7a2-scheltens.png" || echo "captura falhou"
+          clicar_isix "Pronto"
+          sleep 3
+          clicar_isix "Copiar"
+          sleep 2
+          clicar_isix "Fechar"
+          echo "--- área de transferência (Scheltens):"; pbpaste | head -c 300; echo
+          pbpaste | grep -q "MTA 3 à direita e 2 à esquerda" && echo "ESCALA DE SCHELTENS: OK" \
+            || echo "ESCALA DE SCHELTENS: NÃO VEIO"
           # Texto para o laudo: a frase da volumetria que acabou de rodar neste exame; Copiar a leva para a área
           # de transferência, de onde o usuário cola no Laudite.
           plugin_clicar "ROI Tools" "Texto para o laudo (medidas deste exame)"
