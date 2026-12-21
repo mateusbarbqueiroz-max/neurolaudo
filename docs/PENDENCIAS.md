@@ -42,7 +42,8 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 
 - Escala de Scheltens (MTA) (19/12/2026), para a máscara de RM de encéfalo do Sabin: o radiologista escolhe
   a nota de cada lado e a frase vai para o texto para o laudo, antes da volumetria. Conferido em Linux
-  (97 testes); a janela de escolha só pela compilação no servidor Mac. Falta o uso num exame de verdade.
+  (97 testes) e dentro do IsiX no servidor Mac: o teste escolhe 3 à direita e 2 à esquerda na janela, e a
+  frase sai certa nos formatos DF Star e Sabin. Frases aprovadas pelo usuário. Falta o uso num exame de verdade.
 
 - Teste que o Thales pediu, no servidor Mac (18/12/2026, IsiX 6.1.8): links ligados à parte, porta de comandos
   (XML-RPC) desligada, link no formato do hospital apontando para um PACS de teste. O IsiX buscou o exame
