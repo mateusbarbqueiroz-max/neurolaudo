@@ -70,3 +70,48 @@ def test_threshold_is_chosen_on_training_exams_only():
     t = acc.threshold_table(rows)
     assert t["escolhido"] == "1.5"
     assert t["teste_com_limite"]["erro_absoluto_mediano_ml"] == 1 and t["teste_sem_limite"]["erro_absoluto_mediano_ml"] == 10
+
+
+def test_measure_runs_end_to_end_with_a_relative_keep_folder_and_reuses_it(tmp_path, monkeypatch):
+    import argparse
+    import json
+    import shutil
+    import types
+
+    import nibabel as nib
+
+    truth = np.zeros((20, 20, 10), np.int16)
+    truth[4:8, 4:8, 4:6] = 1
+    flair = np.where(truth == 1, 200, 100).astype(np.float32)
+    sources = {1: flair, 2: truth, 3: truth}
+    for number, data in sources.items():
+        nib.save(nib.Nifti1Image(data, np.eye(4)), str(tmp_path / f"{number}.nii.gz"))
+    calls = []
+
+    def fake_fetch(number, path):
+        if not path.exists():
+            shutil.copy(tmp_path / f"{number}.nii.gz", path)
+        return path
+
+    def fake_run(command, cwd, **_):
+        value = lambda name: Path(cwd) / command[command.index(name) + 1]  # noqa: E731  como o processo as vê
+        assert value("--i").exists()
+        calls.append(command)
+        nib.save(nib.Nifti1Image(np.where(truth == 1, 77, 2).astype(np.int32), np.eye(4)), str(value("--o")))
+        value("--json").write_text(json.dumps({"lesoes_ml": 0.03}))
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(acc, "fetch", fake_fetch)
+    monkeypatch.setattr(acc.subprocess, "run", fake_run)
+    monkeypatch.chdir(tmp_path)
+    def item(folder, name, number):
+        return {"directoryLabel": folder, "dataFile": {"filename": name, "id": number}}
+    (tmp_path / "ficha.json").write_text(json.dumps({"data": {"latestVersion": {"files": [
+        item("training/Utrecht/0/orig", "FLAIR.nii.gz", 1), item("training/Utrecht/0", "wmh.nii.gz", 2),
+        item("additional_annotations/observer_o3/training/Utrecht/0", "result.nii.gz", 3)]}}}))
+    args = argparse.Namespace(ficha="ficha.json", parte=0, partes=1, limite=0, guardar="guardado", codigo="/x", modelo="/x/m",
+                              saida="linhas.json")
+    assert acc.measure(args) == 0 and acc.measure(args) == 0
+    assert len(calls) == 1
+    row = json.loads((tmp_path / "linhas.json").read_text())[0]
+    assert row["dice"] == 1.0 and row["observer_o3"]["dice"] == 1.0 and row["limites"]["1.5"][1] == 1.0

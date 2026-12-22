@@ -145,7 +145,7 @@ def measure(args) -> int:
         with tempfile.TemporaryDirectory() as folder:
             # Com --guardar, imagem, marcação e segmentação ficam no cache do servidor (não publicado): refazer as
             # contas não baixa nem segmenta de novo.
-            work = Path(args.guardar) / name.replace("/", "_").replace(" ", "_") if args.guardar else Path(folder)
+            work = Path(args.guardar).resolve() / name.replace("/", "_").replace(" ", "_") if args.guardar else Path(folder)
             try:
                 work.mkdir(parents=True, exist_ok=True)
                 flair, manual_path = fetch(files["flair"], work / "flair.nii.gz"), fetch(files["manual"], work / "m.nii.gz")
