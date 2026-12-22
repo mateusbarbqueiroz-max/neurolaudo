@@ -45,3 +45,28 @@ def test_best_shift_finds_a_displaced_mask():
     r = acc.best_shift(np.roll(manual == 1, (2, -1, 1), axis=(0, 1, 2)), manual)
     assert r["voxels"] == [-2, 1, -1] and r["dice"] == 1.0
     assert acc.best_shift(manual == 1, manual)["voxels"] == [0, 0, 0]
+
+
+def test_signal_threshold_drops_faint_voxels():
+    image = np.full((10, 10, 10), 100.0)
+    manual = np.zeros((10, 10, 10), int)
+    manual[2:4, 2:4, 2:4] = 1
+    image[manual == 1] = 180
+    found = manual == 1
+    found[7, 7, :8] = True
+    image[7, 7, :8] = 120
+    r = acc.signal_thresholds(image, np.ones_like(found), found, manual, 0.01)
+    assert r["0.0"] == [0.16, pytest.approx(2 * 8 / 24)]
+    assert r["1.5"] == [0.08, 1.0] and r["1.9"] == [0.0, 0.0]
+
+
+def test_threshold_is_chosen_on_training_exams_only():
+    def row(name, manual, plain, limited):
+        limits = {str(t): [plain, 0.3] for t in acc.THRESHOLDS}
+        limits["1.5"] = limited
+        return {"exame": name, "manual_ml": manual, "limites": limits}
+    rows = [row(f"training/U/{i}", 2 + i, 12 + i, [2 + i, 0.8]) for i in range(4)] + \
+           [row(f"test/U/{i}", 2 + i, 12 + i, [3 + i, 0.7]) for i in range(4)]
+    t = acc.threshold_table(rows)
+    assert t["escolhido"] == "1.5"
+    assert t["teste_com_limite"]["erro_absoluto_mediano_ml"] == 1 and t["teste_sem_limite"]["erro_absoluto_mediano_ml"] == 10

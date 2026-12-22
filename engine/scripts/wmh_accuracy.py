@@ -83,6 +83,21 @@ def brightness(image: np.ndarray, brain: np.ndarray, found: np.ndarray, manual: 
     return {k: round(float(np.median(image[m])) / base, 2) if m.any() else None for k, m in groups.items()}
 
 
+THRESHOLDS = [0.0] + [round(1.0 + 0.1 * i, 1) for i in range(13)]
+
+
+def signal_thresholds(image: np.ndarray, white: np.ndarray, found: np.ndarray, manual: np.ndarray, voxel_ml: float) -> dict:
+    """Volume e Dice se só valessem os voxels com sinal de pelo menos t vezes a mediana da substância branca normal
+    (a que a própria rede rotulou). Chave = t; 0 = sem limite."""
+    base = float(np.median(image[white & ~found]))
+    truth, found = manual == 1, found & (manual != 2)
+    out = {}
+    for t in THRESHOLDS:
+        kept = found & (image >= t * base) if t else found
+        out[str(t)] = [round(float(kept.sum()) * voxel_ml, 3), dice(kept, truth)]
+    return out
+
+
 def exams(record: dict) -> dict[str, dict[str, int]]:
     """Pasta do exame -> arquivos necessários (identificador no Dataverse)."""
     out: dict[str, dict[str, int]] = {}
@@ -100,6 +115,8 @@ def exams(record: dict) -> dict[str, dict[str, int]]:
 
 
 def fetch(number: int, path: Path) -> Path:
+    if path.exists():
+        return path
     waits = (10, 20, 40, 60, 90, 120, 180, 240, 300)      # o servidor dos dados às vezes fica fora do ar por minutos
     for attempt in range(len(waits) + 1):
         try:
@@ -107,7 +124,9 @@ def fetch(number: int, path: Path) -> Path:
                 content = answer.read()
             if content[:2] != b"\x1f\x8b":        # sob carga, o servidor responde uma página de erro com código 200
                 raise OSError("o servidor não devolveu uma imagem")
-            path.write_bytes(content)
+            part = path.with_name(path.name + ".parte")
+            part.write_bytes(content)
+            part.rename(path)
             return path
         except OSError:
             if attempt == len(waits):
@@ -124,15 +143,19 @@ def measure(args) -> int:
     for name in chosen:
         files = listed[name]
         with tempfile.TemporaryDirectory() as folder:
-            work = Path(folder)
+            # Com --guardar, imagem, marcação e segmentação ficam no cache do servidor (não publicado): refazer as
+            # contas não baixa nem segmenta de novo.
+            work = Path(args.guardar) / name.replace("/", "_").replace(" ", "_") if args.guardar else Path(folder)
             try:
+                work.mkdir(parents=True, exist_ok=True)
                 flair, manual_path = fetch(files["flair"], work / "flair.nii.gz"), fetch(files["manual"], work / "m.nii.gz")
                 started = time.monotonic()
-                done = subprocess.run([sys.executable, "-m", "neurolaudo.lesions.wmh", "--codigo", args.codigo, "--modelo", args.modelo,
-                                       "--i", str(flair), "--o", str(work / "seg.nii.gz"), "--json", str(work / "v.json")],
-                                      cwd=str(Path(__file__).resolve().parents[1]), capture_output=True, text=True)
-                if done.returncode:
-                    raise RuntimeError((done.stdout + done.stderr)[-600:])
+                if not (work / "v.json").exists():       # gravado por último: existe = segmentação completa
+                    done = subprocess.run([sys.executable, "-m", "neurolaudo.lesions.wmh", "--codigo", args.codigo, "--modelo", args.modelo,
+                                           "--i", str(flair), "--o", str(work / "seg.nii.gz"), "--json", str(work / "v.json")],
+                                          cwd=str(Path(__file__).resolve().parents[1]), capture_output=True, text=True)
+                    if done.returncode:
+                        raise RuntimeError(" ".join((done.stdout + done.stderr)[-600:].split()))
                 image, manual_image = nib.load(str(flair)), nib.load(str(manual_path))
                 if not np.allclose(image.affine, manual_image.affine, atol=0.05):
                     raise ValueError("FLAIR e marcação manual em posições diferentes")
@@ -144,10 +167,14 @@ def measure(args) -> int:
                        **agreement(found, manual, voxel_ml),
                        "medida_ml": json.loads((work / "v.json").read_text())["lesoes_ml"], "tempo_s": round(time.monotonic() - started)}
                 row["deslocamento"] = best_shift(found, manual)
+                labels = np.asarray(seg_image.dataobj)
+                white = nib.Nifti1Image(np.isin(labels, (2, 41)).astype(np.int16) * WMH_LABEL, seg_image.affine)
+                row["limites"] = signal_thresholds(np.asarray(image.dataobj, dtype=np.float32), to_input_grid(white, image),
+                                                   found, manual, voxel_ml)
                 anything = nib.Nifti1Image((np.asarray(seg_image.dataobj) > 0).astype(np.int16) * WMH_LABEL, seg_image.affine)
                 row["sinal"] = brightness(np.asarray(image.dataobj, dtype=np.float32), to_input_grid(anything, image), found, manual)
                 for observer in sorted(k for k in files if k.startswith("observer")):
-                    other = np.rint(np.asarray(nib.load(str(fetch(files[observer], work / "o.nii.gz"))).dataobj)).astype(np.int16)
+                    other = np.rint(np.asarray(nib.load(str(fetch(files[observer], work / (observer + ".nii.gz")))).dataobj)).astype(np.int16)
                     if other.shape == manual.shape:
                         row[observer] = {k: v for k, v in agreement(other == 1, manual, voxel_ml).items() if k in ("dice", "rede_ml")}
                 rows.append(row)
@@ -181,6 +208,27 @@ def describe(rows: list[dict]) -> dict:
     }
 
 
+def threshold_table(rows: list[dict]) -> dict:
+    """Escolhe o limite de sinal nos exames de treino e mede nos de teste."""
+    def of(group, t):
+        manual = np.array([r["manual_ml"] for r in group])
+        volume = np.array([r["limites"][t][0] for r in group])
+        few = manual < 5
+        return {"dice_mediano": round(float(np.median([r["limites"][t][1] or 0 for r in group])), 3),
+                "erro_absoluto_mediano_ml": round(float(np.median(np.abs(volume - manual))), 2),
+                "diferenca_mediana_ml": round(float(np.median(volume - manual)), 2),
+                "limites_95_ml": [round(float((volume - manual).mean() + s * 1.96 * (volume - manual).std(ddof=1)), 1) for s in (-1, 1)],
+                "correlacao": round(float(np.corrcoef(manual, volume)[0, 1]), 3),
+                "pouca_lesao_acima_de_10": f"{int((few & (volume > 10)).sum())}/{int(few.sum())}"}
+    train = [r for r in rows if r["exame"].startswith("training/")]
+    test = [r for r in rows if r["exame"].startswith("test/")]
+    if len(train) < 3 or len(test) < 3:
+        return {}
+    curve = {str(t): of(train, str(t)) for t in THRESHOLDS}
+    best = max(curve, key=lambda t: curve[t]["dice_mediano"])
+    return {"treino": curve, "escolhido": best, "teste_sem_limite": of(test, "0.0"), "teste_com_limite": of(test, best)}
+
+
 def scanner(name: str) -> str:
     parts = name.split("/")
     return "/".join(parts[1:-1])
@@ -203,6 +251,7 @@ def summary(args) -> int:
             same = [r["dice"] for r in good if observer in r and r["dice"] is not None]
             out[observer] = {"exames": len(values), "dice_mediano_entre_observadores": float(np.median(values)),
                              "dice_mediano_da_rede_nos_mesmos": float(np.median(same))}
+    out["limite de sinal"] = threshold_table(good)
     for key, value in out.items():
         print("RESUMO", key, json.dumps(value, ensure_ascii=False))
     Path(args.saida).write_text(json.dumps({"resumo": out, "exames": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -218,6 +267,7 @@ def main() -> int:
     m.add_argument("--parte", type=int, default=0)
     m.add_argument("--partes", type=int, default=1)
     m.add_argument("--limite", type=int, default=0)
+    m.add_argument("--guardar")
     m.set_defaults(run=measure)
     r = commands.add_parser("resumo")
     r.add_argument("arquivos", nargs="+")
