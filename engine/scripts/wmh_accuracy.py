@@ -104,7 +104,10 @@ def fetch(number: int, path: Path) -> Path:
     for attempt in range(len(waits) + 1):
         try:
             with urllib.request.urlopen(URL.format(number), timeout=120) as answer:
-                path.write_bytes(answer.read())
+                content = answer.read()
+            if content[:2] != b"\x1f\x8b":        # sob carga, o servidor responde uma página de erro com código 200
+                raise OSError("o servidor não devolveu uma imagem")
+            path.write_bytes(content)
             return path
         except OSError:
             if attempt == len(waits):

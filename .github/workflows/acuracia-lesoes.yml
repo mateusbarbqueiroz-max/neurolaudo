@@ -9,6 +9,9 @@ on:
       etapa:
         description: "ficha (só licença, acesso e lista de arquivos), ensaio (6 exames) ou completo (os 170)"
         default: "ficha"
+      partes:
+        description: "completo: quais dos 17 grupos rodar, como [1,9] (vazio = todos)"
+        default: ""
 
 permissions:
   contents: read
@@ -68,8 +71,11 @@ jobs:
           echo "$SOMA  wmh/modelo.pth" | sha256sum -c
           curl -fsSL --retry 3 "https://dataverse.nl/api/datasets/:persistentId/?persistentId=doi:10.34894/AECRSD" -o wmh/ficha.json
       - id: partes
+        env:
+          PARTES: ${{ inputs.partes }}
         run: |
           if [ "${{ inputs.etapa }}" = "ensaio" ]; then echo 'partes=[0,1,40,75,100,160]' >> "$GITHUB_OUTPUT"
+          elif [ -n "$PARTES" ]; then echo "partes=$PARTES" >> "$GITHUB_OUTPUT"
           else echo "partes=$(python3 -c 'print(list(range(17)))')" >> "$GITHUB_OUTPUT"; fi
 
   medir:
