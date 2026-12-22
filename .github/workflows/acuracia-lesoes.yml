@@ -7,11 +7,16 @@ on:
   workflow_dispatch:
     inputs:
       etapa:
-        description: "ficha (só licença, acesso e lista de arquivos)"
+        description: "ficha (só licença, acesso e lista de arquivos), ensaio (2 exames) ou completo (os 170)"
         default: "ficha"
 
 permissions:
   contents: read
+
+env:
+  FS_RAW: https://raw.githubusercontent.com/freesurfer/freesurfer/v8.2.0/mri_WMHsynthseg/WMHSynthSeg
+  MODELO: https://ftp.nmr.mgh.harvard.edu/pub/dist/lcnpublic/dist/WMH-SynthSeg/WMH-SynthSeg_v10_231110.pth
+  SOMA: 0ece39dd651357aa95222fc4d45fa32d00f11e763d2583cae3f869989ce35988
 
 jobs:
   ficha:
@@ -39,3 +44,81 @@ jobs:
           for f in files[:25]:
               print("FICHA arquivo", f.get("directoryLabel"), f["dataFile"]["filename"], f["dataFile"]["filesize"], f["dataFile"]["id"])
           EOF2
+
+  preparar:
+    # Baixa a rede e a ficha uma vez só e as guarda para todos os servidores.
+    if: inputs.etapa == 'ensaio' || inputs.etapa == 'completo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      partes: ${{ steps.partes.outputs.partes }}
+    steps:
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: wmh
+          key: wmh-synthseg-v10-231110-ficha1
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p wmh/unet3d
+          for f in utils.py unet3d/__init__.py unet3d/model.py unet3d/buildingblocks.py unet3d/se.py unet3d/utils.py; do
+            curl -fsSL --retry 3 -o "wmh/$f" "$FS_RAW/$f"
+          done
+          curl -fsSL --retry 3 -o wmh/modelo.pth "$MODELO"
+          echo "$SOMA  wmh/modelo.pth" | sha256sum -c
+          curl -fsSL --retry 3 "https://dataverse.nl/api/datasets/:persistentId/?persistentId=doi:10.34894/AECRSD" -o wmh/ficha.json
+      - id: partes
+        run: |
+          if [ "${{ inputs.etapa }}" = "ensaio" ]; then echo 'partes=[0,1]' >> "$GITHUB_OUTPUT"
+          else echo "partes=$(python3 -c 'print(list(range(17)))')" >> "$GITHUB_OUTPUT"; fi
+
+  medir:
+    needs: preparar
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: ${{ fromJSON(needs.preparar.outputs.partes) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/cache/restore@v4
+        with:
+          path: wmh
+          key: wmh-synthseg-v10-231110-ficha1
+          fail-on-cache-miss: true
+      - run: |
+          python -m pip install --quiet "torch==2.5.1" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --quiet "numpy<2" nibabel scipy h5py matplotlib
+      - name: Medir e comparar
+        run: |
+          LIMITE=0; [ "${{ inputs.etapa }}" = "ensaio" ] && LIMITE=1
+          python engine/scripts/wmh_accuracy.py medir --ficha wmh/ficha.json --parte ${{ matrix.parte }} --partes 17 \
+            --limite $LIMITE --codigo "$PWD/wmh" --modelo "$PWD/wmh/modelo.pth" --saida "linhas-${{ matrix.parte }}.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linhas-${{ matrix.parte }}
+          path: linhas-*.json
+
+  resumo:
+    needs: medir
+    if: always() && needs.medir.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: linhas-*
+          merge-multiple: true
+          path: linhas
+      - run: |
+          python3 -m pip install --quiet --break-system-packages numpy nibabel scipy matplotlib
+          python3 engine/scripts/wmh_accuracy.py resumo linhas/*.json --saida acuracia.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acuracia
+          path: acuracia.json
