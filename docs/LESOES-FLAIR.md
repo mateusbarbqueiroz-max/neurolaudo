@@ -87,10 +87,11 @@ programa original. Contar só os voxels rotulados como lesão dá quase o mesmo
 
 ## O que não dá para conferir daqui
 
-- **Acurácia contra lesões marcadas à mão.** O banco público do desafio MICCAI
-  WMH 2017 (FLAIR com lesões marcadas por especialistas) exige um termo assinado e
-  enviado aos organizadores. Não achei outro banco com FLAIR e marcação manual
-  sem cadastro.
+- **Acurácia contra lesões marcadas à mão.** Correção de 22/12/2026: o banco do
+  desafio MICCAI WMH 2017 (FLAIR com lesões marcadas por especialistas) parece não
+  exigir mais termo assinado. Pela busca na web, o desafio foi encerrado e os dados
+  estão em https://doi.org/10.34894/AECRSD, com licença CC BY-NC 4.0 (uso não
+  comercial). A página oficial não abre desta sessão: falta confirmar nela.
 - **Pacientes.** Os voluntários do ON-Harmony são jovens e saudáveis. Não há aqui
   exames com esclerose múltipla ou microangiopatia de verdade.
 
@@ -110,8 +111,7 @@ vezes como dois exames do mesmo paciente ficou dentro da repetição (0,0 mL).
 
 ## O que falta decidir
 
-- Se vale validar a acurácia com o banco do desafio WMH, o que exige o termo
-  assinado pelo usuário.
+- Se vale validar a acurácia com o banco do desafio WMH (ver a correção acima).
 
 ## Como repetir
 

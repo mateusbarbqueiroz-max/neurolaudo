@@ -35,7 +35,7 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 | Volumetria: ver se as notas automáticas de qualidade cabem na memória do Mac novo e, se couberem, oferecê-las como conferência extra | Mac novo |
 | Volumetria: ajustar a página de comparação com o exame anterior (palavras, estruturas, limites) | opinião do usuário e primeiro uso em exame real |
 | Volumetria: medir o limite de repetição em idosos e em 1,5 T, se aparecer um banco público com exames repetidos nessas condições | dados públicos |
-| Lesões no FLAIR: validar a acurácia contra lesões marcadas à mão (banco do desafio MICCAI WMH 2017, que exige um termo assinado pelo usuário) e ver o primeiro uso em exame real | decisão do usuário sobre o termo; Mac novo |
+| Lesões no FLAIR: validar a acurácia contra lesões marcadas à mão (banco do desafio MICCAI WMH 2017; parece ser de download aberto, CC BY-NC 4.0, a confirmar na página oficial) e ver o primeiro uso em exame real | confirmação do usuário para baixar os dados; Mac novo |
 
 ## Feito
 
