@@ -1,0 +1,41 @@
+name: Acurácia das lesões no FLAIR
+
+# Compara o que a rede das lesões marca com a marcação manual do desafio MICCAI WMH 2017
+# (https://doi.org/10.34894/AECRSD). As imagens não são republicadas: só os números. Uso em pesquisa.
+
+on:
+  workflow_dispatch:
+    inputs:
+      etapa:
+        description: "ficha (só licença, acesso e lista de arquivos)"
+        default: "ficha"
+
+permissions:
+  contents: read
+
+jobs:
+  ficha:
+    if: inputs.etapa == 'ficha'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ler a ficha oficial
+        run: |
+          curl -fsSL --retry 3 "https://dataverse.nl/api/datasets/:persistentId/?persistentId=doi:10.34894/AECRSD" -o ficha.json
+          python3 - <<'EOF2'
+          import json, re, collections
+          v = json.load(open("ficha.json"))["data"]["latestVersion"]
+          print("FICHA versão", v.get("versionNumber"), v.get("versionState"), v.get("releaseTime"))
+          print("FICHA licença", v.get("license"))
+          for k in ("termsOfUse", "termsOfAccess", "restrictions", "conditions", "citationRequirements", "confidentialityDeclaration", "specialPermissions", "fileAccessRequest"):
+              if v.get(k) not in (None, ""):
+                  print("FICHA", k, re.sub(r"<[^>]+>", " ", str(v[k]))[:1500])
+          files = v["files"]
+          print("FICHA arquivos", len(files), "restritos", sum(bool(f.get("restricted")) for f in files),
+                "GB", round(sum(f["dataFile"]["filesize"] for f in files) / 1e9, 2))
+          pastas = collections.Counter("/".join((f.get("directoryLabel") or "").split("/")[:3]) for f in files)
+          for p, n in sorted(pastas.items())[:40]:
+              print("FICHA pasta", p, n)
+          for f in files[:25]:
+              print("FICHA arquivo", f.get("directoryLabel"), f["dataFile"]["filename"], f["dataFile"]["filesize"], f["dataFile"]["id"])
+          EOF2
