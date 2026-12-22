@@ -43,7 +43,9 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
   mapa das lesões em vermelho sobre o FLAIR, frase nos formatos DF Star e Sabin e comparação com o exame anterior
   (±2,3 mL na mesma aquisição, ±4,6 mL se mudar). Conferido em Linux (50 testes do motor, 99 do complemento) e de
   verdade no servidor Linux do GitHub: instalador em 2 min 42 s (3,5 GB) e o FLAIR público do Siemens Prisma com
-  9,0 mL, o mesmo do estudo, em 4 min 44 s e 5,9 GB. Falta o uso num exame real, no Mac novo.
+  9,0 mL, o mesmo do estudo, em 4 min 44 s e 5,9 GB (repetido em 22/12 com o mesmo resultado). Ainda não
+  compilado no Mac nem testado no IsiX: em 22/12 o GitHub não tinha servidor Mac `xcode-27` (três tentativas
+  canceladas com "The job was not acquired by Runner of type hosted"). Falta também o uso num exame real.
 
 - Escala de Scheltens (MTA) (19/12/2026), para a máscara de RM de encéfalo do Sabin: o radiologista escolhe
   a nota de cada lado e a frase vai para o texto para o laudo, antes da volumetria. Conferido em Linux
