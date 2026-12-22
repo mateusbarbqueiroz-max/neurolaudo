@@ -20,6 +20,8 @@ permissions:
   contents: write
 
 env:
+  # O gh precisa saber o repositório quando roda fora da pasta do checkout (na publicação).
+  GH_REPO: ${{ github.repository }}
   FS_RAW: https://raw.githubusercontent.com/freesurfer/freesurfer/v8.2.0/mri_WMHsynthseg/WMHSynthSeg
   MODELO: https://ftp.nmr.mgh.harvard.edu/pub/dist/lcnpublic/dist/WMH-SynthSeg/WMH-SynthSeg_v10_231110.pth
   S3: https://s3.amazonaws.com/openneuro.org/ds004712
