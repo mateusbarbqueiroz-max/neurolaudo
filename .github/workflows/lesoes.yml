@@ -240,8 +240,9 @@ jobs:
                  --modelo "$RUNNER_TEMP/wmh/fs/models/WMH-SynthSeg_v10_231110.pth" --threads 4 \
                  --i "$RUNNER_TEMP/flair/$SES.nii.gz" --o "$RUNNER_TEMP/seg.nii.gz" --json "$RUNNER_TEMP/um.json" \
                  > "$RUNNER_TEMP/registro.txt" 2>&1; then
-              python -c "import json,sys; d=json.load(open(sys.argv[1])); s=sys.argv[3]; d.update(sujeito=sys.argv[2], sessao=s, aparelho=s[:-3], repeticao=s[-3:], serie=sys.argv[4]); json.dump(d, open(sys.argv[5], 'w'))" \
-                "$RUNNER_TEMP/um.json" "${{ matrix.pessoa }}" "$SES" "$DESC" "$RUNNER_TEMP/saida/${{ matrix.pessoa }}_$SES.json"
+              python engine/scripts/lesion_retest_measure.py --flair "$RUNNER_TEMP/flair/$SES.nii.gz" --seg "$RUNNER_TEMP/seg.nii.gz" \
+                --json "$RUNNER_TEMP/um.json" --sujeito "${{ matrix.pessoa }}" --sessao "$SES" --serie "$DESC" \
+                --saida "$RUNNER_TEMP/saida/${{ matrix.pessoa }}_$SES.json"
               echo "$SES ($DESC): $(grep -E '^lesões \(WMH\)' "$RUNNER_TEMP/registro.txt")"
             else
               echo "$SES: falhou"; tail -5 "$RUNNER_TEMP/registro.txt"

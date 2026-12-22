@@ -4,7 +4,8 @@ Passos:
 
 1. WMH-SynthSeg do FreeSurfer 8.2 (Laso e colaboradores, 2024), na versão por fatias (wmh.py), em outro processo:
    lê o FLAIR, alinha, reamostra para 1 mm e devolve os rótulos e o volume das lesões (soma das probabilidades);
-2. os rótulos de lesão voltam para a grade do FLAIR, para o mapa ficar corte a corte sobre a série;
+2. os rótulos de lesão voltam para a grade do FLAIR e só ficam os voxels com sinal de pelo menos SIGNAL_LIMIT vezes o
+   da substância branca normal: sem isso a rede marca lesão demais (docs/LESOES-FLAIR.md). O volume sai dessa máscara;
 3. histórico e comparação com o exame anterior do mesmo paciente, com os limites de repetição medidos no estudo;
 4. página do relatório e mapa (lesões em vermelho sobre o FLAIR).
 
@@ -31,18 +32,25 @@ from neurolaudo.volumetry import history, report, volume
 from neurolaudo.volumetry.pipeline import PipelineError, _run, _write_raw, engine_home
 
 WMH_LABEL = 77
+WHITE_LABELS = (2, 41)
+# Escolhido nos exames de treino do desafio MICCAI WMH 2017 e conferido nos de teste (docs/LESOES-FLAIR.md).
+SIGNAL_LIMIT = 1.3
+# Um foco só conta se tiver o volume de uma esfera de 3 mm.
+MIN_FOCUS_ML = 0.014
 MODEL_FILE = "WMH-SynthSeg_v10_231110.pth"
 CODE_FILES = ("utils.py", "unet3d/model.py")
 SEGMENT_TIMEOUT_S = 60 * 60
 MAX_VOXEL_MM = 1.5
 PAGE_DPI = 150
-METHOD = "WMH-SynthSeg (FreeSurfer 8.2), versão por fatias"
+METHOD = "WMH-SynthSeg (FreeSurfer 8.2), versão por fatias, com sinal mínimo de 1,3"
 RECORD_VERSION = 1
 HISTORY_SUBFOLDER = "lesoes"
 # Medidos em 164 exames públicos de 20 voluntários saudáveis (docs/LESOES-FLAIR.md, 21/11/2026): variação que só a
 # repetição do exame produz, em 95 % das vezes.
 REPEAT_SAME_ML = 2.3
 REPEAT_DIFFERENT_ML = 4.6
+LARGE_LOAD_ML = 15.0
+LARGE_LOAD_TEXT = "Com muita lesão, o método costuma marcar menos do que um especialista marcaria: o volume real pode ser maior."
 HEALTHY_TEXT = ("Em 20 voluntários saudáveis de 19 a 50 anos (164 exames públicos, 8 aparelhos de 3 T), a rede marcou "
                 "de 2,6 a 19,0 mL (mediana 7,3 mL), quase tudo nos \"caps\" periventriculares. Volume saudável não é "
                 "zero, e não há referência por idade.")
@@ -78,8 +86,8 @@ def br(value: float, decimals: int = 1) -> str:
     return report.br(value, decimals)
 
 
-def to_input_grid(seg_image, image) -> np.ndarray:
-    """Máscara das lesões na grade do FLAIR: para cada voxel do FLAIR, o rótulo mais próximo da segmentação."""
+def to_input_grid(seg_image, image, labels=(WMH_LABEL,)) -> np.ndarray:
+    """Máscara dos rótulos na grade do FLAIR: para cada voxel do FLAIR, o rótulo mais próximo da segmentação."""
     seg = np.asarray(seg_image.dataobj)
     to_seg = np.linalg.inv(seg_image.affine) @ image.affine
     columns, rows, slices = image.shape[:3]
@@ -91,9 +99,36 @@ def to_input_grid(seg_image, image) -> np.ndarray:
         index = np.rint(points).astype(np.int64)
         inside = np.all((index >= 0) & (index <= limit[:, None]), axis=0)
         values = np.zeros(i.size, dtype=bool)
-        values[inside] = seg[index[0, inside], index[1, inside], index[2, inside]] == WMH_LABEL
+        values[inside] = np.isin(seg[index[0, inside], index[1, inside], index[2, inside]], labels)
         out[:, :, k] = values.reshape(columns, rows)
     return out
+
+
+def white_signal(seg_image, image) -> float | None:
+    """Sinal mediano da substância branca normal (a que a própria rede rotulou) no FLAIR; None se não houver."""
+    white = to_input_grid(seg_image, image, WHITE_LABELS)
+    base = float(np.median(np.asarray(image.dataobj, dtype=np.float32)[white])) if white.any() else 0.0
+    return base if base > 0 else None
+
+
+def bright_lesions(seg_image, image, limit: float = SIGNAL_LIMIT) -> tuple[np.ndarray, bool]:
+    """Lesões da rede com sinal de pelo menos `limit` vezes o da substância branca normal, na grade do FLAIR.
+
+    O segundo valor diz se o limite pôde ser aplicado."""
+    found, base = to_input_grid(seg_image, image), white_signal(seg_image, image)
+    if base is None:
+        return found, False
+    return found & (np.asarray(image.dataobj, dtype=np.float32) >= limit * base), True
+
+
+def measure_mask(mask: np.ndarray, image) -> tuple[float, int]:
+    """Volume da máscara em mL e número de focos separados com pelo menos MIN_FOCUS_ML."""
+    from scipy import ndimage
+
+    voxel_ml = abs(float(np.linalg.det(image.affine[:3, :3]))) / 1000
+    components, count = ndimage.label(mask, structure=np.ones((3, 3, 3)))
+    sizes = np.bincount(components.ravel())[1:] * voxel_ml if count else np.zeros(0)
+    return float(mask.sum()) * voxel_ml, int((sizes >= MIN_FOCUS_ML).sum())
 
 
 def render_map(image_data: np.ndarray, mask: np.ndarray) -> np.ndarray:
@@ -238,19 +273,21 @@ def run_exam(nifti_path: str, out_dir: str, header: report.ReportHeader | None =
         if not needed.is_file():
             raise PipelineError(f"A marcação das lesões terminou sem gravar {what}.")
     measured = json.loads(json_path.read_text(encoding="utf-8"))
-    lesions_ml = float(measured["lesoes_ml"])
-    foci = int(measured.get("focos", 0))
     segment_seconds = time.monotonic() - segment_started
 
     say(0.85, "Levando o mapa para a série")
-    mask = to_input_grid(nib.load(str(seg_path)), image)
+    mask, limited = bright_lesions(nib.load(str(seg_path)), image)
+    lesions_ml, foci = measure_mask(mask, image)
 
     notes = list(series_notes)
     if max(zooms) > MAX_VOXEL_MM:
         notes.append(f"Série com voxel de {br(max(zooms))} mm na maior dimensão: a referência e os limites de repetição "
                      "foram medidos em FLAIR 3D de cerca de 1 mm.")
-    if lesions_ml > 0 and not mask.any():
-        notes.append("As lesões medidas não apareceram na grade da série: confira o mapa antes de usar o número.")
+    if not limited:
+        notes.append("A rede não achou substância branca normal nesta série para servir de comparação: o volume pode estar "
+                     "bem acima do real. Confira o mapa antes de usar o número.")
+    if lesions_ml > LARGE_LOAD_ML:
+        notes.append(LARGE_LOAD_TEXT)
 
     comparison, history_notes = None, []
     if history_dir:
@@ -296,7 +333,7 @@ def run_exam(nifti_path: str, out_dir: str, header: report.ReportHeader | None =
 
     result = {
         "metodo": METHOD, "aviso": DISCLAIMER,
-        "lesoes_ml": round(lesions_ml, 2), "lesoes_rotuladas_ml": measured.get("lesoes_rotuladas_ml"), "focos": foci,
+        "lesoes_ml": round(lesions_ml, 2), "rede_sem_limite_ml": measured.get("lesoes_ml"), "focos": foci,
         "resumo": summary, "frase_laudo": sentences["dfstar"], "frase_laudo_clinicas": sentences,
         "avisos": warnings, "comparacao": comparison,
         "entrada": {"voxels": [int(v) for v in image.shape[:3]], "voxel_mm": [round(z, 3) for z in zooms],

@@ -55,7 +55,8 @@ def main(argv: list[str]) -> int:
     lines = [f"Volume de lesões (WMH-SynthSeg, soma das probabilidades) em {len(records)} exames de "
              f"{len(across)} voluntários públicos saudáveis (ON-Harmony, CC0).", ""]
     summary = {"exames": len(records), "pessoas": len(across), "medidas": {}}
-    for field, caption in (("lesoes_ml", "soma das probabilidades"), ("lesoes_rotuladas_ml", "voxels rotulados")):
+    for field, caption in (("lesoes_ml", "soma das probabilidades"), ("lesoes_rotuladas_ml", "voxels rotulados"),
+                           *((k, "sinal mínimo de " + k.split("_")[1].replace(".", ",")) for k in sorted(records[0]) if k.startswith("sinal_"))):
         sd_same, n_same = within_sd([[r[field] for r in g] for g in same.values() if len(g) >= 2])
         sd_across, n_across = within_sd([[r[field] for r in g] for g in across.values() if len(g) >= 2])
         values = sorted(r[field] for r in first.values())

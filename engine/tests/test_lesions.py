@@ -3,6 +3,7 @@ import json
 import os
 import sys
 
+import nibabel as nib
 import numpy as np
 import pytest
 
@@ -39,7 +40,46 @@ def test_exam_measures_maps_and_writes_sentences(fake_wmh, tmp_path):
     assert (out / "relatorio.pdf").is_file()
 
 
-def test_second_exam_is_compared_with_the_first(fake_wmh, tmp_path, monkeypatch):
+def add_ball(path, centre, radius, value):
+    """Acrescenta uma bola de sinal `value` ao FLAIR de mentira; devolve quantos voxels ela tem."""
+    image = nib.load(str(path))
+    data = np.asarray(image.dataobj).copy()
+    grid = np.meshgrid(*[np.arange(n) for n in data.shape], indexing="ij")
+    ball = sum((g - c) ** 2 for g, c in zip(grid, centre)) <= radius ** 2
+    data[ball] = value
+    nib.save(nib.Nifti1Image(data, image.affine), str(path))
+    return int(ball.sum())
+
+
+def test_faint_marks_of_the_network_do_not_count(fake_wmh, tmp_path):
+    flair = tmp_path / "flair.nii"
+    _, data = make_t1(flair)
+    faint = add_ball(flair, (40, 52, 28), 3, 120.0)      # 1,2 vez a substância branca: a rede marca, o limite tira
+    result = pipeline.run_exam(str(flair), str(tmp_path / "s"))
+    bright = (data > 150).sum() / 1000
+    assert result["rede_sem_limite_ml"] == pytest.approx(bright + faint / 1000, abs=0.01)
+    assert result["lesoes_ml"] == pytest.approx(bright, abs=0.01) and result["focos"] == 2
+
+
+def test_without_normal_white_matter_the_limit_is_skipped_with_a_warning(fake_wmh, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_NO_WHITE", "1")
+    flair = tmp_path / "flair.nii"
+    _, data = make_t1(flair)
+    result = pipeline.run_exam(str(flair), str(tmp_path / "s"))
+    assert result["lesoes_ml"] == pytest.approx((data > 150).sum() / 1000, abs=0.01)
+    assert any("não achou substância branca normal" in n for n in result["avisos"])
+
+
+def test_volume_uses_the_voxel_size_and_tiny_foci_are_not_counted():
+    mask = np.zeros((20, 20, 20), dtype=bool)
+    mask[2:5, 2:5, 2:5] = True      # 27 voxels
+    mask[10, 10, 10] = True         # 1 voxel: entra no volume, não na contagem de focos
+    image = nib.Nifti1Image(np.zeros(mask.shape, dtype=np.float32), np.diag([1.0, 1.0, 3.0, 1.0]))
+    assert pipeline.measure_mask(mask, image) == (pytest.approx(0.084), 1)
+    assert pipeline.measure_mask(np.zeros_like(mask), image) == (0.0, 0)
+
+
+def test_second_exam_is_compared_with_the_first(fake_wmh, tmp_path):
     flair = tmp_path / "flair.nii"
     make_t1(flair)
     folder = tmp_path / "historico"
@@ -47,7 +87,7 @@ def test_second_exam_is_compared_with_the_first(fake_wmh, tmp_path, monkeypatch)
     first = pipeline.run_exam(str(flair), str(tmp_path / "a"), history_dir=str(folder),
                               tracking={**base, "exame": "1.2.3", "data": "20250310", "idade": 60.0})
     assert first["comparacao"] is None
-    monkeypatch.setenv("FAKE_LESION_SCALE", "40")    # bem mais lesão no segundo exame
+    add_ball(flair, (40, 52, 28), 11, 200.0)    # bem mais lesão no segundo exame
     second = pipeline.run_exam(str(flair), str(tmp_path / "b"), history_dir=str(folder),
                                tracking={**base, "exame": "1.2.4", "data": "20261116", "idade": 61.7})
     comparison = second["comparacao"]

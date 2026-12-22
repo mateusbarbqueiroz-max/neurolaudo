@@ -23,7 +23,7 @@ import numpy as np
 from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from neurolaudo.lesions.pipeline import WMH_LABEL, to_input_grid  # noqa: E402
+from neurolaudo.lesions.pipeline import WHITE_LABELS, WMH_LABEL, to_input_grid  # noqa: E402
 
 URL = "https://dataverse.nl/api/access/datafile/{}"
 FULL = np.ones((3, 3, 3))
@@ -167,9 +167,7 @@ def measure(args) -> int:
                        **agreement(found, manual, voxel_ml),
                        "medida_ml": json.loads((work / "v.json").read_text())["lesoes_ml"], "tempo_s": round(time.monotonic() - started)}
                 row["deslocamento"] = best_shift(found, manual)
-                labels = np.asarray(seg_image.dataobj)
-                white = nib.Nifti1Image(np.isin(labels, (2, 41)).astype(np.int16) * WMH_LABEL, seg_image.affine)
-                row["limites"] = signal_thresholds(np.asarray(image.dataobj, dtype=np.float32), to_input_grid(white, image),
+                row["limites"] = signal_thresholds(np.asarray(image.dataobj, dtype=np.float32), to_input_grid(seg_image, image, WHITE_LABELS),
                                                    found, manual, voxel_ml)
                 anything = nib.Nifti1Image((np.asarray(seg_image.dataobj) > 0).astype(np.int16) * WMH_LABEL, seg_image.affine)
                 row["sinal"] = brightness(np.asarray(image.dataobj, dtype=np.float32), to_input_grid(anything, image), found, manual)
