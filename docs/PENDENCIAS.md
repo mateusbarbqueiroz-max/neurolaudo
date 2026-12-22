@@ -22,7 +22,7 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 | Mandar ao Claude os nomes das séries do serviço: com os exames reais já no IsiX, abrir **Plugins > Database > Nomes das séries (para ensinar o NeuroLaudo)**, tocar em **Copiar** e colar na conversa. Junto, dizer como gosta de ver a RM de encéfalo e a TC de crânio na tela (quantas janelas e qual série em cada) | Quando o Mac novo chegar e os primeiros exames tiverem passado pelo botão do PACS. Dá para adiantar pelo OsiriX MD, com a página explicativa entregue na conversa de 20/11/2026 | Média: com isso o IsiX passa a abrir o exame do botão já arrumado para neuro, e os nomes não reconhecidos são ensinados ao NeuroLaudo |
 | Conferir os valores das janelas de TC (encéfalo 40/80, AVC 40/40, subdural 75/215, osso 600/2800, angio-TC 200/700, partes moles 50/350) | Quando puder | Média |
 | Ver os exemplos da volumetria (`docs/exemplo-volumetria.png`, `docs/exemplo-conferencia.png`, `docs/volumetria-no-isix.png`, `docs/exemplo-comparacao.png`, `docs/exemplo-texto-laudo.png`) e dizer o que mudar: estruturas, ordem, cores, palavras, frase para o laudo | Quando puder; não precisa de Mac | Média: é a hora mais barata de mudar |
-| Instalar o motor de volumetria (Passo 8 do guia) e rodar em um T1 volumétrico; conferir o mapa colorido e contar o tempo que levou | Quando houver o Mac novo | Alta para a volumetria: é o primeiro teste em exame real |
+| Instalar o motor de volumetria (Passo 8 do guia) e rodar em um T1 volumétrico e, com o Passo 9, num FLAIR; conferir o mapa colorido e contar o tempo que levou | Quando houver o Mac novo | Alta para a volumetria: é o primeiro teste em exame real |
 | Se houver laudos do NeuroQuant de exames antigos, rodar a nossa volumetria nos mesmos exames e comparar | Depois do item acima | Média: mostra o quanto os dois métodos diferem |
 | Em um paciente com dois exames com T1 3D (controle de demência, por exemplo), rodar a volumetria no exame antigo e depois no novo, e ver a página de comparação (Passo 8 do guia) | Depois dos dois itens acima | Média: é o primeiro teste da comparação em exame real |
 
@@ -35,10 +35,15 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 | Volumetria: ver se as notas automáticas de qualidade cabem na memória do Mac novo e, se couberem, oferecê-las como conferência extra | Mac novo |
 | Volumetria: ajustar a página de comparação com o exame anterior (palavras, estruturas, limites) | opinião do usuário e primeiro uso em exame real |
 | Volumetria: medir o limite de repetição em idosos e em 1,5 T, se aparecer um banco público com exames repetidos nessas condições | dados públicos |
-| Laudo: frases novas que as máscaras pedem e o NeuroLaudo ainda não calcula (carga lesional) | opinião do usuário |
-| Lesões de substância branca no FLAIR: o estudo (`docs/LESOES-FLAIR.md`) mostrou que roda num Mac de 16 GB com a versão por fatias. A repetição em 164 exames públicos deu ±2,3 mL no mesmo aparelho e ±4,6 mL entre aparelhos, com mediana de 7,3 mL em voluntários saudáveis. Falta a decisão do usuário sobre a utilidade | opinião do usuário |
+| Lesões no FLAIR: validar a acurácia contra lesões marcadas à mão (banco do desafio MICCAI WMH 2017, que exige um termo assinado pelo usuário) e ver o primeiro uso em exame real | decisão do usuário sobre o termo; Mac novo |
 
 ## Feito
+
+- Lesões no FLAIR (22/12/2026), a pedido do usuário: comando **Lesões no FLAIR (pesquisa)…** com relatório,
+  mapa das lesões em vermelho sobre o FLAIR, frase nos formatos DF Star e Sabin e comparação com o exame anterior
+  (±2,3 mL na mesma aquisição, ±4,6 mL se mudar). Conferido em Linux (50 testes do motor, 99 do complemento) e de
+  verdade no servidor Linux do GitHub: instalador em 2 min 42 s (3,5 GB) e o FLAIR público do Siemens Prisma com
+  9,0 mL, o mesmo do estudo, em 4 min 44 s e 5,9 GB. Falta o uso num exame real, no Mac novo.
 
 - Escala de Scheltens (MTA) (19/12/2026), para a máscara de RM de encéfalo do Sabin: o radiologista escolhe
   a nota de cada lado e a frase vai para o texto para o laudo, antes da volumetria. Conferido em Linux

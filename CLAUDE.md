@@ -52,8 +52,10 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - `scripts/`: fantomas (`make_phantom.py`, `--rm`, `--t1`), validação e diagnóstico da volumetria.
 - `mac/`: scripts para o Mac do usuário (`instalar.sh`, `botao-pacs.sh`, `instalar-volumetria.sh`).
 - `docs/VOLUMETRIA.md`: como a volumetria funciona, o que foi medido e o que falta conferir.
-- `docs/LESOES-FLAIR.md`: estudo das lesões no FLAIR (WMH-SynthSeg). O original passa de 16 GB;
-  `engine/scripts/wmh_lowmem.py` calcula a mesma rede por fatias (cerca de 6 GB). `lesoes.yml`.
+- `docs/LESOES-FLAIR.md`: lesões no FLAIR (WMH-SynthSeg). O original passa de 16 GB; `engine/neurolaudo/lesions/wmh.py`
+  calcula a mesma rede por fatias (cerca de 6 GB); `lesions/pipeline.py` faz relatório, mapa e comparação.
+  No complemento, o comando usa o caminho da volumetria (`EngineAnalysis` em `Volumetry.swift`).
+  `lesoes.yml -f etapa=motor`: instalador e comando de verdade em Linux e no Mac.
 
 ## Comandos
 

@@ -1,7 +1,9 @@
 # Lesões de substância branca no FLAIR (estudo)
 
-**Uso em pesquisa. Ainda não faz parte do NeuroLaudo**: é um estudo para decidir
-se vale incluir a medida do volume de lesões, como o LesionQuant do NeuroQuant.
+**Uso em pesquisa.** Estudo que levou à medida do volume de lesões, como o
+LesionQuant do NeuroQuant. Desde 22/12/2026 a medida faz parte do NeuroLaudo
+(comando "Lesões no FLAIR", `engine/neurolaudo/lesions/`, Passo 9 do guia), a
+pedido do usuário.
 
 ## O que é
 
@@ -92,10 +94,22 @@ programa original. Contar só os voxels rotulados como lesão dá quase o mesmo
 - **Pacientes.** Os voluntários do ON-Harmony são jovens e saudáveis. Não há aqui
   exames com esclerose múltipla ou microangiopatia de verdade.
 
+## No NeuroLaudo (22/12/2026)
+
+O instalador do motor (`mac/instalar-volumetria.sh`) baixa o PyTorch 2.5.1, o
+código da rede e os pesos do servidor do grupo que a fez, conferidos por soma
+SHA-256. O motor roda a versão por fatias em outro processo, leva as lesões para a
+grade do FLAIR (mapa corte a corte), grava um relatório de uma página e compara
+com o exame anterior do mesmo paciente medido no mesmo Mac, com os limites acima
+(±2,3 mL quando a aquisição é a mesma; ±4,6 mL quando muda).
+
+Conferido no servidor Linux do GitHub (`lesoes.yml -f etapa=motor`): o instalador
+levou 2 min 42 s e ocupa 3,5 GB; o FLAIR do Siemens Prisma deu 9,0 mL em 16 focos,
+o mesmo do estudo, em 4 min 44 s, com 5,9 GB de memória. O mesmo exame medido duas
+vezes como dois exames do mesmo paciente ficou dentro da repetição (0,0 mL).
+
 ## O que falta decidir
 
-- Se o volume de lesões, com essas características, é útil na prática do
-  usuário (microangiopatia, esclerose múltipla, acompanhamento).
 - Se vale validar a acurácia com o banco do desafio WMH, o que exige o termo
   assinado pelo usuário.
 
@@ -103,5 +117,6 @@ programa original. Contar só os voxels rotulados como lesão dá quase o mesmo
 
 No GitHub, aba Actions, fluxo "Lesões no FLAIR (estudo)": `etapa=viabilidade`
 (dois exames, em Linux e no Mac), `etapa=repeticao` (20 voluntários) ou
-`etapa=original` (conferência com o programa original num exame inteiro). Os
+`etapa=original` (conferência com o programa original num exame inteiro) ou
+`etapa=motor` (instalador e comando do NeuroLaudo, em Linux e no Mac). Os
 resultados ficam na versão `teste-lesoes` do repositório.

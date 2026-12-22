@@ -197,8 +197,8 @@ adultos saudáveis da mesma idade e sexo. **Não é validada para diagnóstico**
 apoio, como o restante do NeuroLaudo. Os detalhes e o que já foi conferido
 estão em `docs/VOLUMETRIA.md`.
 
-**Instalar o motor (uma vez).** É um programa à parte, de cerca de 2 GB, que
-fica em uma pasta só e não exige Xcode. Cole no Terminal e aguarde alguns
+**Instalar o motor (uma vez).** É um programa à parte, de cerca de 3,5 GB (com a
+medida das lesões no FLAIR, abaixo), que fica em uma pasta só e não exige Xcode. Cole no Terminal e aguarde alguns
 minutos:
 
 ```bash
@@ -243,6 +243,34 @@ basta apagar essa pasta.
 O comando recusa séries que não servem (TC, série com poucos cortes, FLAIR,
 difusão) e avisa quando o nome da série sugere contraste. A imagem não sai do
 Mac: o motor roda nele, e os arquivos temporários são apagados no fim.
+
+## Passo 9 — Lesões no FLAIR (opcional, uso em pesquisa)
+
+Mede o volume total das lesões de substância branca no FLAIR com o WMH-SynthSeg
+(FreeSurfer 8.2), como o LesionQuant. Vem com o motor do Passo 8. **Não é validada
+para diagnóstico**; o estudo que levou a ela está em `docs/LESOES-FLAIR.md`.
+
+1. Abra no IsiX a série **FLAIR** do exame (de preferência 3D, de cerca de 1 mm).
+2. Menu **Plugins > Image Filters > Lesões no FLAIR (pesquisa)…**.
+3. Aguarde alguns minutos (no servidor de teste, 5 minutos e cerca de 6 GB de
+   memória; no seu Mac ainda não foi medido). Uma análise por vez: volumetria
+   ou lesões.
+4. O exame ganha duas séries: **NeuroLaudo: lesões no FLAIR (pesquisa)** (o
+   relatório) e **NeuroLaudo: mapa das lesões (pesquisa)** (o FLAIR com as
+   lesões em vermelho, que abre ao lado). **Confira o mapa corte a corte**.
+5. A frase vai para o **Texto para o laudo**, no formato da clínica escolhida.
+
+Como ler o número:
+
+- **Saudável não é zero.** Em voluntários saudáveis de 19 a 50 anos a rede marcou
+  de 2,6 a 19 mL (mediana 7,3 mL), quase tudo nos "caps" periventriculares.
+- **Comparação com o exame anterior** (do mesmo paciente, medido neste Mac):
+  só por repetir o exame, o volume varia até ±2,3 mL no mesmo aparelho e
+  ±4,6 mL quando a aquisição muda. Uma lesão nova pequena (1 cm tem cerca de
+  0,5 mL) fica dentro dessa variação: o volume total não substitui a
+  comparação lesão a lesão.
+- A rede ainda não foi conferida contra lesões marcadas à mão nem em pacientes
+  com esclerose múltipla ou microangiopatia.
 
 ## Opcional — trazer exames antigos
 
