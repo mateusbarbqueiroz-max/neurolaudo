@@ -36,7 +36,7 @@ jobs:
         run: |
           export NEUROLAUDO_MOTOR="$RUNNER_TEMP/motor"
           echo "NEUROLAUDO_MOTOR=$NEUROLAUDO_MOTOR" >> "$GITHUB_ENV"
-          time NEUROLAUDO_FONTE="$GITHUB_WORKSPACE/engine" bash mac/instalar-volumetria.sh
+          time NEUROLAUDO_SEM_LESOES=1 NEUROLAUDO_FONTE="$GITHUB_WORKSPACE/engine" bash mac/instalar-volumetria.sh
           du -sh "$NEUROLAUDO_MOTOR"
 
       - name: Baixar os T1 públicos
@@ -128,7 +128,7 @@ jobs:
           echo "NEUROLAUDO_MOTOR=$NEUROLAUDO_MOTOR" >> "$GITHUB_ENV"
           # Compilador proibido: o instalador tem de funcionar como no Mac do usuário, sem Xcode.
           if [ "${{ matrix.nome }}" = "mac" ]; then export CC=/usr/bin/false CXX=/usr/bin/false; fi
-          time NEUROLAUDO_FONTE="$GITHUB_WORKSPACE/engine" bash mac/instalar-volumetria.sh
+          time NEUROLAUDO_SEM_LESOES=1 NEUROLAUDO_FONTE="$GITHUB_WORKSPACE/engine" bash mac/instalar-volumetria.sh
           du -sh "$NEUROLAUDO_MOTOR"
 
       - name: Baixar o T1 público e recortar

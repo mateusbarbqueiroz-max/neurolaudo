@@ -6,14 +6,17 @@
 #   - o programa mri_synthseg do FreeSurfer 8.2.0 e os modelos treinados dele,
 #     baixados dos endereços oficiais do FreeSurfer e conferidos por soma SHA-256
 #     (não é a instalação completa do FreeSurfer, de 20 GB);
+#   - a rede WMH-SynthSeg do FreeSurfer 8.2.0 (lesões de substância branca no FLAIR), com o
+#     PyTorch 2.5.1 e os pesos treinados, também conferidos por soma SHA-256;
 #   - o motor do NeuroLaudo.
-# Ocupa cerca de 2 GB. Para remover, apague a pasta mostrada no fim.
+# Ocupa cerca de 3,5 GB. Para remover, apague a pasta mostrada no fim.
 #
 # Uso:  bash <(curl -fsSL https://raw.githubusercontent.com/mateusbarbqueiroz-max/neurolaudo/main/mac/instalar-volumetria.sh)
 #
 # Variáveis opcionais: NEUROLAUDO_MOTOR (pasta de destino), NEUROLAUDO_FONTE (pasta
 # local com o motor, em vez de baixar do GitHub), NEUROLAUDO_SURFA (arquivo .whl da
-# biblioteca surfa, em vez de baixar o que o projeto publica).
+# biblioteca surfa, em vez de baixar o que o projeto publica), NEUROLAUDO_SEM_LESOES=1 (não
+# instala a rede das lesões no FLAIR).
 set -euo pipefail
 
 REPO="mateusbarbqueiroz-max/neurolaudo"
@@ -60,7 +63,7 @@ baixar() {
 mkdir -p "$MOTOR/bin" "$FS/bin" "$FS/models"
 echo "Instalando o motor de volumetria em: $MOTOR"
 
-echo "1/5  Python próprio do motor"
+echo "1/6  Python próprio do motor"
 if [ ! -x "$MOTOR/bin/uv" ]; then
   # Versão fixa do uv, conferida pela soma publicada pela Astral para ela.
   rm -rf "$MOTOR/uv-tmp" && mkdir -p "$MOTOR/uv-tmp"
@@ -74,12 +77,12 @@ if [ ! -x "$PY" ]; then
   "$UV" venv --quiet --python-preference only-managed --python 3.11 "$MOTOR/venv"
 fi
 
-echo "2/5  Bibliotecas de cálculo (cerca de 300 MB para baixar)"
+echo "2/6  Bibliotecas de cálculo (cerca de 300 MB para baixar)"
 PACOTES="numpy==1.24.3 tensorflow==2.13.1 scipy==1.10.1 h5py==3.9.0 nibabel==5.2.1 matplotlib==3.7.5 pydicom>=2.4,<4"
 # shellcheck disable=SC2086
 "$UV" pip install --quiet --python "$PY" $PACOTES
 
-echo "3/5  Biblioteca surfa, do FreeSurfer"
+echo "3/6  Biblioteca surfa, do FreeSurfer"
 if [ -n "${NEUROLAUDO_SURFA:-}" ]; then
   "$UV" pip install --quiet --python "$PY" "$NEUROLAUDO_SURFA"
 elif [ "$(uname -s)" = "Darwin" ]; then
@@ -97,7 +100,7 @@ else
   "$UV" pip install --quiet --python "$PY" "surfa==0.6.3"
 fi
 
-echo "4/5  Programa e modelos de segmentação do FreeSurfer 8.2.0 (cerca de 100 MB)"
+echo "4/6  Programa e modelos de segmentação do FreeSurfer 8.2.0 (cerca de 100 MB)"
 baixar "$FS_RAW/mri_synthseg/mri_synthseg" "$FS/bin/mri_synthseg" f3c182cd100721e8ae4ae4e0661b6ac3c45e80453f716d668d53ca0fe189279b
 while read -r SOMA NOME; do
   baixar "$FS_RAW/mri_synthseg/$NOME" "$FS/models/$NOME" "$SOMA"
@@ -120,7 +123,34 @@ bee/241 f190bfd742f450ef3ca2c9df9ed4d2e0232b3a74471da5e51b7770bacdf80c3e 5307915
 3ac/fe4 fb92e37daa0842bdd8a03bc06a3b36b0d38810e31c714659cedd09119c0abfb7 49878004 .0.h5 synthseg_qc_2.0.h5
 LISTA
 
-echo "5/5  Motor do NeuroLaudo"
+WMH="$MOTOR/wmh"
+if [ -z "${NEUROLAUDO_SEM_LESOES:-}" ]; then
+  echo "5/6  Rede das lesões no FLAIR: PyTorch e WMH-SynthSeg do FreeSurfer 8.2.0 (cerca de 1 GB para baixar)"
+  if [ "$(uname -s)" = "Darwin" ]; then
+    "$UV" pip install --quiet --python "$PY" "torch==2.5.1"
+  else
+    "$UV" pip install --quiet --python "$PY" "torch==2.5.1" --index-url https://download.pytorch.org/whl/cpu \
+      --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match
+  fi
+  mkdir -p "$WMH/unet3d"
+  while read -r SOMA NOME; do
+    baixar "$FS_RAW/mri_WMHsynthseg/WMHSynthSeg/$NOME" "$WMH/$NOME" "$SOMA"
+  done <<'LISTA'
+a33eb48b466703a954441803e5a1a6aff716ff9755345f548c28ebeee34f6d42 utils.py
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 unet3d/__init__.py
+43246ac1f68884df05cf36c19469981b2374d809ad2629636ed76187b2ac5bc7 unet3d/buildingblocks.py
+bff1285de993212dc1382cf2d6e863083c54611e6413863f7c56182b2df3485a unet3d/model.py
+4f866d10fdfdf3be5d55f87227585c7b1b4ad05e43e2b5b102b389421b877406 unet3d/se.py
+2f5bac473ef2ac74e1097d0e13d2346db7fd08ef883f87cb55298553977a9510 unet3d/utils.py
+LISTA
+  # Os pesos (790 MB) ficam no servidor do grupo que fez a rede (o mesmo endereço do instalador do FreeSurfer).
+  baixar "https://ftp.nmr.mgh.harvard.edu/pub/dist/lcnpublic/dist/WMH-SynthSeg/WMH-SynthSeg_v10_231110.pth" \
+    "$WMH/WMH-SynthSeg_v10_231110.pth" 0ece39dd651357aa95222fc4d45fa32d00f11e763d2583cae3f869989ce35988
+else
+  echo "5/6  Rede das lesões no FLAIR: pulada (NEUROLAUDO_SEM_LESOES)"
+fi
+
+echo "6/6  Motor do NeuroLaudo"
 if [ -n "${NEUROLAUDO_FONTE:-}" ]; then
   "$UV" pip install --quiet --python "$PY" "$NEUROLAUDO_FONTE"
 else
@@ -134,6 +164,10 @@ TF_CPP_MIN_LOG_LEVEL=3 "$PY" -c "import tensorflow, numpy, surfa, nibabel; print
 # Restos de instalações anteriores, que usavam o SynthStrip.
 rm -f "$FS/bin/mri_synthstrip" "$FS/models/synthstrip.1.pt"
 NEUROLAUDO_MOTOR="$MOTOR" "$PY" -m neurolaudo.volumetry.cli verificar
+if [ -z "${NEUROLAUDO_SEM_LESOES:-}" ]; then
+  "$PY" -c "import torch; print('  PyTorch', torch.__version__)"
+  NEUROLAUDO_MOTOR="$MOTOR" "$PY" -m neurolaudo.lesions.cli verificar
+fi
 
 echo
 echo "Pronto. O motor de volumetria está em:"

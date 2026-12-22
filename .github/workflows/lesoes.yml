@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       etapa:
-        description: "viabilidade (2 exames), repeticao (20 voluntários em vários aparelhos) ou original (o programa original num exame inteiro)"
+        description: "viabilidade (2 exames), repeticao (20 voluntários em vários aparelhos), original (o programa original num exame inteiro) ou motor (instalador e comando do NeuroLaudo, em Linux e no Mac)"
         default: "viabilidade"
       onde:
         description: "viabilidade: linux, mac ou ambos"
@@ -279,3 +279,67 @@ jobs:
             --prerelease --latest=false --notes "Lesões de substância branca no FLAIR em exames públicos (ON-Harmony, CC0). Nenhum dado de paciente. Uso em pesquisa." || true
           find . -maxdepth 1 -type f -empty -delete
           gh release upload teste-lesoes ./* --clobber
+
+  motor:
+    # O caminho do usuário: o instalador do motor (com a rede das lesões) e o comando das lesões do NeuroLaudo, duas
+    # vezes no mesmo FLAIR público, como dois exames do mesmo "paciente", para passar também pela comparação.
+    if: inputs.etapa == 'motor'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { maquina: ubuntu-latest, nome: linux }
+          - { maquina: xcode-27, nome: mac }
+    runs-on: ${{ matrix.maquina }}
+    timeout-minutes: 120
+    env:
+      EXAME: sub-13192/ses-OXF1PRI001/anat/sub-13192_ses-OXF1PRI001_T2w.nii.gz
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalador do motor
+        run: |
+          echo "NEUROLAUDO_MOTOR=$RUNNER_TEMP/motor" >> "$GITHUB_ENV"
+          export NEUROLAUDO_MOTOR="$RUNNER_TEMP/motor"
+          time NEUROLAUDO_FONTE="$GITHUB_WORKSPACE/engine" bash mac/instalar-volumetria.sh 2>&1 | tee "$RUNNER_TEMP/instalacao.txt"
+          du -sh "$NEUROLAUDO_MOTOR" "$NEUROLAUDO_MOTOR/wmh" || true
+      - name: Dois exames
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/saida"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/flair.nii.gz" "$S3/$EXAME"
+          PY="$NEUROLAUDO_MOTOR/venv/bin/python"
+          if [ "${{ matrix.nome }}" = "mac" ]; then MEDIR="/usr/bin/time -l"; else MEDIR="/usr/bin/time -v"; fi
+          n=0
+          for par in "1.2.3.1 20250310 60.0" "1.2.3.2 20261116 61.7"; do
+            n=$((n + 1))
+            set -- $par
+            echo "{\"nome\": \"ON-Harmony sub-13192\", \"id\": \"teste-13192\", \"exame\": \"$1\", \"data\": \"$2\", \"idade\": $3, \"sexo\": \"M\", \"serie\": \"FLAIR 3D\", \"aquisicao\": {\"tr\": 5000, \"te\": 390}}" > "$RUNNER_TEMP/cabecalho.json"
+            $MEDIR "$PY" -m neurolaudo.lesions.cli exame --nifti "$RUNNER_TEMP/flair.nii.gz" --saida "$RUNNER_TEMP/s$n" \
+              --cabecalho "$RUNNER_TEMP/cabecalho.json" --historico "$RUNNER_TEMP/historico" > "$RUNNER_TEMP/registro$n.txt" 2>&1 \
+              || { tail -30 "$RUNNER_TEMP/registro$n.txt"; exit 1; }
+            grep -vE "^PROGRESSO" "$RUNNER_TEMP/registro$n.txt" | grep -E "Volume|Comparação|Aviso|Uso em|Elapsed|real|maximum resident|Maximum resident" || true
+            cp "$RUNNER_TEMP/s$n/relatorio.png" "$RUNNER_TEMP/saida/motor-${{ matrix.nome }}-exame$n.png"
+            cp "$RUNNER_TEMP/s$n/resultado.json" "$RUNNER_TEMP/saida/motor-${{ matrix.nome }}-exame$n.json"
+          done
+          "$PY" - "$RUNNER_TEMP/s2/resultado.json" <<'EOF2'
+          import json, sys
+          r = json.load(open(sys.argv[1], encoding="utf-8"))
+          print("lesões", r["lesoes_ml"], "mL;", r["focos"], "focos; tempos", r["tempos_s"], "; memória da rede", r["memoria_gb"], "GB")
+          print("DF Star:", r["frase_laudo_clinicas"]["dfstar"])
+          print("Sabin:", r["frase_laudo_clinicas"]["sabin"])
+          assert r["comparacao"] and r["comparacao"]["alem_da_repeticao"] is False, "o mesmo exame duas vezes tem de ficar dentro da repetição"
+          print("COMPARAÇÃO DO MESMO EXAME: OK (dentro da repetição)")
+          EOF2
+          cp "$RUNNER_TEMP/instalacao.txt" "$RUNNER_TEMP/saida/motor-${{ matrix.nome }}-instalacao.txt"
+      - name: Publicar
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/saida" 2>/dev/null || exit 0
+          find . -type f -empty -delete
+          gh release view teste-lesoes >/dev/null 2>&1 || gh release create teste-lesoes --title "Teste das lesões no FLAIR (automático)" \
+            --prerelease --latest=false --notes "Lesões de substância branca no FLAIR em exames públicos (ON-Harmony, CC0). Nenhum dado de paciente. Uso em pesquisa." || true
+          if [ -n "$(ls -A .)" ]; then gh release upload teste-lesoes ./* --clobber; fi
+

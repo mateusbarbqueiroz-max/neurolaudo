@@ -20,6 +20,44 @@ extension SliceGeometry {
     }
 }
 
+/// O que o motor mede na série aberta.
+enum EngineAnalysis: Sendable, Equatable {
+    /// Volumetria cerebral no T1 volumétrico.
+    case volumetry
+    /// Volume das lesões de substância branca no FLAIR (WMH-SynthSeg).
+    case lesions
+
+    var module: String { self == .volumetry ? "neurolaudo.volumetry.cli" : "neurolaudo.lesions.cli" }
+    var title: String { self == .volumetry ? Volumetry.title : "Lesões no FLAIR (pesquisa)" }
+    var taskName: String { self == .volumetry ? "Volumetria cerebral" : "Lesões no FLAIR" }
+    /// Começo das frases de erro: "A volumetria não terminou."
+    var name: String { self == .volumetry ? "a volumetria" : "a medida das lesões" }
+    var reportSeriesName: String { self == .volumetry ? Volumetry.reportSeriesName : "NeuroLaudo: lesões no FLAIR (pesquisa)" }
+    var mapSeriesName: String { self == .volumetry ? Volumetry.mapSeriesName : "NeuroLaudo: mapa das lesões (pesquisa)" }
+    var niftiName: String { self == .volumetry ? "t1.nii" : "flair.nii" }
+    var expected: String { self == .volumetry ? "T1 volumétrico" : "FLAIR" }
+    var minimumSlices: Int { self == .volumetry ? Volumetry.minimumSlices : 20 }
+    var reportKind: ReportEntry.Kind { self == .volumetry ? .volumetry : .lesions }
+
+    /// Avisos sobre a série, a julgar pelo nome. Lança se a série claramente não serve.
+    func seriesNotes(description: String) throws -> [String] {
+        let kind = SeriesClassifier.classify(description: description, modality: "MR")
+        switch (self, kind) {
+        case (.volumetry, _):
+            return try Volumetry.seriesNotes(description: description)
+        case (.lesions, .flair):
+            return []
+        case (.lesions, .t2):
+            return ["A série parece ser T2 sem supressão do líquor (\"\(description)\"). A referência é de FLAIR."]
+        case (.lesions, .other):
+            return ["Não reconheci a série \"\(description)\" como FLAIR. A referência é de FLAIR 3D de cerca de 1 mm."]
+        case (.lesions, _):
+            throw PluginFailure("A série aberta parece ser \(kind.label), não um FLAIR. "
+                + "Abra a série FLAIR (de preferência 3D) e chame o comando de novo.")
+        }
+    }
+}
+
 /// Um pedido de volumetria já fora do visualizador: só cópias, pode ir para segundo plano.
 struct VolumetryJob: Sendable {
     /// Pasta temporária do pedido; tudo o mais fica dentro dela.
@@ -38,6 +76,7 @@ struct VolumetryJob: Sendable {
     var rows: Int
     /// Sentido dos índices do volume, por exemplo "PIR". O motor tem de ler o mesmo do arquivo.
     var orientation: String
+    var analysis: EngineAnalysis = .volumetry
 }
 
 /// O que o motor devolve em resultado.json.
@@ -69,7 +108,7 @@ struct VolumetryResult: Sendable, Equatable {
               let map = root["mapa"] as? [String: Any], let mapFile = map["arquivo"] as? String,
               let columns = map["colunas"] as? Int, let rows = map["linhas"] as? Int, let slices = map["cortes"] as? Int,
               let pagesRaw = root["paginas"] as? [[String: Any]] else {
-            throw PluginFailure("O motor de volumetria devolveu um resultado que não consegui ler.")
+            throw PluginFailure("O motor devolveu um resultado que não consegui ler.")
         }
         let pages = pagesRaw.compactMap { page -> Page? in
             guard let file = page["arquivo"] as? String, let width = page["largura"] as? Int,
@@ -133,7 +172,7 @@ struct ProcessEngine: VolumetryEngine {
 
         let process = Process()
         process.executableURL = python
-        process.arguments = ["-m", "neurolaudo.volumetry.cli", "exame", "--nifti", job.nifti.path,
+        process.arguments = ["-m", job.analysis.module, "exame", "--nifti", job.nifti.path,
                              "--saida", job.output.path, "--cabecalho", job.header.path,
                              "--progresso", job.progressFile.path, "--historico", Self.historyFolder.path]
         var environment = ProcessInfo.processInfo.environment
@@ -153,7 +192,7 @@ struct ProcessEngine: VolumetryEngine {
         if progress.isCancelled { throw CancellationError() }
         guard process.terminationStatus == 0 else {
             let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
-            throw PluginFailure(Self.failureMessage(fromLog: text, status: process.terminationStatus))
+            throw PluginFailure(Self.failureMessage(fromLog: text, status: process.terminationStatus, analysis: job.analysis))
         }
     }
 
@@ -165,14 +204,15 @@ struct ProcessEngine: VolumetryEngine {
     }
 
     /// A frase de erro do motor ("Erro: ...") ou, se não houver, o fim do que ele escreveu.
-    static func failureMessage(fromLog text: String, status: Int32) -> String {
+    static func failureMessage(fromLog text: String, status: Int32, analysis: EngineAnalysis = .volumetry) -> String {
         let lines = text.split(separator: "\n").map(String.init)
+        let what = analysis.name.prefix(1).uppercased() + analysis.name.dropFirst()
         if let index = lines.lastIndex(where: { $0.hasPrefix("Erro: ") }) {
             let message = lines[index...].joined(separator: "\n").dropFirst("Erro: ".count)
-            return "A volumetria não terminou. " + String(message.prefix(900))
+            return "\(what) não terminou. " + String(message.prefix(900))
         }
         let tail = lines.suffix(6).joined(separator: "\n")
-        return "A volumetria não terminou (código \(status))." + (tail.isEmpty ? "" : "\n" + String(tail.prefix(900)))
+        return "\(what) não terminou (código \(status))." + (tail.isEmpty ? "" : "\n" + String(tail.prefix(900)))
     }
 }
 
@@ -239,24 +279,26 @@ enum Volumetry {
 
     /// Copia a série aberta para um arquivo NIfTI e prepara o pedido ao motor.
     @MainActor static func prepare(viewer: IsiXViewer, context: IsiXPluginContext,
-                                   temporary: URL = FileManager.default.temporaryDirectory) throws -> VolumetryJob {
+                                   temporary: URL = FileManager.default.temporaryDirectory,
+                                   analysis: EngineAnalysis = .volumetry) throws -> VolumetryJob {
         let summary = try viewer.series()
+        let what = analysis.name.prefix(1).uppercased() + analysis.name.dropFirst()
         guard (summary.modality ?? "").uppercased() == "MR" else {
-            throw PluginFailure("A volumetria precisa de uma série de ressonância (T1 volumétrico). Esta série é de "
+            throw PluginFailure("\(what) precisa de uma série de ressonância (\(analysis.expected)). Esta série é de "
                 + "\(summary.modality ?? "modalidade desconhecida").")
         }
         guard summary.phaseCount <= 1 else {
-            throw PluginFailure("Esta série tem mais de um volume (\(summary.phaseCount) fases). Abra a série T1 volumétrica.")
+            throw PluginFailure("Esta série tem mais de um volume (\(summary.phaseCount) fases). Abra a série \(analysis.expected).")
         }
-        guard summary.sliceCount >= minimumSlices else {
-            throw PluginFailure("Esta série tem \(summary.sliceCount) cortes. A volumetria precisa do T1 volumétrico "
-                + "(3D), com pelo menos \(minimumSlices) cortes.")
+        guard summary.sliceCount >= analysis.minimumSlices else {
+            throw PluginFailure("Esta série tem \(summary.sliceCount) cortes. \(what) precisa de \(analysis.expected) "
+                + "com pelo menos \(analysis.minimumSlices) cortes.")
         }
         guard let studyUID = summary.studyInstanceUID else {
             throw PluginFailure("Não consegui identificar o exame desta série.")
         }
         let description = summary.seriesDescription ?? ""
-        let notes = try seriesNotes(description: description)
+        let notes = try analysis.seriesNotes(description: description)
 
         let geometries = try (0..<summary.sliceCount).map { try viewer.geometry(slice: $0) }
         let grid: VolumeGrid
@@ -269,14 +311,14 @@ enum Volumetry {
         let folder = temporary.appendingPathComponent("NeuroLaudo-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
-        var job = VolumetryJob(folder: folder, nifti: folder.appendingPathComponent("t1.nii"),
+        var job = VolumetryJob(folder: folder, nifti: folder.appendingPathComponent(analysis.niftiName),
                                header: folder.appendingPathComponent("cabecalho.json"),
                                output: folder.appendingPathComponent("saida"),
                                progressFile: folder.appendingPathComponent("andamento.txt"),
                                studyInstanceUID: studyUID, sourceSOPInstanceUID: nil,
                                geometries: grid.order.map { geometries[$0] }, order: grid.order,
                                columns: grid.columns, rows: grid.rows,
-                               orientation: grid.orientationCode)
+                               orientation: grid.orientationCode, analysis: analysis)
         var header: [String: Any] = [:]
         do {
             FileManager.default.createFile(atPath: job.nifti.path, contents: nil)
@@ -286,7 +328,7 @@ enum Volumetry {
             for index in grid.order {
                 let image = try viewer.image(slice: index)
                 guard let pixels = image.scalarPixels, pixels.width == grid.columns, pixels.height == grid.rows else {
-                    throw PluginFailure("A série aberta é colorida ou tem cortes de tamanhos diferentes: não é um T1 volumétrico.")
+                    throw PluginFailure("A série aberta é colorida ou tem cortes de tamanhos diferentes: não é \(analysis.expected).")
                 }
                 if job.sourceSOPInstanceUID == nil {
                     job.sourceSOPInstanceUID = image.attributes.sopInstanceUID
@@ -335,7 +377,7 @@ enum Volumetry {
             pages.append(.rgba8(try IsiXPixelBuffer(width: page.width, height: page.height, channels: 4, samples: [UInt8](data))))
         }
         guard !pages.isEmpty else { throw PluginFailure("O motor não devolveu as páginas do relatório.") }
-        var report = IsiXDerivedSeriesRequest(studyInstanceUID: job.studyInstanceUID, seriesDescription: reportSeriesName,
+        var report = IsiXDerivedSeriesRequest(studyInstanceUID: job.studyInstanceUID, seriesDescription: job.analysis.reportSeriesName,
                                               images: pages)
         report.sourceSOPInstanceUID = job.sourceSOPInstanceUID
 
@@ -357,7 +399,7 @@ enum Volumetry {
             slices[original] = .rgba8(try IsiXPixelBuffer(width: job.columns, height: job.rows, channels: 4, samples: samples))
             geometries[original] = job.geometries[k]
         }
-        var map = IsiXDerivedSeriesRequest(studyInstanceUID: job.studyInstanceUID, seriesDescription: mapSeriesName,
+        var map = IsiXDerivedSeriesRequest(studyInstanceUID: job.studyInstanceUID, seriesDescription: job.analysis.mapSeriesName,
                                            images: slices.compactMap { $0 })
         map.sourceSOPInstanceUID = job.sourceSOPInstanceUID
         map.geometries = geometries
@@ -385,14 +427,21 @@ enum Volumetry {
         return stored
     }
 
-    static func outcome(_ result: VolumetryResult) -> MeasureOutcome {
+    static func outcome(_ result: VolumetryResult, analysis: EngineAnalysis = .volumetry) -> MeasureOutcome {
         var text = result.reportSentence
         if !result.warnings.isEmpty {
             text += "\n\nAvisos:\n" + result.warnings.map { "• " + $0 }.joined(separator: "\n")
         }
         if let date = result.comparedWith, date.count == 8 {
             let shown = "\(date.suffix(2))/\(date.dropFirst(4).prefix(2))/\(date.prefix(4))"
-            text += "\n\nO relatório tem uma página de comparação com o exame de \(shown), medido antes neste Mac."
+            text += analysis == .lesions
+                ? "\n\nO relatório compara com o exame de \(shown), medido antes neste Mac."
+                : "\n\nO relatório tem uma página de comparação com o exame de \(shown), medido antes neste Mac."
+        }
+        if analysis == .lesions {
+            text += "\n\nO relatório e o mapa das lesões (em vermelho sobre o FLAIR) foram gravados no exame, como duas "
+                + "séries novas. Confira no mapa, corte a corte, o que a rede marcou antes de usar o número."
+            return MeasureOutcome(title: "Lesões no FLAIR. \(result.disclaimer)", text: text)
         }
         text += "\n\nO relatório e o mapa colorido da segmentação foram gravados no exame, como duas séries novas. "
             + "Confira no mapa se cada estrutura está no lugar e do lado certo antes de usar os números."
@@ -415,11 +464,12 @@ enum Volumetry {
             stored.comparedWith = result.comparedWith
             stored.sentence = result.reportSentence
             stored.clinicSentences = result.clinicSentences
-            return (outcome(result), stored)
+            return (outcome(result, analysis: job.analysis), stored)
         } catch is CancellationError {
-            return (MeasureOutcome(title: title, text: "Volumetria cancelada. Nada foi gravado no exame."), nil)
+            let what = job.analysis == .volumetry ? "Volumetria cancelada" : "Medida das lesões cancelada"
+            return (MeasureOutcome(title: job.analysis.title, text: "\(what). Nada foi gravado no exame."), nil)
         } catch {
-            return (MeasureOutcome(title: title, text: describe(error)), nil)
+            return (MeasureOutcome(title: job.analysis.title, text: describe(error)), nil)
         }
     }
 

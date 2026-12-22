@@ -306,4 +306,42 @@ final class VolumetryTests: XCTestCase {
         }
         XCTAssertEqual(ProcessEngine.failureMessage(fromLog: "", status: 3), "A volumetria não terminou (código 3).")
     }
+
+    // MARK: lesões no FLAIR
+
+    func testFlairSeriesAreAcceptedForLesionsAndT1IsRefused() throws {
+        XCTAssertEqual(try EngineAnalysis.lesions.seriesNotes(description: "AX FLAIR 3D"), [])
+        XCTAssertTrue(try XCTUnwrap(EngineAnalysis.lesions.seriesNotes(description: "serie 7").first).contains("como FLAIR"))
+        XCTAssertThrowsError(try EngineAnalysis.lesions.seriesNotes(description: "SAG T1 MPRAGE")) {
+            XCTAssertTrue(Volumetry.describe($0).contains("não um FLAIR"))
+        }
+        XCTAssertEqual(ProcessEngine.failureMessage(fromLog: "x\nErro: sem rede", status: 1, analysis: .lesions),
+                       "A medida das lesões não terminou. sem rede")
+    }
+
+    func testLesionCommandStoresItsOwnSeriesAndSentence() async throws {
+        let engine = FakeEngine()
+        engine.comparedWith = "20250310"
+        let (harness, task) = try await MainActor.run { () -> (Harness, IsiXTask) in
+            let harness = try Harness()
+            harness.loadPatient()
+            harness.plugin.engine = engine
+            let viewer = try harness.addT1Viewer(description: "SAG FLAIR 3D", slices: 30)
+            return (harness, try harness.plugin.startVolumetry(in: viewer, context: harness.context, analysis: .lesions))
+        }
+        try await task.value()
+        try await MainActor.run {
+            let job = try XCTUnwrap(engine.jobs.first)
+            XCTAssertEqual(job.analysis, .lesions)
+            XCTAssertEqual(job.nifti.lastPathComponent, "flair.nii")
+            let written = harness.context.stubDatabase.stubWritten.map(\.request.seriesDescription)
+            XCTAssertEqual(written, ["NeuroLaudo: lesões no FLAIR (pesquisa)", "NeuroLaudo: mapa das lesões (pesquisa)"])
+            let shown = try XCTUnwrap(harness.presenter.shown.last)
+            XCTAssertTrue(shown.title.hasPrefix("Lesões no FLAIR."))
+            XCTAssertTrue(shown.text.contains("compara com o exame de 10/03/2025"))
+            // A frase entra no texto para o laudo como lesões, depois da volumetria.
+            let book = try XCTUnwrap(harness.plugin.reports.book(for: "study-1"))
+            XCTAssertEqual(book.ordered.map(\.kind), [.lesions])
+        }
+    }
 }

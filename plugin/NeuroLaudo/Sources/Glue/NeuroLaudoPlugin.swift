@@ -83,6 +83,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         static let autoOpenToggle = "abrir-ao-chegar"
         static let seriesNames = "nomes-series"
         static let volumetry = "volumetria"
+        static let lesions = "lesoes-flair"
         static let about = "sobre"
         static let selfTest = "autoteste"
         static let selfTestMiddle = "autoteste-meio"
@@ -117,6 +118,11 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         mede hipocampos, amígdalas, tálamos, ventrículos, córtex e substância branca, compara com adultos \
         saudáveis da mesma idade e sexo e grava no exame um relatório e um mapa colorido. Leva alguns minutos \
         e exige o motor de volumetria instalado. Uso em pesquisa, não validado para diagnóstico.
+
+        Lesões no FLAIR (menu Plugins › Image Filters), com a série FLAIR aberta (de preferência 3D): \
+        volume total das lesões de substância branca (WMH-SynthSeg), com o exame anterior do mesmo paciente \
+        medido neste Mac. Grava no exame um relatório e o mapa das lesões em vermelho. Leva alguns minutos. \
+        Uso em pesquisa, não validado para diagnóstico.
 
         Uso em apoio à leitura. Sem certificação para diagnóstico.
         """
@@ -166,6 +172,17 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
                 try self.startVolumetry(in: viewer, context: context)
             } catch {
                 PluginLog.note("volumetria: recusada. \(Self.describe(error))")
+                throw error
+            }
+        }
+
+        try context.register(IsiXCommand(id: Command.lesions, title: "Lesões no FLAIR (pesquisa)…",
+                                         placement: .imageFilters, requirement: .viewer)) { [weak self] invocation in
+            guard let self, let context = self.context, let viewer = invocation.viewer else { return }
+            do {
+                try self.startVolumetry(in: viewer, context: context, analysis: .lesions)
+            } catch {
+                PluginLog.note("lesões: recusada. \(Self.describe(error))")
                 throw error
             }
         }
@@ -377,20 +394,22 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
 
     /// Começa a volumetria da série aberta e devolve a tarefa em segundo plano.
     @discardableResult
-    func startVolumetry(in viewer: IsiXViewer, context: IsiXPluginContext) throws -> IsiXTask {
+    func startVolumetry(in viewer: IsiXViewer, context: IsiXPluginContext,
+                        analysis: EngineAnalysis = .volumetry) throws -> IsiXTask {
+        // Uma análise por vez: as duas usam a mesma memória do Mac (cerca de 6 GB cada).
         if let running = volumetryTask, !running.isFinished {
-            throw PluginFailure("Já há uma volumetria em andamento. Aguarde o resultado.")
+            throw PluginFailure("Já há uma volumetria ou uma medida de lesões em andamento. Aguarde o resultado.")
         }
         let engine: any VolumetryEngine = self.engine ?? ProcessEngine.standard()
         try engine.checkInstalled()
-        let job = try Volumetry.prepare(viewer: viewer, context: context)
-        PluginLog.note("volumetria: série copiada, \(job.geometries.count) cortes, orientação \(job.orientation)")
+        let job = try Volumetry.prepare(viewer: viewer, context: context, analysis: analysis)
+        PluginLog.note("\(analysis.taskName): série copiada, \(job.geometries.count) cortes, orientação \(job.orientation)")
         // O que fazer na janela quando o motor terminar. Fica na linha principal, como os outros comandos.
         let study = job.studyInstanceUID
         let finish: @MainActor @Sendable (MeasureOutcome, VolumetryStored?) -> Void = { [weak self] outcome, stored in
-            self?.finishVolumetry(outcome, stored: stored, study: study, context: context)
+            self?.finishVolumetry(outcome, stored: stored, study: study, analysis: analysis, context: context)
         }
-        let task = try context.startTask(named: "Volumetria cerebral") { progress in
+        let task = try context.startTask(named: analysis.taskName) { progress in
             let done = await Volumetry.perform(job, engine: engine, context: context, progress: progress)
             await finish(done.outcome, done.stored)
         }
@@ -399,17 +418,18 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     }
 
     private func finishVolumetry(_ outcome: MeasureOutcome, stored: VolumetryStored?, study: String,
-                                 context: IsiXPluginContext) {
+                                 analysis: EngineAnalysis, context: IsiXPluginContext) {
+        let tag = analysis == .volumetry ? "volumetria" : "lesões"
         if let stored {
-            if !stored.sentence.isEmpty { reports.record(ReportEntry(kind: .volumetry, sentence: stored.sentence,
+            if !stored.sentence.isEmpty { reports.record(ReportEntry(kind: analysis.reportKind, sentence: stored.sentence,
                                                                      styled: stored.clinicSentences), study: study) }
             let compared = stored.comparedWith.map { ", comparado com o exame de \($0)" } ?? ""
-            PluginLog.note("volumetria: concluída, relatório \(stored.reportSeriesUID ?? "-") (\(stored.pages) página(s)\(compared)), "
+            PluginLog.note("\(tag): concluída, relatório \(stored.reportSeriesUID ?? "-") (\(stored.pages) página(s)\(compared)), "
                 + "mapa \(stored.mapSeriesUID ?? "-")")
             // Abre o mapa colorido ao lado do T1. O IsiX já o posiciona no mesmo corte em que o T1 está.
             if let map = stored.mapSeriesUID { _ = try? context.database().openViewer(forSeries: map) }
         } else {
-            PluginLog.note("volumetria: não concluída. \(outcome.text.prefix(300))")
+            PluginLog.note("\(tag): não concluída. \(outcome.text.prefix(300))")
         }
         presenter?.show(outcome, in: nil)
     }
