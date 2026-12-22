@@ -100,15 +100,16 @@ def exams(record: dict) -> dict[str, dict[str, int]]:
 
 
 def fetch(number: int, path: Path) -> Path:
-    for attempt in range(4):
+    waits = (10, 20, 40, 60, 90, 120, 180, 240, 300)      # o servidor dos dados às vezes fica fora do ar por minutos
+    for attempt in range(len(waits) + 1):
         try:
             with urllib.request.urlopen(URL.format(number), timeout=120) as answer:
                 path.write_bytes(answer.read())
             return path
         except OSError:
-            if attempt == 3:
+            if attempt == len(waits):
                 raise
-            time.sleep(5 * (attempt + 1))
+            time.sleep(waits[attempt])
     return path
 
 
