@@ -37,3 +37,11 @@ def test_exams_pairs_flair_manual_and_other_observers():
         item("additional_annotations/observer_o3/training/Utrecht/0", "result.nii.gz", 5)]}}}
     assert acc.exams(record) == {"training/Utrecht/0": {"flair": 1, "manual": 3, "observer_o3": 5}}
     assert acc.scanner("test/Amsterdam/GE3T/101") == "Amsterdam/GE3T"
+
+
+def test_best_shift_finds_a_displaced_mask():
+    manual = np.zeros((20, 20, 8), int)
+    manual[5:9, 5:8, 3:5] = 1
+    r = acc.best_shift(np.roll(manual == 1, (2, -1, 1), axis=(0, 1, 2)), manual)
+    assert r["voxels"] == [-2, 1, -1] and r["dice"] == 1.0
+    assert acc.best_shift(manual == 1, manual)["voxels"] == [0, 0, 0]

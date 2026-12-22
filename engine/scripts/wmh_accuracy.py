@@ -23,7 +23,7 @@ import numpy as np
 from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from neurolaudo.lesions.pipeline import to_input_grid  # noqa: E402
+from neurolaudo.lesions.pipeline import WMH_LABEL, to_input_grid  # noqa: E402
 
 URL = "https://dataverse.nl/api/access/datafile/{}"
 FULL = np.ones((3, 3, 3))
@@ -58,6 +58,29 @@ def agreement(found: np.ndarray, manual: np.ndarray, voxel_ml: float) -> dict:
         "focos_grandes": int(len(large)), "focos_grandes_achados": int(detected[large].sum()),
         "focos_rede": int(n_found), "focos_rede_certos": int(len(right)),
     }
+
+
+def best_shift(found: np.ndarray, manual: np.ndarray, reach=(3, 3, 1)) -> dict:
+    """Deslocamento (em voxels) da máscara que dá o maior Dice. Longe de zero = desalinhamento, não erro da rede."""
+    truth, found = manual == 1, found & (manual != 2)
+    best = {"dice": -1.0, "voxels": [0, 0, 0]}
+    if not truth.any() or not found.any():
+        return best
+    for i in range(-reach[0], reach[0] + 1):
+        for j in range(-reach[1], reach[1] + 1):
+            for k in range(-reach[2], reach[2] + 1):
+                value = dice(np.roll(found, (i, j, k), axis=(0, 1, 2)), truth)
+                if value > best["dice"]:
+                    best = {"dice": value, "voxels": [i, j, k]}
+    return best
+
+
+def brightness(image: np.ndarray, brain: np.ndarray, found: np.ndarray, manual: np.ndarray) -> dict:
+    """Sinal mediano no FLAIR, em relação à mediana do encéfalo, nos voxels de acordo e de desacordo."""
+    truth = manual == 1
+    base = float(np.median(image[brain & ~truth & ~found])) or 1.0
+    groups = {"acordo": found & truth, "perdidos": truth & ~found, "a_mais": found & (manual == 0)}
+    return {k: round(float(np.median(image[m])) / base, 2) if m.any() else None for k, m in groups.items()}
 
 
 def exams(record: dict) -> dict[str, dict[str, int]]:
@@ -111,9 +134,14 @@ def measure(args) -> int:
                     raise ValueError("FLAIR e marcação manual em posições diferentes")
                 manual = np.rint(np.asarray(manual_image.dataobj)).astype(np.int16)
                 voxel_ml = float(np.prod(image.header.get_zooms()[:3])) / 1000
+                seg_image = nib.load(str(work / "seg.nii.gz"))
+                found = to_input_grid(seg_image, image)
                 row = {"exame": name, "voxel_mm": [round(float(z), 2) for z in image.header.get_zooms()[:3]],
-                       **agreement(to_input_grid(nib.load(str(work / "seg.nii.gz")), image), manual, voxel_ml),
+                       **agreement(found, manual, voxel_ml),
                        "medida_ml": json.loads((work / "v.json").read_text())["lesoes_ml"], "tempo_s": round(time.monotonic() - started)}
+                row["deslocamento"] = best_shift(found, manual)
+                anything = nib.Nifti1Image((np.asarray(seg_image.dataobj) > 0).astype(np.int16) * WMH_LABEL, seg_image.affine)
+                row["sinal"] = brightness(np.asarray(image.dataobj, dtype=np.float32), to_input_grid(anything, image), found, manual)
                 for observer in sorted(k for k in files if k.startswith("observer")):
                     other = np.rint(np.asarray(nib.load(str(fetch(files[observer], work / "o.nii.gz"))).dataobj)).astype(np.int16)
                     if other.shape == manual.shape:

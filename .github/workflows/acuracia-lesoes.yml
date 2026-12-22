@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       etapa:
-        description: "ficha (só licença, acesso e lista de arquivos), ensaio (2 exames) ou completo (os 170)"
+        description: "ficha (só licença, acesso e lista de arquivos), ensaio (6 exames) ou completo (os 170)"
         default: "ficha"
 
 permissions:
@@ -69,7 +69,7 @@ jobs:
           curl -fsSL --retry 3 "https://dataverse.nl/api/datasets/:persistentId/?persistentId=doi:10.34894/AECRSD" -o wmh/ficha.json
       - id: partes
         run: |
-          if [ "${{ inputs.etapa }}" = "ensaio" ]; then echo 'partes=[0,1]' >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.etapa }}" = "ensaio" ]; then echo 'partes=[0,1,40,75,100,160]' >> "$GITHUB_OUTPUT"
           else echo "partes=$(python3 -c 'print(list(range(17)))')" >> "$GITHUB_OUTPUT"; fi
 
   medir:
@@ -95,9 +95,9 @@ jobs:
           python -m pip install --quiet "numpy<2" nibabel scipy h5py matplotlib
       - name: Medir e comparar
         run: |
-          LIMITE=0; [ "${{ inputs.etapa }}" = "ensaio" ] && LIMITE=1
-          python engine/scripts/wmh_accuracy.py medir --ficha wmh/ficha.json --parte ${{ matrix.parte }} --partes 17 \
-            --limite $LIMITE --codigo "$PWD/wmh" --modelo "$PWD/wmh/modelo.pth" --saida "linhas-${{ matrix.parte }}.json"
+          PARTES=17; [ "${{ inputs.etapa }}" = "ensaio" ] && PARTES=170
+          python engine/scripts/wmh_accuracy.py medir --ficha wmh/ficha.json --parte ${{ matrix.parte }} --partes $PARTES \
+            --codigo "$PWD/wmh" --modelo "$PWD/wmh/modelo.pth" --saida "linhas-${{ matrix.parte }}.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
