@@ -1,6 +1,6 @@
 # Pendências
 
-Atualizado em 18/12/2026.
+Atualizado em 23/12/2026.
 
 ## Situação do Mac
 
@@ -35,7 +35,7 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 | Volumetria: ver se as notas automáticas de qualidade cabem na memória do Mac novo e, se couberem, oferecê-las como conferência extra | Mac novo |
 | Volumetria: ajustar a página de comparação com o exame anterior (palavras, estruturas, limites) | opinião do usuário e primeiro uso em exame real |
 | Volumetria: medir o limite de repetição em idosos e em 1,5 T, se aparecer um banco público com exames repetidos nessas condições | dados públicos |
-| Lesões no FLAIR: ver no IsiX e no motor instalado em Mac (o GitHub não tinha servidor `xcode-27`; `isix.yml` roda toda segunda) e o primeiro uso em exame real | servidor Mac do GitHub; Mac novo |
+| Lesões no FLAIR: ajustar o que o primeiro uso em exame real mostrar (tempo, memória, qualidade do mapa) | teste do usuário no Mac novo |
 
 ## Feito
 
@@ -43,8 +43,8 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
   mapa das lesões em vermelho sobre o FLAIR, frase nos formatos DF Star e Sabin e comparação com o exame anterior.
   Conferida contra marcação manual em 110 exames públicos de teste: a rede sozinha marcava demais; com um sinal
   mínimo de 1,3 vez a substância branca normal, o erro mediano caiu de 9,4 para 2,8 mL (`docs/LESOES-FLAIR.md`).
-  Saudáveis e repetição medidos de novo com o sinal mínimo. O complemento compilou no Mac em 22/12; falta o teste
-  dentro do IsiX e o motor no Mac.
+  Saudáveis e repetição medidos de novo com o sinal mínimo. Conferido no servidor
+  Mac em 23/12: motor de verdade (0,6 mL, igual ao Linux, em 9 min) e o comando dentro do IsiX 6.1.8, com a rede de mentira.
 
 - Escala de Scheltens (MTA) (19/12/2026), para a máscara de RM de encéfalo do Sabin: o radiologista escolhe
   a nota de cada lado e a frase vai para o texto para o laudo, antes da volumetria. Conferido em Linux

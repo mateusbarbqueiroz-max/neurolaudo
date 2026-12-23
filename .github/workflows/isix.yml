@@ -259,7 +259,7 @@ jobs:
             --historico "$HOME/Library/Application Support/NeuroLaudo/historico"
           # O mesmo para as lesões no FLAIR (paciente 000004), com a rede de mentira no lugar do WMH-SynthSeg.
           echo "NEUROLAUDO_WMH=$MOTOR/venv/bin/python $GITHUB_WORKSPACE/engine/tests/fakes/fake_wmh.py" >> "$GITHUB_ENV"
-          sed -e 's/"000003"/"000004"/' -e 's/SAG T1 MPRAGE/SAG FLAIR 3D/' "$ANTERIOR/cabecalho.json" > "$ANTERIOR/cabecalho-flair.json"
+          sed -e 's/"000003"/"000004"/' -e 's/SAG T1 MPRAGE/SAG FLAIR 3D/' -e 's/}$/, "aquisicao": {"tr": 5000, "te": 390}}/' "$ANTERIOR/cabecalho.json" > "$ANTERIOR/cabecalho-flair.json"
           NEUROLAUDO_WMH="$MOTOR/venv/bin/python $GITHUB_WORKSPACE/engine/tests/fakes/fake_wmh.py" NEUROLAUDO_MOTOR="$MOTOR" \
             "$MOTOR/venv/bin/python" -m neurolaudo.lesions.cli exame --nifti "$ANTERIOR/t1.nii.gz" \
             --saida "$ANTERIOR/saida-flair" --cabecalho "$ANTERIOR/cabecalho-flair.json" \
@@ -561,8 +561,8 @@ jobs:
           sleep 2
           clicar_isix "Fechar"
           echo "--- área de transferência (lesões):"; pbpaste | head -c 700; echo
-          # As duas esferas do fantoma somam 3,6 mL; o formato é o do Sabin, escolhido no passo anterior.
-          pbpaste | grep -q "lesões de substância branca no FLAIR.*3,6 mL" && echo "LESÕES NO TEXTO PARA O LAUDO: OK" \
+          # As três esferas do fantoma somam 4,5 mL (3,6 no exame anterior); o formato é o do Sabin, escolhido antes.
+          pbpaste | grep -q "lesões de substância branca no FLAIR.*4,5 mL.*de 3,6 para 4,5 mL.*mesma aquisição" && echo "LESÕES NO TEXTO PARA O LAUDO: OK" \
             || echo "LESÕES NO TEXTO PARA O LAUDO: NÃO VEIO"
 
       - name: Botão do PACS simulado (link no formato do PACS do hospital)

@@ -110,6 +110,13 @@ def test_small_change_or_other_acquisition_stays_within_repetition(tmp_path):
     assert any("A aquisição mudou" in n for n in comparison["avisos"])
 
 
+def test_unknown_tr_is_not_reported_as_a_changed_acquisition():
+    exam = {"lesoes_ml": 8.0, "aquisicao": {"voxel_mm": [1, 1, 1], "tr_ms": None, "te_ms": None}}
+    comparison = pipeline.compare({**exam, "data": "20250310"}, {**exam, "data": "20260310"})
+    assert comparison["limite_ml"] == 6.4 and "não dá para confirmar" in comparison["frase"]
+    assert not any("mudou" in n for n in comparison["avisos"])
+
+
 def test_repeat_limit_grows_with_the_volume():
     assert pipeline.repeat_limit(0.3, True) == 0.5 and pipeline.repeat_limit(20.0, True) == 8.0
     assert pipeline.repeat_limit(0.3, False) == 1.0 and pipeline.repeat_limit(20.0, False) == 16.0

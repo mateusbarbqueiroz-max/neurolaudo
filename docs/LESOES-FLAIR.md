@@ -160,8 +160,11 @@ o mesmo do estudo, em 4 min 44 s, com 5,9 GB de memória. O mesmo exame medido d
 vezes como dois exames do mesmo paciente ficou dentro da repetição (0,0 mL).
 
 Repetido em 23/12/2026 já com o sinal mínimo, no servidor Linux: o mesmo FLAIR deu 0,6 mL em 8 focos, em 3 min 23 s,
-com 5,9 GB, e a comparação do exame com ele mesmo ficou dentro da repetição. No Mac não rodou: o GitHub não tinha
-servidor `xcode-27` disponível.
+com 5,9 GB, e a comparação do exame com ele mesmo ficou dentro da repetição. No servidor Mac do
+GitHub (7 GB), instalado do zero: os mesmos 0,6 mL em 8 focos, em cerca de 9 minutos, com 5,1 GB.
+
+Dentro do IsiX 6.1.8 (`isix.yml`, fantoma de FLAIR e rede de mentira): o comando rodou, gravou o relatório e o mapa,
+comparou com o exame anterior e pôs a frase no texto para o laudo.
 
 ## Como repetir
 

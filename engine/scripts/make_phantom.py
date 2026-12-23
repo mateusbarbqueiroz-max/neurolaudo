@@ -166,10 +166,13 @@ def t1_volume(slices=96, rows=112, columns=128, spacing=1.25):
 def write_t1_study(out: str, study_date="20261116", spacing=1.25, sequence="T1") -> list[str]:
     """Grava um exame de RM com uma série volumétrica sagital, para testar sem paciente: T1 (volumetria) ou FLAIR.
 
-    No FLAIR, as duas esferas claras fazem o papel de lesões.
+    No FLAIR, as duas esferas claras fazem o papel de lesões, com mais uma na linha média (aparece no corte do meio).
     """
     flair = sequence == "FLAIR"
     data, x, y0, z0 = t1_volume(spacing=spacing)
+    if flair:
+        Z, Y = z0 - np.arange(data.shape[1]) * spacing, y0 + np.arange(data.shape[2]) * spacing
+        data[x[:, None, None] ** 2 + (Y[None, None, :] - 30) ** 2 + (Z[None, :, None] - 15) ** 2 <= 6 ** 2] = 200
     study, series_uid, frame = generate_uid(), generate_uid(), generate_uid()
     os.makedirs(out, exist_ok=True)
     paths = []
@@ -199,6 +202,8 @@ def write_t1_study(out: str, study_date="20261116", spacing=1.25, sequence="T1")
         ds.ImageOrientationPatient = [0, 1, 0, 0, 0, -1]             # linhas para posterior, colunas para inferior
         ds.PixelSpacing = [spacing, spacing]
         ds.SliceThickness = spacing
+        if flair:
+            ds.RepetitionTime, ds.EchoTime, ds.InversionTime = 5000, 390, 1800
         ds.SpacingBetweenSlices = spacing
         ds.Rows, ds.Columns = int(data.shape[1]), int(data.shape[2])
         ds.SamplesPerPixel = 1

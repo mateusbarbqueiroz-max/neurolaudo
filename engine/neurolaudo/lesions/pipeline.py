@@ -219,14 +219,18 @@ def compare(prior: Mapping, current: Mapping) -> dict:
     direction = "aumento" if change > 0 else "redução"
     interval = history.interval_text(prior["data"], current["data"])
     when = f"o exame de {history.date_text(prior['data'])} ({interval})"
-    scenario = "mesmo aparelho e mesma aquisição" if same else "aquisição diferente"
+    # Só faltam TR ou TE: não dá para dizer que é diferente, só que não dá para confirmar que é igual.
+    unconfirmed = bool(differences) and all(d.endswith("desconhecido") for d in differences)
+    scenario = ("mesmo aparelho e mesma aquisição" if same else "não dá para confirmar se a aquisição é a mesma" if unconfirmed
+                else "aquisição diferente")
     verdict = (f"{direction} acima da variação esperada só pela repetição do exame (±{br(limit)} mL, {scenario})" if beyond
                else f"dentro da variação esperada só pela repetição do exame (±{br(limit)} mL, {scenario})")
     sentence = (f"Comparação com {when}: volume de lesões de {br(prior['lesoes_ml'])} para {br(current['lesoes_ml'])} mL "
                 f"({history.signed(change)} mL), {verdict}.")
     notes = []
     if differences:
-        notes.append("A aquisição mudou entre os exames (" + "; ".join(differences) + "): vale o limite de aparelhos "
+        reason = ("Não dá para confirmar que a aquisição foi a mesma" if unconfirmed else "A aquisição mudou entre os exames")
+        notes.append(f"{reason} (" + "; ".join(differences) + "): vale o limite de aparelhos "
                      "diferentes, tão largo que só uma mudança muito grande aparece.")
     if not beyond and abs(change) > 0:
         notes.append("Uma lesão nova pequena (uma esfera de 1 cm tem cerca de 0,5 mL) fica dentro dessa variação: "
