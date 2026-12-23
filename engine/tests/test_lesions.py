@@ -91,9 +91,9 @@ def test_second_exam_is_compared_with_the_first(fake_wmh, tmp_path):
     second = pipeline.run_exam(str(flair), str(tmp_path / "b"), history_dir=str(folder),
                                tracking={**base, "exame": "1.2.4", "data": "20261116", "idade": 61.7})
     comparison = second["comparacao"]
-    assert comparison["cenario"] == "mesmo_aparelho" and comparison["limite_ml"] == 2.3
+    assert comparison["cenario"] == "mesmo_aparelho" and comparison["limite_ml"] == pytest.approx(0.4 * second["lesoes_ml"], abs=0.02)
     assert comparison["alem_da_repeticao"] is True
-    assert "acima da variação esperada só pela repetição do exame (±2,3 mL" in second["frase_laudo_clinicas"]["sabin"]
+    assert "acima da variação esperada só pela repetição do exame (±" in second["frase_laudo_clinicas"]["sabin"]
     assert second["frase_laudo_clinicas"]["dfstar"].count("Comparação com o exame de 10/03/2025") == 1
     # Nada que identifique o paciente fica no histórico.
     for path in (folder / "lesoes").glob("*.json"):
@@ -105,9 +105,14 @@ def test_small_change_or_other_acquisition_stays_within_repetition(tmp_path):
     prior = {"data": "20250310", "lesoes_ml": 8.0, "aquisicao": {"voxel_mm": [1, 1, 1], "tr_ms": 5000, "te_ms": 390}}
     current = {"data": "20260310", "lesoes_ml": 11.0, "aquisicao": {"voxel_mm": [1, 1, 1], "tr_ms": 4800, "te_ms": 390}}
     comparison = pipeline.compare(prior, current)
-    assert comparison["limite_ml"] == 4.6 and comparison["alem_da_repeticao"] is False
+    assert comparison["limite_ml"] == 8.8 and comparison["alem_da_repeticao"] is False
     assert "dentro da variação esperada" in comparison["frase"] and "+3,0 mL" in comparison["frase"]
     assert any("A aquisição mudou" in n for n in comparison["avisos"])
+
+
+def test_repeat_limit_grows_with_the_volume():
+    assert pipeline.repeat_limit(0.3, True) == 0.5 and pipeline.repeat_limit(20.0, True) == 8.0
+    assert pipeline.repeat_limit(0.3, False) == 1.0 and pipeline.repeat_limit(20.0, False) == 16.0
 
 
 def test_missing_network_is_explained(tmp_path, monkeypatch):

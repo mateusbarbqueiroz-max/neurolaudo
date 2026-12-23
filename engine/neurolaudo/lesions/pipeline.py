@@ -45,15 +45,19 @@ PAGE_DPI = 150
 METHOD = "WMH-SynthSeg (FreeSurfer 8.2), versão por fatias, com sinal mínimo de 1,3"
 RECORD_VERSION = 1
 HISTORY_SUBFOLDER = "lesoes"
-# Medidos em 164 exames públicos de 20 voluntários saudáveis (docs/LESOES-FLAIR.md, 21/11/2026): variação que só a
-# repetição do exame produz, em 95 % das vezes.
-REPEAT_SAME_ML = 2.3
-REPEAT_DIFFERENT_ML = 4.6
+# Variação que só a repetição do exame produz: (mínimo em mL, fração do maior dos dois volumes). Medida em 164 exames
+# públicos de 20 voluntários saudáveis (docs/LESOES-FLAIR.md, 23/12/2026): cresce com o volume, por isso é proporcional.
+# Cobre todos os 135 pares do mesmo aparelho e 97 % dos 295 pares de aparelhos diferentes.
+REPEAT_SAME = (0.5, 0.40)
+REPEAT_DIFFERENT = (1.0, 0.80)
 LARGE_LOAD_ML = 15.0
 LARGE_LOAD_TEXT = "Com muita lesão, o método costuma marcar menos do que um especialista marcaria: o volume real pode ser maior."
-HEALTHY_TEXT = ("Em 20 voluntários saudáveis de 19 a 50 anos (164 exames públicos, 8 aparelhos de 3 T), a rede marcou "
-                "de 2,6 a 19,0 mL (mediana 7,3 mL), quase tudo nos \"caps\" periventriculares. Volume saudável não é "
-                "zero, e não há referência por idade.")
+HEALTHY_TEXT = ("Em 20 voluntários saudáveis de 19 a 50 anos (164 exames públicos, 8 aparelhos de 3 T), este "
+                "método marcou de 0 a 6,3 mL (mediana 0,6 mL; 95 % até 3,3 mL). Não há referência por idade.")
+# Parcial: 91 dos 110 exames de teste do desafio MICCAI WMH 2017 (acuracia-lesoes.yml, 22/12/2026).
+ACCURACY_TEXT = ("Contra a marcação manual de especialistas em 91 exames públicos de teste, metade dos volumes errou menos de "
+                 "2,8 mL. Acima de 15 mL o método costuma marcar a menos, às vezes muito. O contorno coincide só em parte "
+                 "(Dice mediano 0,58).")
 DISCLAIMER = report.DISCLAIMER
 
 Progress = Callable[[float, str], None]
@@ -197,12 +201,19 @@ def earlier_exams(folder: Path, record: Mapping) -> tuple[list[dict], list[str]]
     return found, notes
 
 
+def repeat_limit(larger_ml: float, same: bool) -> float:
+    """Maior diferença, em mL, que a repetição do exame explica, dado o maior dos dois volumes."""
+    floor, fraction = REPEAT_SAME if same else REPEAT_DIFFERENT
+    return round(max(floor, fraction * larger_ml), 2)
+
+
 def compare(prior: Mapping, current: Mapping) -> dict:
     """Diferença de volume entre dois exames, contra a variação que só a repetição do exame produz."""
     differences = history.acquisition_differences(prior, current)
     same = not differences
-    limit = REPEAT_SAME_ML if same else REPEAT_DIFFERENT_ML
-    change = float(current["lesoes_ml"]) - float(prior["lesoes_ml"])
+    volumes = float(prior["lesoes_ml"]), float(current["lesoes_ml"])
+    limit = repeat_limit(max(volumes), same)
+    change = volumes[1] - volumes[0]
     beyond = abs(change) > limit
     direction = "aumento" if change > 0 else "redução"
     interval = history.interval_text(prior["data"], current["data"])
@@ -215,7 +226,7 @@ def compare(prior: Mapping, current: Mapping) -> dict:
     notes = []
     if differences:
         notes.append("A aquisição mudou entre os exames (" + "; ".join(differences) + "): vale o limite de aparelhos "
-                     "diferentes, e parte da diferença pode vir só disso.")
+                     "diferentes, tão largo que só uma mudança muito grande aparece.")
     if not beyond and abs(change) > 0:
         notes.append("Uma lesão nova pequena (uma esfera de 1 cm tem cerca de 0,5 mL) fica dentro dessa variação: "
                      "o volume total não substitui a comparação lesão a lesão.")
@@ -317,7 +328,7 @@ def run_exam(nifti_path: str, out_dir: str, header: report.ReportHeader | None =
         summary.append(comparison["frase"])
         sentences = {k: v + " " + comparison["frase"] for k, v in sentences.items()}
     fig = page.build_figure(image, mask, lesions_ml, foci, header, comparison, warnings,
-                            healthy=HEALTHY_TEXT, same_ml=REPEAT_SAME_ML, different_ml=REPEAT_DIFFERENT_ML)
+                            healthy=HEALTHY_TEXT, accuracy=ACCURACY_TEXT, same=REPEAT_SAME, different=REPEAT_DIFFERENT)
     try:
         report.save_figures_pdf(str(out / "relatorio.pdf"), [fig])
         fig.savefig(str(out / "relatorio.png"), format="png", dpi=PAGE_DPI, facecolor=fig.get_facecolor())

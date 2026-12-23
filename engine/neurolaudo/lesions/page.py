@@ -38,7 +38,7 @@ def _wrap(text: str, width: int = 105) -> str:
 
 
 def build_figure(image, mask: np.ndarray, lesions_ml: float, foci: int, header: ReportHeader,
-                 comparison: Mapping | None, warnings: Sequence[str], healthy: str, same_ml: float, different_ml: float):
+                 comparison: Mapping | None, warnings: Sequence[str], healthy: str, accuracy: str, same: tuple[float, float], different: tuple[float, float]):
     fig = plt.figure(figsize=(8.27, 11.69), facecolor=SURFACE)
     left, right = 0.08, 0.92
     draw_page_title(fig, "Lesões de substância branca no FLAIR", left, right)
@@ -53,10 +53,11 @@ def build_figure(image, mask: np.ndarray, lesions_ml: float, foci: int, header: 
              fontsize=9, color=INK_SECONDARY, va="top")
 
     y = 0.82
-    blocks = [("Referência", healthy),
-              ("Repetição do exame", f"Só por repetir o exame, o volume varia até ±{br(same_ml)} mL no mesmo aparelho e "
-                                     f"±{br(different_ml)} mL entre aparelhos (95 % das vezes). Uma lesão nova pequena "
-                                     "(uma esfera de 1 cm tem cerca de 0,5 mL) fica dentro dessa variação.")]
+    blocks = [("Acurácia", accuracy), ("Referência", healthy),
+              ("Repetição do exame", f"Só por repetir o exame, o volume pode mudar até {same[1]:.0%} no mesmo aparelho "
+                                     f"(ou {br(same[0])} mL, se for mais) e até {different[1]:.0%} entre aparelhos (ou "
+                                     f"{br(different[0])} mL). Uma lesão nova pequena (uma esfera de 1 cm tem cerca de "
+                                     "0,5 mL) pode ficar dentro dessa variação.".replace("%", " %"))]
     if comparison:
         blocks.append(("Comparação com o exame anterior", comparison["frase"]))
     for title, text in blocks:
@@ -95,7 +96,7 @@ def build_figure(image, mask: np.ndarray, lesions_ml: float, foci: int, header: 
                 path_effects=outlined)
         ax.text(0.97, 0.5, "E", transform=ax.transAxes, color="white", fontsize=9, fontweight="bold", va="center",
                 ha="right", path_effects=outlined)
-    fig.text(left, 0.085, _wrap("Em vermelho, o que a rede marcou como lesão. Axial na convenção radiológica (D = direita "
+    fig.text(left, 0.085, _wrap("Em vermelho, o que o método contou como lesão. Axial na convenção radiológica (D = direita "
                                 "do paciente, à esquerda da imagem). Confira no mapa gravado no exame, corte a corte.", 125),
              fontsize=7.5, color=INK_SECONDARY, va="top", linespacing=1.4)
     fig.text(left, 0.045, DISCLAIMER, fontsize=7.5, color=INK, va="top", fontweight="bold")
