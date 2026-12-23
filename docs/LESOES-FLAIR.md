@@ -119,6 +119,8 @@ entregou) e conferido nos 110 de teste, que não entraram na escolha:
 - **O aparelho pesa.** O melhor valor vai de 1,2 (Singapura) a 1,4 (Utrecht e
   Amsterdã GE 3 T); 1,3 é um meio-termo.
 - Entre dois especialistas, o Dice é de cerca de 0,81.
+- **A escolha de 1,3 é estável.** Sorteando no lugar dos 7 exames que faltaram outros parecidos, 1,3 venceu sempre;
+  sorteando de novo os 60 de treino, venceu em 95 % das vezes (o resto foi quase todo 1,2 ou 1,4).
 
 ## Referência e repetição com o sinal mínimo (23/12/2026)
 
