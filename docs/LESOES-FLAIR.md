@@ -85,15 +85,63 @@ O volume é a soma das probabilidades que a rede dá a cada voxel, como no
 programa original. Contar só os voxels rotulados como lesão dá quase o mesmo
 (mediana 6,9 mL; limites ±2,3 e ±4,6 mL).
 
+## Acurácia contra a marcação manual (23/12/2026)
+
+Banco do desafio MICCAI WMH 2017 (https://doi.org/10.34894/AECRSD, CC BY-NC 4.0,
+download aberto): FLAIR com hiperintensidades marcadas por especialistas, em Utrecht,
+Amsterdã e Singapura. As imagens não são republicadas aqui, só os números.
+
+**A rede sozinha marca demais.** Em exames com menos de 5 mL na marcação manual, ela
+passou de 10 mL em 49 de 60. O excesso é tênue (sinal de 1,15 a 1,35 vez o
+do encéfalo; as lesões de verdade, de 1,5 a 2 vezes) e a posição do mapa está certa
+(nenhum deslocamento melhora a concordância).
+
+**Sinal mínimo.** Só conta o que a rede marcou e tem pelo menos 1,3 vez o sinal
+mediano da substância branca normal do próprio exame (a que a rede rotulou). O valor
+foi escolhido em 53 dos 60 exames de treino (os outros 7 o servidor dos dados não
+entregou) e conferido nos 110 de teste, que não entraram na escolha:
+
+| 110 exames de teste | Rede sozinha | Com sinal mínimo de 1,3 |
+| --- | --- | --- |
+| Erro absoluto mediano do volume | 9,4 mL | 2,8 mL |
+| Diferença mediana (medido − manual) | +8,2 mL | −0,4 mL |
+| Limites de 95 % da diferença | −30,6 a +44,6 mL | −39,8 a +32,4 mL |
+| Correlação | 0,58 | 0,65 |
+| Concordância do contorno (Dice mediano) | 0,40 | 0,60 |
+| Menos de 5 mL no manual e mais de 10 mL medidos | 32 de 41 | 0 de 41 |
+
+- 74 % dos volumes erraram até 5 mL.
+- **Muita lesão sai a menos.** Acima de 15 mL no manual, a diferença mediana foi de
+  −6,4 mL (163 exames). O pior caso, de 195 mL, mediu 14,6 mL; ele pesa muito nos
+  limites de 95 % e na correlação. O relatório avisa a partir de 10 mL medidos.
+- **Pouca lesão:** o volume fica perto (de −1,9 a +4,9 mL em 90 % dos casos), mas o
+  contorno coincide pouco (Dice 0,40).
+- **O aparelho pesa.** O melhor valor vai de 1,2 (Singapura) a 1,4 (Utrecht e
+  Amsterdã GE 3 T); 1,3 é um meio-termo.
+- Entre dois especialistas, o Dice é de cerca de 0,81.
+
+## Referência e repetição com o sinal mínimo (23/12/2026)
+
+Os mesmos 164 exames de 20 voluntários da tabela acima, medidos com a função que o
+NeuroLaudo usa. **Estes números substituem os da tabela de 21/11/2026.**
+
+| | Com sinal mínimo de 1,3 |
+| --- | --- |
+| Voluntários saudáveis | mediana 0,6 mL (0 a 6,3 mL; 95 % até 3,3 mL) |
+| Mesmo aparelho | ±0,3 mL em média, mas cresce com o volume |
+| Aparelhos diferentes | ±1,7 mL em média, mas cresce com o volume |
+
+Por crescer com o volume, a comparação usa um limite proporcional ao maior dos dois
+volumes: 40 % (mínimo 0,5 mL) na mesma aquisição, que cobre os 135 pares medidos, e
+80 % (mínimo 1 mL) quando a aquisição muda, que cobre 97 % dos 295 pares. Entre
+aparelhos, só uma mudança muito grande aparece.
+
 ## O que não dá para conferir daqui
 
-- **Acurácia contra lesões marcadas à mão.** Correção de 22/12/2026: o banco do
-  desafio MICCAI WMH 2017 (FLAIR com lesões marcadas por especialistas) parece não
-  exigir mais termo assinado. Pela busca na web, o desafio foi encerrado e os dados
-  estão em https://doi.org/10.34894/AECRSD, com licença CC BY-NC 4.0 (uso não
-  comercial). A página oficial não abre desta sessão: falta confirmar nela.
-- **Pacientes.** Os voluntários do ON-Harmony são jovens e saudáveis. Não há aqui
-  exames com esclerose múltipla ou microangiopatia de verdade.
+- **Esclerose múltipla.** O banco do desafio WMH é de microangiopatia; os
+  voluntários do ON-Harmony são saudáveis. Nada foi conferido em esclerose múltipla.
+- **Repetição em pacientes.** Os limites de repetição vêm de pessoas com até cerca
+  de 6 mL. Para mais do que isso, a proporção é uma extrapolação.
 
 ## No NeuroLaudo (22/12/2026)
 
@@ -101,17 +149,13 @@ O instalador do motor (`mac/instalar-volumetria.sh`) baixa o PyTorch 2.5.1, o
 código da rede e os pesos do servidor do grupo que a fez, conferidos por soma
 SHA-256. O motor roda a versão por fatias em outro processo, leva as lesões para a
 grade do FLAIR (mapa corte a corte), grava um relatório de uma página e compara
-com o exame anterior do mesmo paciente medido no mesmo Mac, com os limites acima
-(±2,3 mL quando a aquisição é a mesma; ±4,6 mL quando muda).
+com o exame anterior do mesmo paciente medido no mesmo Mac, com os limites
+proporcionais acima.
 
 Conferido no servidor Linux do GitHub (`lesoes.yml -f etapa=motor`): o instalador
-levou 2 min 42 s e ocupa 3,5 GB; o FLAIR do Siemens Prisma deu 9,0 mL em 16 focos,
+(antes do sinal mínimo) levou 2 min 42 s e ocupa 3,5 GB; o FLAIR do Siemens Prisma deu 9,0 mL em 16 focos,
 o mesmo do estudo, em 4 min 44 s, com 5,9 GB de memória. O mesmo exame medido duas
 vezes como dois exames do mesmo paciente ficou dentro da repetição (0,0 mL).
-
-## O que falta decidir
-
-- Se vale validar a acurácia com o banco do desafio WMH (ver a correção acima).
 
 ## Como repetir
 
@@ -120,3 +164,6 @@ No GitHub, aba Actions, fluxo "Lesões no FLAIR (estudo)": `etapa=viabilidade`
 `etapa=original` (conferência com o programa original num exame inteiro) ou
 `etapa=motor` (instalador e comando do NeuroLaudo, em Linux e no Mac). Os
 resultados ficam na versão `teste-lesoes` do repositório.
+
+A acurácia repete-se no fluxo "Acurácia das lesões no FLAIR" (`acuracia-lesoes.yml -f etapa=completo`,
+`-f partes=[6,12]` para só alguns grupos).

@@ -49,7 +49,7 @@ def build_figure(image, mask: np.ndarray, lesions_ml: float, foci: int, header: 
         fig.text(left, 0.925, who, fontsize=9.5, color=INK, va="top")
 
     fig.text(left, 0.895, f"{br(lesions_ml)} mL", fontsize=26, fontweight="bold", color=INK, va="top")
-    fig.text(left, 0.852, f"volume total das lesões, em {foci} foco(s) separado(s)  ·  WMH-SynthSeg (FreeSurfer 8.2)",
+    fig.text(left, 0.852, f"volume total das lesões, em {foci} foco(s) separado(s)  ·  WMH-SynthSeg (FreeSurfer 8.2), sinal mínimo de 1,3",
              fontsize=9, color=INK_SECONDARY, va="top")
 
     y = 0.82

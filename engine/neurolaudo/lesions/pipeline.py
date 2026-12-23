@@ -50,14 +50,15 @@ HISTORY_SUBFOLDER = "lesoes"
 # Cobre todos os 135 pares do mesmo aparelho e 97 % dos 295 pares de aparelhos diferentes.
 REPEAT_SAME = (0.5, 0.40)
 REPEAT_DIFFERENT = (1.0, 0.80)
-LARGE_LOAD_ML = 15.0
+# Baixo de propósito: um exame de 195 mL na marcação manual mediu 14,6 mL.
+LARGE_LOAD_ML = 10.0
 LARGE_LOAD_TEXT = "Com muita lesão, o método costuma marcar menos do que um especialista marcaria: o volume real pode ser maior."
 HEALTHY_TEXT = ("Em 20 voluntários saudáveis de 19 a 50 anos (164 exames públicos, 8 aparelhos de 3 T), este "
                 "método marcou de 0 a 6,3 mL (mediana 0,6 mL; 95 % até 3,3 mL). Não há referência por idade.")
-# Parcial: 91 dos 110 exames de teste do desafio MICCAI WMH 2017 (acuracia-lesoes.yml, 22/12/2026).
-ACCURACY_TEXT = ("Contra a marcação manual de especialistas em 91 exames públicos de teste, metade dos volumes errou menos de "
-                 "2,8 mL. Acima de 15 mL o método costuma marcar a menos, às vezes muito. O contorno coincide só em parte "
-                 "(Dice mediano 0,58).")
+# Os 110 exames de teste do desafio MICCAI WMH 2017 (acuracia-lesoes.yml, 23/12/2026; docs/LESOES-FLAIR.md).
+ACCURACY_TEXT = ("Contra a marcação manual de especialistas em 110 exames públicos de teste, metade dos volumes errou menos de "
+                 "2,8 mL e 74 % erraram até 5 mL. Acima de 15 mL o método costuma marcar a menos, às vezes muito. O contorno coincide só em parte "
+                 "(Dice mediano 0,60).")
 DISCLAIMER = report.DISCLAIMER
 
 Progress = Callable[[float, str], None]

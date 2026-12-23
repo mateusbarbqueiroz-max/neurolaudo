@@ -56,6 +56,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   calcula a mesma rede por fatias (cerca de 6 GB); `lesions/pipeline.py` faz relatório, mapa e comparação.
   No complemento, o comando usa o caminho da volumetria (`EngineAnalysis` em `Volumetry.swift`).
   `lesoes.yml -f etapa=motor`: instalador e comando de verdade em Linux e no Mac.
+  Só conta lesão com sinal de 1,3 vez a substância branca normal (`SIGNAL_LIMIT`), escolhido e conferido por
+  `acuracia-lesoes.yml`. Mudar isso exige refazer a acurácia e `lesoes.yml -f etapa=repeticao` (referência e repetição).
 
 ## Comandos
 

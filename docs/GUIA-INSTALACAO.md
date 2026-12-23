@@ -262,15 +262,16 @@ para diagnóstico**; o estudo que levou a ela está em `docs/LESOES-FLAIR.md`.
 
 Como ler o número:
 
-- **Saudável não é zero.** Em voluntários saudáveis de 19 a 50 anos a rede marcou
-  de 2,6 a 19 mL (mediana 7,3 mL), quase tudo nos "caps" periventriculares.
-- **Comparação com o exame anterior** (do mesmo paciente, medido neste Mac):
-  só por repetir o exame, o volume varia até ±2,3 mL no mesmo aparelho e
-  ±4,6 mL quando a aquisição muda. Uma lesão nova pequena (1 cm tem cerca de
-  0,5 mL) fica dentro dessa variação: o volume total não substitui a
-  comparação lesão a lesão.
-- A rede ainda não foi conferida contra lesões marcadas à mão nem em pacientes
-  com esclerose múltipla ou microangiopatia.
+- **É uma estimativa.** Contra a marcação de especialistas em 110 exames públicos,
+  metade dos volumes errou menos de 2,8 mL. Com muita lesão (acima de 15 mL), o
+  método costuma marcar a menos, às vezes muito; o relatório avisa a partir de 10 mL.
+- **Saudáveis de 19 a 50 anos:** mediana de 0,6 mL, 95 % até 3,3 mL. Não há
+  referência por idade.
+- **Comparação com o exame anterior** (do mesmo paciente, medido neste Mac): só por
+  repetir o exame, o volume pode mudar até 40 % na mesma aquisição (ou 0,5 mL, se for
+  mais) e até 80 % quando ela muda (ou 1 mL). Uma lesão nova pequena pode ficar dentro
+  dessa variação: o volume total não substitui a comparação lesão a lesão.
+- Nada disso foi conferido em esclerose múltipla.
 
 ## Opcional — trazer exames antigos
 

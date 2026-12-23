@@ -35,17 +35,16 @@ compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 | Volumetria: ver se as notas automáticas de qualidade cabem na memória do Mac novo e, se couberem, oferecê-las como conferência extra | Mac novo |
 | Volumetria: ajustar a página de comparação com o exame anterior (palavras, estruturas, limites) | opinião do usuário e primeiro uso em exame real |
 | Volumetria: medir o limite de repetição em idosos e em 1,5 T, se aparecer um banco público com exames repetidos nessas condições | dados públicos |
-| Lesões no FLAIR: validar a acurácia contra lesões marcadas à mão (banco do desafio MICCAI WMH 2017; parece ser de download aberto, CC BY-NC 4.0, a confirmar na página oficial) e ver o primeiro uso em exame real | confirmação do usuário para baixar os dados; Mac novo |
+| Lesões no FLAIR: ver no IsiX e no motor instalado em Mac (o GitHub não tinha servidor `xcode-27`; `isix.yml` roda toda segunda) e o primeiro uso em exame real | servidor Mac do GitHub; Mac novo |
 
 ## Feito
 
-- Lesões no FLAIR (22/12/2026), a pedido do usuário: comando **Lesões no FLAIR (pesquisa)…** com relatório,
-  mapa das lesões em vermelho sobre o FLAIR, frase nos formatos DF Star e Sabin e comparação com o exame anterior
-  (±2,3 mL na mesma aquisição, ±4,6 mL se mudar). Conferido em Linux (50 testes do motor, 99 do complemento) e de
-  verdade no servidor Linux do GitHub: instalador em 2 min 42 s (3,5 GB) e o FLAIR público do Siemens Prisma com
-  9,0 mL, o mesmo do estudo, em 4 min 44 s e 5,9 GB (repetido em 22/12 com o mesmo resultado). Ainda não
-  compilado no Mac nem testado no IsiX: em 22/12 o GitHub não tinha servidor Mac `xcode-27` (três tentativas
-  canceladas com "The job was not acquired by Runner of type hosted"). Falta também o uso num exame real.
+- Lesões no FLAIR (22 e 23/12/2026), a pedido do usuário: comando **Lesões no FLAIR (pesquisa)…** com relatório,
+  mapa das lesões em vermelho sobre o FLAIR, frase nos formatos DF Star e Sabin e comparação com o exame anterior.
+  Conferida contra marcação manual em 110 exames públicos de teste: a rede sozinha marcava demais; com um sinal
+  mínimo de 1,3 vez a substância branca normal, o erro mediano caiu de 9,4 para 2,8 mL (`docs/LESOES-FLAIR.md`).
+  Saudáveis e repetição medidos de novo com o sinal mínimo. O complemento compilou no Mac em 22/12; falta o teste
+  dentro do IsiX e o motor no Mac.
 
 - Escala de Scheltens (MTA) (19/12/2026), para a máscara de RM de encéfalo do Sabin: o radiologista escolhe
   a nota de cada lado e a frase vai para o texto para o laudo, antes da volumetria. Conferido em Linux
