@@ -17,7 +17,7 @@ permissions:
 jobs:
   teste:
     runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       SAIDA: ${{ github.workspace }}/saida
     steps:
@@ -215,6 +215,7 @@ jobs:
           python engine/scripts/make_phantom.py "$RUNNER_TEMP/fantoma"
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/rm"
           python engine/scripts/make_phantom.py --t1 "$RUNNER_TEMP/t1"
+          python engine/scripts/make_phantom.py --flair "$RUNNER_TEMP/flair"
           # Um exame de RM que só o PACS de teste tem: é ele que o link do botão do PACS vai buscar.
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/pacs"
           echo "PACS_ESTUDO=$(python -c "import glob, pydicom; print(pydicom.dcmread(sorted(glob.glob('$RUNNER_TEMP/pacs/atual/01/*.dcm'))[0]).StudyInstanceUID)")" >> "$GITHUB_ENV"
@@ -256,7 +257,14 @@ jobs:
           NEUROLAUDO_MOTOR="$MOTOR" "$MOTOR/venv/bin/python" -m neurolaudo.volumetry.cli exame --nifti "$ANTERIOR/t1.nii.gz" \
             --saida "$ANTERIOR/saida" --cabecalho "$ANTERIOR/cabecalho.json" \
             --historico "$HOME/Library/Application Support/NeuroLaudo/historico"
-          ls -la "$HOME/Library/Application Support/NeuroLaudo/historico"
+          # O mesmo para as lesões no FLAIR (paciente 000004), com a rede de mentira no lugar do WMH-SynthSeg.
+          echo "NEUROLAUDO_WMH=$MOTOR/venv/bin/python $GITHUB_WORKSPACE/engine/tests/fakes/fake_wmh.py" >> "$GITHUB_ENV"
+          sed -e 's/"000003"/"000004"/' -e 's/SAG T1 MPRAGE/SAG FLAIR 3D/' "$ANTERIOR/cabecalho.json" > "$ANTERIOR/cabecalho-flair.json"
+          NEUROLAUDO_WMH="$MOTOR/venv/bin/python $GITHUB_WORKSPACE/engine/tests/fakes/fake_wmh.py" NEUROLAUDO_MOTOR="$MOTOR" \
+            "$MOTOR/venv/bin/python" -m neurolaudo.lesions.cli exame --nifti "$ANTERIOR/t1.nii.gz" \
+            --saida "$ANTERIOR/saida-flair" --cabecalho "$ANTERIOR/cabecalho-flair.json" \
+            --historico "$HOME/Library/Application Support/NeuroLaudo/historico"
+          ls -laR "$HOME/Library/Application Support/NeuroLaudo/historico"
 
       - name: Abrir o IsiX
         run: |
@@ -512,6 +520,51 @@ jobs:
           pbpaste | grep -q "^A análise volumétrica quantitativa" && echo "TEXTO NO FORMATO DO SABIN: OK" \
             || echo "TEXTO NO FORMATO DO SABIN: NÃO VEIO"
 
+      - name: Lesões no FLAIR dentro do IsiX (fantoma de FLAIR volumétrico)
+        run: |
+          source "$RUNNER_TEMP/ui.sh"
+          REGISTRO() { log show --last 5m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep "lesões" || true; }
+          menu_clicar "Window" "Close All Viewers"
+          sleep 3
+          open -a "$APP" "$RUNNER_TEMP/flair" || echo "open falhou"
+          sleep 15
+          clicar_isix "Copy Links"
+          sleep 25
+          menu_clicar "Window" "Tile 2D Viewer Windows"
+          sleep 6
+          janelas
+          /usr/bin/osascript -e 'tell application "IsiX DICOM Viewer" to activate' || true
+          sleep 2
+          plugin_clicar "Others" "NeuroLaudo: corte do meio"
+          sleep 2
+          plugin_clicar "Image Filters" "Lesões no FLAIR (pesquisa)…"
+          for i in $(seq 1 36); do
+            if REGISTRO | grep -q "concluída\|recusada"; then break; fi
+            sleep 5
+          done
+          sleep 4
+          REGISTRO
+          screencapture -x "$SAIDA/7d-lesoes-resumo.png" || echo "captura falhou"
+          clicar_isix "Fechar"
+          sleep 3
+          menu_clicar "Window" "Tile 2D Viewer Windows"
+          sleep 6
+          janelas
+          screencapture -x "$SAIDA/7e-lesoes-mapa.png" || echo "captura falhou"
+          REGISTRO | grep -q "lesões: concluída" && echo "LESÕES NO ISIX: OK" || echo "LESÕES NO ISIX: NÃO CONCLUÍDA"
+          REGISTRO | grep -q "comparado com o exame de 20250310" && echo "LESÕES, COMPARAÇÃO COM O ANTERIOR: OK" \
+            || echo "LESÕES, COMPARAÇÃO COM O ANTERIOR: NÃO APARECEU"
+          plugin_clicar "ROI Tools" "Texto para o laudo (medidas deste exame)"
+          sleep 4
+          screencapture -x "$SAIDA/7f-lesoes-texto.png" || echo "captura falhou"
+          clicar_isix "Copiar"
+          sleep 2
+          clicar_isix "Fechar"
+          echo "--- área de transferência (lesões):"; pbpaste | head -c 700; echo
+          # As duas esferas do fantoma somam 3,6 mL; o formato é o do Sabin, escolhido no passo anterior.
+          pbpaste | grep -q "lesões de substância branca no FLAIR.*3,6 mL" && echo "LESÕES NO TEXTO PARA O LAUDO: OK" \
+            || echo "LESÕES NO TEXTO PARA O LAUDO: NÃO VEIO"
+
       - name: Botão do PACS simulado (link no formato do PACS do hospital)
         run: |
           source "$RUNNER_TEMP/ui.sh"
@@ -576,8 +629,8 @@ jobs:
       - name: Registros
         if: always()
         run: |
-          log show --last 20m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' > "$SAIDA/registro-neurolaudo.txt" 2>&1 || true
-          log show --last 20m --style compact --predicate 'process == "IsiX DICOM Viewer"' 2>/dev/null | grep -iE "plugin|neurolaudo|horos URL|exception|xmlrpc|retrieve|link scheme|listener" | tail -150 > "$SAIDA/registro-isix.txt" || true
+          log show --last 30m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' > "$SAIDA/registro-neurolaudo.txt" 2>&1 || true
+          log show --last 30m --style compact --predicate 'process == "IsiX DICOM Viewer"' 2>/dev/null | grep -iE "plugin|neurolaudo|horos URL|exception|xmlrpc|retrieve|link scheme|listener" | tail -150 > "$SAIDA/registro-isix.txt" || true
           echo "--- NeuroLaudo:"; tail -40 "$SAIDA/registro-neurolaudo.txt"
           echo "--- saída do IsiX (fim):"; tail -30 "$SAIDA/isix-saida.txt" || true
           echo "--- porta de comandos:"; grep -i "XML-RPC interface" "$SAIDA/isix-saida.txt" || echo "linha não encontrada"

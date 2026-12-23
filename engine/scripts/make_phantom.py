@@ -163,8 +163,12 @@ def t1_volume(slices=96, rows=112, columns=128, spacing=1.25):
     return data, x, y0, z0
 
 
-def write_t1_study(out: str, study_date="20261116", spacing=1.25) -> list[str]:
-    """Grava um exame de RM com uma série T1 volumétrica sagital, para testar a volumetria sem paciente."""
+def write_t1_study(out: str, study_date="20261116", spacing=1.25, sequence="T1") -> list[str]:
+    """Grava um exame de RM com uma série volumétrica sagital, para testar sem paciente: T1 (volumetria) ou FLAIR.
+
+    No FLAIR, as duas esferas claras fazem o papel de lesões.
+    """
+    flair = sequence == "FLAIR"
     data, x, y0, z0 = t1_volume(spacing=spacing)
     study, series_uid, frame = generate_uid(), generate_uid(), generate_uid()
     os.makedirs(out, exist_ok=True)
@@ -179,16 +183,16 @@ def write_t1_study(out: str, study_date="20261116", spacing=1.25) -> list[str]:
         ds.SOPClassUID = MRImageStorage
         ds.SOPInstanceUID = meta.MediaStorageSOPInstanceUID
         ds.StudyInstanceUID, ds.SeriesInstanceUID, ds.FrameOfReferenceUID = study, series_uid, frame
-        ds.PatientName = "FANTOMA^T1"
-        ds.PatientID = "000003"
+        ds.PatientName = "FANTOMA^" + sequence
+        ds.PatientID = "000004" if flair else "000003"
         ds.PatientBirthDate = "19580301"
         ds.PatientSex = "F"
         ds.StudyDate = study_date
         ds.StudyTime = "120000"
-        ds.StudyDescription = "RM ENCEFALO VOLUMETRIA"
-        ds.SeriesDescription = "SAG T1 MPRAGE"
+        ds.StudyDescription = "RM ENCEFALO LESOES" if flair else "RM ENCEFALO VOLUMETRIA"
+        ds.SeriesDescription = "SAG FLAIR 3D" if flair else "SAG T1 MPRAGE"
         ds.SeriesNumber = 1
-        ds.AccessionNumber = "RMT1"
+        ds.AccessionNumber = "RMFLAIR" if flair else "RMT1"
         ds.Modality = "MR"
         ds.InstanceNumber = k + 1
         ds.ImagePositionPatient = [float(x[k]), float(y0), float(z0)]
@@ -214,6 +218,10 @@ if __name__ == "__main__":
         out = args[1] if len(args) > 1 else "phantom-t1"
         write_t1_study(out)
         print(f"Fantoma de T1 volumétrico gravado em {out}/")
+    elif args and args[0] == "--flair":
+        out = args[1] if len(args) > 1 else "phantom-flair"
+        write_t1_study(out, sequence="FLAIR")
+        print(f"Fantoma de FLAIR volumétrico gravado em {out}/")
     elif args and args[0] == "--rm":
         out = args[1] if len(args) > 1 else "phantom-rm"
         write_mr_pair(out)
