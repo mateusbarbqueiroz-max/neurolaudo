@@ -157,6 +157,10 @@ Conferido no servidor Linux do GitHub (`lesoes.yml -f etapa=motor`): o instalado
 o mesmo do estudo, em 4 min 44 s, com 5,9 GB de memória. O mesmo exame medido duas
 vezes como dois exames do mesmo paciente ficou dentro da repetição (0,0 mL).
 
+Repetido em 23/12/2026 já com o sinal mínimo, no servidor Linux: o mesmo FLAIR deu 0,6 mL em 8 focos, em 3 min 23 s,
+com 5,9 GB, e a comparação do exame com ele mesmo ficou dentro da repetição. No Mac não rodou: o GitHub não tinha
+servidor `xcode-27` disponível.
+
 ## Como repetir
 
 No GitHub, aba Actions, fluxo "Lesões no FLAIR (estudo)": `etapa=viabilidade`
