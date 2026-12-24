@@ -12,6 +12,10 @@ Até lá, o único Mac disponível é o servidor do GitHub. Nele o complemento j
 compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 "Conferido no servidor Mac").
 
+Em 24/12/2026 o usuário instalou o IsiX e o NeuroLaudo em um Mac emprestado com chip Intel e macOS 15 ou mais novo:
+o complemento apareceu no Plugins Manager (primeira instalação fora do servidor, e a primeira em Intel). O uso à
+mão das medidas nesse Mac está em andamento.
+
 ## Do usuário
 
 | Pendência | Quando | Importância |
