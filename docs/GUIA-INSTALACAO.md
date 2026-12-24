@@ -22,6 +22,8 @@ o botão no mesmo Mac. Esse teste é o seu.
 1. Abra <https://github.com/ThalesMMS/IsiX-DICOM-Viewer-macOS/releases>.
 2. Na versão mais recente (6.0.7 ou mais nova), abra **Assets** e baixe o
    arquivo `.zip` de **Apple Silicon** (tem `Apple-Silicon` no nome).
+   Em um Mac com chip Intel, baixe o que tem `Intel-Macs` no nome. Nos dois casos
+   é preciso o macOS 15 ou mais novo.
 3. Dê dois cliques no `.zip`. Arraste **IsiX DICOM Viewer** para a pasta
    **Aplicativos**.
 4. Abra o IsiX. O macOS pergunta se pode abrir um programa baixado da internet:
@@ -196,6 +198,9 @@ substância branca e encéfalo em um T1 volumétrico e compara cada volume com o
 adultos saudáveis da mesma idade e sexo. **Não é validada para diagnóstico**: é
 apoio, como o restante do NeuroLaudo. Os detalhes e o que já foi conferido
 estão em `docs/VOLUMETRIA.md`.
+
+**Só em Mac com chip Apple.** Em Mac com chip Intel, o motor (volumetria e lesões no
+FLAIR) não instala; as medidas, o ASPECTS e o texto para o laudo não dependem dele.
 
 **Instalar o motor (uma vez).** É um programa à parte, de cerca de 3,5 GB (com a
 medida das lesões no FLAIR, abaixo), que fica em uma pasta só e não exige Xcode. Cole no Terminal e aguarde alguns
