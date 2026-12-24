@@ -289,3 +289,12 @@ abriria de novo o protocolo daquele exame).
 
 Não conferido: o PACS do hospital (aparelho, rede, AE Titles reais) e o OsiriX MD
 disputando o botão no mesmo Mac.
+
+## Linhas em duas vistas (24/12/2026)
+
+- **Janela dividida em quadros.** Lido no código do IsiX: `rois()` e o corte atual
+  vêm só do quadro selecionado. Por isso o volume de hematoma procura as linhas em
+  todos os cortes das séries abertas do exame. Não conferido no IsiX com a janela dividida.
+- **Duas janelas (axial e coronal).** Conferido no IsiX do servidor Mac, com o fantoma:
+  o comando do menu leu as três linhas (2,8 x 2,0 x 2,4 cm, 7,0 mL).
+- **MPR.** As linhas ficam em outra janela, que o kit copiado em `plugin/SDK` não alcança.
