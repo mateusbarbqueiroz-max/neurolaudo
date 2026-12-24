@@ -216,7 +216,7 @@ Conferido em 16/11/2026, no mesmo servidor:
   volta: 5 de 5 conferências passaram.
   - Linha de 120 mm: NeuroLaudo 120,00 mm e a medida do próprio IsiX 120,00 mm.
   - Índice de Evans 0,35; desvio da linha média 6,0 mm para a esquerda, com as
-    marcas rotuladas; ABC/2 6,00 mL (intervalo entre cortes de 2,50 mm lido da
+    marcas rotuladas; ABC/2 (medida trocada em 24/12/2026) 6,00 mL (intervalo entre cortes de 2,50 mm lido da
     série); janela 600/2800 aplicada e lida de volta.
 - **Protocolo de RM.** Ao chegar o exame de teste de RM, o complemento abriu as
   seis séries na ordem FLAIR, difusão, ADC, SWI, T1 e T1 pós-contraste; captura

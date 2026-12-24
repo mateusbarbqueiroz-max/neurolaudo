@@ -21,6 +21,7 @@ struct Vec3: Equatable, Sendable {
     static func * (a: Vec3, s: Double) -> Vec3 { Vec3(x: a.x * s, y: a.y * s, z: a.z * s) }
 
     func dot(_ b: Vec3) -> Double { x * b.x + y * b.y + z * b.z }
+    func cross(_ b: Vec3) -> Vec3 { Vec3(x: y * b.z - z * b.y, y: z * b.x - x * b.z, z: x * b.y - y * b.x) }
     var length: Double { dot(self).squareRoot() }
 }
 

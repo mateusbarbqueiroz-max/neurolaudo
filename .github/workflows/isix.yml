@@ -213,6 +213,7 @@ jobs:
         run: |
           python -m pip install --quiet numpy pydicom pynetdicom
           python engine/scripts/make_phantom.py "$RUNNER_TEMP/fantoma"
+          python engine/scripts/make_phantom.py --hematoma "$RUNNER_TEMP/hematoma"
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/rm"
           python engine/scripts/make_phantom.py --t1 "$RUNNER_TEMP/t1"
           python engine/scripts/make_phantom.py --flair "$RUNNER_TEMP/flair"
@@ -327,6 +328,32 @@ jobs:
           plugin_clicar "Others" "NeuroLaudo: autoteste"
           sleep 8
           log show --last 2m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep "autoteste" || echo "sem linhas de autoteste no registro"
+
+      - name: Volume de hematoma em duas janelas (axial e coronal)
+        run: |
+          source "$RUNNER_TEMP/ui.sh"
+          menu_clicar "Window" "Close All Viewers"
+          sleep 3
+          open -a "$APP" "$RUNNER_TEMP/hematoma" || echo "open falhou"
+          sleep 15
+          clicar_isix "Copy Links"
+          sleep 20
+          # A primeira vez abre a série que faltar; a segunda desenha as três linhas e mede.
+          plugin_clicar "Others" "NeuroLaudo: autoteste do hematoma"
+          sleep 8
+          menu_clicar "Window" "Tile 2D Viewer Windows"
+          sleep 3
+          plugin_clicar "Others" "NeuroLaudo: autoteste do hematoma"
+          sleep 5
+          janelas
+          screencapture -x "$SAIDA/3b-hematoma-linhas.png" || echo "captura falhou"
+          # Agora o comando de verdade, com as linhas que ficaram na tela.
+          plugin_clicar "ROI Tools" "Volume de hematoma (A x B x C x 0,52)"
+          sleep 5
+          screencapture -x "$SAIDA/3c-hematoma-resultado.png" || echo "captura falhou"
+          clicar_isix "Fechar"
+          log show --last 3m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep "hematoma" | tee "$SAIDA/hematoma.txt" || true
+          grep -q "duas janelas: ok" "$SAIDA/hematoma.txt" && echo "HEMATOMA EM DUAS JANELAS NO ISIX" || echo "::warning::hematoma em duas janelas não conferiu"
 
       - name: RM com exame anterior (protocolo de neuro ao chegar)
         run: |

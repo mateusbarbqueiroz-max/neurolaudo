@@ -10,7 +10,7 @@ final class ReportTextTests: XCTestCase {
 
     // As frases no formato do DF Star, a clínica usada sem escolha.
     private let midline = "Estruturas da linha média: desvio de 6,2 mm para a esquerda."
-    private let hematoma = "Hematoma: medindo 4,0 x 3,0 x 2,0 cm, com volume estimado de 12,0 mL (método ABC/2)."
+    private let hematoma = "Hematoma: medindo 4,0 x 3,0 x 2,0 cm, com volume estimado de 12,5 mL (A x B x C x 0,52)."
     private let evans = "Sistema ventricular: índice de Evans de 0,35 (acima de 0,30, sugerindo ventriculomegalia)."
 
     // MARK: núcleo
@@ -49,7 +49,7 @@ final class ReportTextTests: XCTestCase {
     func testHematomaWarningIsSeparateFromTheSentence() throws {
         let a = Segment(start: Vec3(x: 0, y: 0, z: 0), end: Vec3(x: 40, y: 0, z: 0))
         let b = Segment(start: Vec3(x: 0, y: 0, z: 0), end: Vec3(x: 21.2, y: 21.2, z: 0))
-        let result = try NeuroMeasures.hematoma(a, b, sliceCount: 2, sliceIntervalMM: 5)
+        let result = try NeuroMeasures.hematoma(a: a, b: b, c: Segment(start: a.start, end: Vec3(x: 0, y: 0, z: 10)))
         XCTAssertFalse(result.sentence.contains("Atenção"))
         XCTAssertTrue(try XCTUnwrap(result.warning).contains("45°"))
         XCTAssertEqual(result.summary, result.sentence + " " + (result.warning ?? ""))
@@ -57,7 +57,7 @@ final class ReportTextTests: XCTestCase {
 
     // MARK: comando
 
-    /// Evans, linha média e ABC/2 no mesmo exame, uma medida de cada vez, como o usuário faria.
+    /// Evans, linha média e hematoma no mesmo exame, uma medida de cada vez, como o usuário faria.
     @MainActor private func measureAll(_ h: Harness, _ viewer: IsiXViewer) throws {
         h.addLine(viewer, 40, 200, 160, 200)      // 120 mm
         h.addLine(viewer, 80, 180, 122, 180)      // 42 mm
@@ -69,7 +69,7 @@ final class ReportTextTests: XCTestCase {
         viewer.stubROIs.removeAll()
         h.addLine(viewer, 100, 100, 140, 100)
         h.addLine(viewer, 120, 85, 120, 115)
-        h.presenter.sliceCountAnswer = 4
+        h.addLine(h.addCoronal(), 120, 90, 120, 110)
         try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)
     }
 
@@ -130,7 +130,7 @@ final class ReportTextTests: XCTestCase {
         let viewer = h.addViewer()
         h.addLine(viewer, 100, 100, 140, 100)
         h.addLine(viewer, 100, 100, 121.2, 121.2)  // 45°: o método pede perpendiculares
-        h.presenter.sliceCountAnswer = 2
+        h.addLine(h.addCoronal(), 120, 90, 120, 110)
         try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)
         XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last).text.contains("Atenção"))
         try h.context.stubRun(NeuroLaudoPlugin.Command.reportText)
@@ -244,8 +244,8 @@ final class ReportTextTests: XCTestCase {
         let evans = ClinicPhrases.evans(EvansResult(hornsMM: 42, skullMM: 120))
         XCTAssertEqual(evans[.sabin], "Índice de Evans de 0,35 (acima de 0,30, sugerindo ventriculomegalia).")
         XCTAssertEqual(evans[.dfStar], "Sistema ventricular: índice de Evans de 0,35 (acima de 0,30, sugerindo ventriculomegalia).")
-        let blood = ClinicPhrases.hematoma(HematomaResult(aMM: 40, bMM: 30, cMM: 20, angleDegrees: 90))
-        XCTAssertEqual(blood[.dfStar], "Hematoma: medindo 4,0 x 3,0 x 2,0 cm, com volume estimado de 12,0 mL (método ABC/2).")
+        let blood = ClinicPhrases.hematoma(HematomaResult(aMM: 40, bMM: 30, cMM: 20, smallestAngleDegrees: 90))
+        XCTAssertEqual(blood[.dfStar], "Hematoma: medindo 4,0 x 3,0 x 2,0 cm, com volume estimado de 12,5 mL (A x B x C x 0,52).")
         XCTAssertEqual(try ClinicPhrases.aspects(affected: [], side: .right)[.sabin],
                        "ASPECTS: 10 (território da artéria cerebral média direita, sem sinais de isquemia precoce).")
     }

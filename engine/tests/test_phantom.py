@@ -24,3 +24,24 @@ def test_mr_series_loads_as_a_volume(tmp_path):
     assert volume.data.shape == (16, 128, 128)
     assert volume.spacing == (10.0, 1.6, 1.6)
     assert volume.data.min() >= 0
+
+
+def test_hematoma_study_has_the_same_blood_in_both_planes(tmp_path):
+    """O sangue está no mesmo lugar do paciente nas duas séries: é o que o autoteste do hematoma espera."""
+    import numpy as np
+    import pydicom
+
+    points = {}
+    for path in make_phantom.write_hematoma_study(str(tmp_path)):
+        ds = pydicom.dcmread(path)
+        rows, cols = np.nonzero(np.abs(ds.pixel_array - 1024 - 65) < 10)
+        o, u, v = (np.array(x, float) for x in (ds.ImagePositionPatient, ds.ImageOrientationPatient[:3], ds.ImageOrientationPatient[3:]))
+        p = o + np.outer(cols * ds.PixelSpacing[1], u) + np.outer(rows * ds.PixelSpacing[0], v)
+        near = p[np.linalg.norm(p - [-35, 10, 85], axis=1) < 16]
+        points.setdefault((ds.StudyInstanceUID, ds.SeriesDescription), []).append(near)
+    assert len({study for study, _ in points}) == 1 and len(points) == 2
+    for found in points.values():
+        p = np.concatenate(found)
+        assert np.allclose(p.mean(axis=0), [-35, 10, 85], atol=0.8)
+        # Os cortes (2,5 e 2,4 mm) podem não pegar as pontas do sangue: até dois cortes a menos.
+        assert np.allclose(np.ptp(p, axis=0), [28, 20, 24], atol=5)

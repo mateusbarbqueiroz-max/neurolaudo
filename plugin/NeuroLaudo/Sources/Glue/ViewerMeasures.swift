@@ -26,13 +26,6 @@ struct MeasuredLine: Sendable {
     var segment: Segment
 }
 
-/// Os dados que o ABC/2 lê da imagem; o número de cortes vem do usuário.
-struct HematomaInputs: Sendable {
-    var first: MeasuredLine
-    var second: MeasuredLine
-    var sliceIntervalMM: Double
-}
-
 @MainActor enum ViewerMeasures {
     /// As linhas de medida do corte atual.
     static func lines(in viewer: IsiXViewer) throws -> [MeasuredLine] {
@@ -135,24 +128,51 @@ struct HematomaInputs: Sendable {
                               entry: ReportEntry(kind: .midline, sentence: result.summary, styled: ClinicPhrases.midline(result)))
     }
 
-    // MARK: Volume de hematoma (ABC/2)
+    // MARK: Volume de hematoma (A × B × C × 0,52)
 
-    static func hematomaInputs(in viewer: IsiXViewer) throws -> HematomaInputs {
-        let (a, b) = try twoLines(in: viewer)
-        let geometry = try viewer.geometry()
-        let interval = abs(geometry.sliceInterval) > 1e-6 ? abs(geometry.sliceInterval) : abs(geometry.sliceThickness)
-        return HematomaInputs(first: a, second: b, sliceIntervalMM: interval)
+    /// As janelas cujas linhas valem para o exame da frente: ela mesma e as outras do mesmo exame.
+    static func viewersOfSameStudy(as front: IsiXViewer, among open: [IsiXViewer]) -> [IsiXViewer] {
+        guard let study = ReportCommands.study(of: front) else { return [front] }
+        return [front] + open.filter { $0.id != front.id && ReportCommands.study(of: $0) == study }
     }
 
-    static func hematoma(_ inputs: HematomaInputs, sliceCount: Double, in viewer: IsiXViewer?) throws -> MeasureOutcome {
-        let result = try NeuroMeasures.hematoma(inputs.first.segment, inputs.second.segment, sliceCount: sliceCount,
-                                                sliceIntervalMM: inputs.sliceIntervalMM)
-        if let viewer, viewer.isOpen {
-            let aIsFirst = inputs.first.segment.lengthMM >= inputs.second.segment.lengthMM
-            rename(aIsFirst ? inputs.first.roi : inputs.second.roi, to: "Hematoma A", in: viewer)
-            rename(aIsFirst ? inputs.second.roi : inputs.first.roi, to: "Hematoma B", in: viewer)
+    /// As três linhas do hematoma nos cortes que estão na tela, na ordem A, B, C. Valem as três selecionadas, se houver
+    /// exatamente três; senão, as três únicas. A e B são as do mesmo corte, e C a do outro plano.
+    static func hematomaLines(in viewers: [IsiXViewer]) throws -> [(line: MeasuredLine, viewer: IsiXViewer)] {
+        var all: [(line: MeasuredLine, viewer: IsiXViewer)] = []
+        for (index, viewer) in viewers.enumerated() {
+            // Uma outra janela que não dá para ler (por exemplo, sem posição na imagem) não impede a medida.
+            let found = index == 0 ? try lines(in: viewer) : (try? lines(in: viewer)) ?? []
+            for line in found {
+                // A mesma série aberta em duas janelas mostra a mesma linha duas vezes: conta uma só.
+                if let twin = all.firstIndex(where: { $0.viewer.id != viewer.id && sameLine($0.line.segment, line.segment) }) {
+                    if line.roi.isSelected, !all[twin].line.roi.isSelected { all[twin] = (line, viewer) }
+                } else {
+                    all.append((line, viewer))
+                }
+            }
         }
-        return MeasureOutcome(title: "Volume de hematoma (ABC/2)", text: result.summary,
+        let selected = all.filter { $0.line.roi.isSelected }
+        let chosen = selected.count == 3 ? selected : all
+        guard chosen.count == 3 else { throw MeasureError.needsThreeLines(found: all.count) }
+        let longestFirst = chosen.sorted { $0.line.segment.lengthMM > $1.line.segment.lengthMM }
+        for item in longestFirst {
+            let sameSlice = longestFirst.filter { $0.viewer.id == item.viewer.id }
+            if sameSlice.count == 2 { return sameSlice + longestFirst.filter { $0.viewer.id != item.viewer.id } }
+        }
+        return longestFirst
+    }
+
+    private static func sameLine(_ a: Segment, _ b: Segment) -> Bool {
+        func near(_ p: Vec3, _ q: Vec3) -> Bool { (p - q).length < 0.1 }
+        return (near(a.start, b.start) && near(a.end, b.end)) || (near(a.start, b.end) && near(a.end, b.start))
+    }
+
+    static func hematoma(in viewers: [IsiXViewer]) throws -> MeasureOutcome {
+        let axes = try hematomaLines(in: viewers)
+        let result = try NeuroMeasures.hematoma(a: axes[0].line.segment, b: axes[1].line.segment, c: axes[2].line.segment)
+        for (item, name) in zip(axes, ["Hematoma A", "Hematoma B", "Hematoma C"]) { rename(item.line.roi, to: name, in: item.viewer) }
+        return MeasureOutcome(title: "Volume de hematoma", text: result.summary,
                               entry: ReportEntry(kind: .hematoma, sentence: result.sentence, warning: result.warning,
                                                  styled: ClinicPhrases.hematoma(result)))
     }

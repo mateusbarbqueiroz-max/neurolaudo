@@ -79,6 +79,39 @@ def write(out: str, nz=64, ny=256, nx=256, sz=2.5, sxy=0.8) -> list[str]:
     return paths
 
 
+def write_hematoma_study(out: str) -> list[str]:
+    """TC axial e coronal do mesmo exame, para medir os três eixos do hematoma em duas janelas."""
+    import pydicom
+
+    paths = write(os.path.join(out, "axial"))
+    study, frame = generate_uid(), generate_uid()
+    for p in paths:
+        ds = pydicom.dcmread(p)
+        ds.PatientID, ds.PatientName, ds.AccessionNumber = "000006", "FANTOMA^HEMATOMA", "A600"
+        ds.StudyInstanceUID, ds.FrameOfReferenceUID = study, frame
+        ds.SeriesNumber = 1
+        ds.save_as(p, enforce_file_format=True)
+    # O mesmo crânio com cortes de 0,8 mm, visto de frente, um corte a cada 2,4 mm; a cabeça fica para cima.
+    spacing, step = 0.8, 3
+    vol = phantom(200, 256, 256, spacing, spacing)
+    series = generate_uid()
+    os.makedirs(os.path.join(out, "coronal"), exist_ok=True)
+    for number, j in enumerate(range(0, vol.shape[1], step), start=1):
+        plane = vol[::-1, j]
+        ds.SOPInstanceUID = ds.file_meta.MediaStorageSOPInstanceUID = generate_uid()
+        ds.SeriesInstanceUID, ds.SeriesNumber, ds.SeriesDescription = series, 2, "Coronal 2.4mm"
+        ds.InstanceNumber = number
+        ds.ImagePositionPatient = [-128 * spacing, (j - 128) * spacing, (vol.shape[0] - 1) * spacing]
+        ds.ImageOrientationPatient = [1, 0, 0, 0, 0, -1]
+        ds.PixelSpacing, ds.SliceThickness = [spacing, spacing], step * spacing
+        ds.Rows, ds.Columns = plane.shape
+        ds.PixelData = (plane + 1024).astype(np.int16).tobytes()
+        p = os.path.join(out, "coronal", f"IM{number:04d}.dcm")
+        ds.save_as(p, enforce_file_format=True)
+        paths.append(p)
+    return paths
+
+
 # Nomes de série no estilo de um exame de rotina de RM de encéfalo.
 MR_SERIES = ["AX FLAIR", "AX DWI b1000", "AX ADC", "AX SWI", "SAG T1 MPRAGE", "SAG T1 MPRAGE GD"]
 
@@ -219,7 +252,10 @@ def write_t1_study(out: str, study_date="20261116", spacing=1.25, sequence="T1")
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if args and args[0] == "--t1":
+    if args and args[0] == "--hematoma":
+        target = args[1] if len(args) > 1 else "phantom_hematoma"
+        print(f"{len(write_hematoma_study(target))} arquivos em {target} (TC axial e coronal com hematoma)")
+    elif args and args[0] == "--t1":
         out = args[1] if len(args) > 1 else "phantom-t1"
         write_t1_study(out)
         print(f"Fantoma de T1 volumétrico gravado em {out}/")

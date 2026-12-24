@@ -77,16 +77,16 @@ import IsiXPluginKit
                             detail: midline.text + (labelled ? "" : " [marcas não rotuladas]")))
         clear()
 
-        // 4. ABC/2: 40 x 30 mm perpendiculares, quatro cortes.
+        // 4. Hematoma: 40 x 30 mm nesta imagem e um terceiro eixo de 20 mm perpendicular a ela = 12,48 mL. As duas
+        // janelas de verdade são testadas em `hematoma(front:context:)`.
         _ = try addLine(80, 100, 120, 100)
         _ = try addLine(100, 85, 100, 115)
-        let inputs = try ViewerMeasures.hematomaInputs(in: viewer)
-        let hematoma = try NeuroMeasures.hematoma(inputs.first.segment, inputs.second.segment, sliceCount: 4,
-                                                  sliceIntervalMM: inputs.sliceIntervalMM)
-        let expected = 40.0 * 30.0 * (4 * inputs.sliceIntervalMM) / 2000
-        checks.append(Check(name: "ABC/2", passed: near(hematoma.volumeML, expected, tolerance: 0.05) && hematoma.isRoughlyPerpendicular,
-                            detail: "volume \(text(hematoma.volumeML)) mL, esperado \(text(expected)); "
-                                + "intervalo entre cortes \(text(inputs.sliceIntervalMM)) mm"))
+        let (axisA, axisB) = try ViewerMeasures.twoLines(in: viewer)
+        let across = Vec3(geometry.rowDirection).cross(Vec3(geometry.columnDirection))
+        let axisC = Segment(start: axisA.segment.start, end: axisA.segment.start + across * 20)
+        let hematoma = try NeuroMeasures.hematoma(a: axisA.segment, b: axisB.segment, c: axisC)
+        checks.append(Check(name: "hematoma", passed: near(hematoma.volumeML, 12.48, tolerance: 0.05) && hematoma.isRoughlyPerpendicular,
+                            detail: "volume \(text(hematoma.volumeML)) mL, esperado 12,48"))
         clear()
 
         // 5. Índice do corpo caloso: 70 mm de diâmetro e espessuras de 12, 6 e 10 mm = 0,40. Usa o comando inteiro,
@@ -140,6 +140,75 @@ import IsiXPluginKit
         } catch {
             PluginLog.note("autoteste interrompido: \(NeuroLaudoPlugin.describe(error))")
             return (0, 0)
+        }
+    }
+
+    // MARK: hematoma em duas janelas
+
+    /// O hematoma do fantoma de TC em dois planos (engine/scripts/make_phantom.py --hematoma): centro em coordenadas do
+    /// paciente e os três diâmetros, em mm.
+    private static let bloodCentre = Vec3(x: -35, y: 10, z: 85)
+    private static let bloodDiameters = (x: 28.0, y: 20.0, z: 24.0)
+
+    /// Mede o hematoma do fantoma como o usuário: dois eixos no axial e o terceiro no coronal, em outra janela. Na
+    /// primeira chamada só abre a série que falta; na segunda desenha as linhas (que ficam na tela) e mede.
+    static func hematoma(front: IsiXViewer, context: IsiXPluginContext) throws -> Check {
+        let name = "hematoma em duas janelas"
+        guard let study = ReportCommands.study(of: front) else { throw PluginFailure("Exame não identificado.") }
+        let database = try context.database()
+        let open = ProtocolCommands.openSeriesUIDs(context)
+        let missing = try database.series(inStudy: study).filter { !open.contains($0.seriesInstanceUID) }
+        if !missing.isEmpty {
+            for series in missing { try database.openViewer(forSeries: series.seriesInstanceUID) }
+            return Check(name: name, passed: false, detail: "séries abertas agora: \(missing.count); chame de novo")
+        }
+        let viewers = ViewerMeasures.viewersOfSameStudy(as: front, among: try context.openViewers())
+        func draw(_ from: Vec3, _ to: Vec3, in viewer: IsiXViewer) throws {
+            let geometry = try viewer.geometry()
+            _ = try viewer.addROI(IsiXROIDraft(kind: .line, points: [pixel(from, geometry), pixel(to, geometry)], name: "autoteste"))
+        }
+        for viewer in viewers {
+            let count = try viewer.series().sliceCount
+            var best = (slice: 0, distance: Double.infinity)
+            for slice in 0..<count {
+                let distance = abs(depth(of: bloodCentre, in: try viewer.geometry(slice: slice)))
+                if distance < best.distance { best = (slice, distance) }
+            }
+            try viewer.setCurrentSlice(best.slice)
+            let centre = bloodCentre, half = bloodDiameters
+            let isAxial = abs(normal(of: try viewer.geometry()).z) > 0.9
+            if isAxial {
+                try draw(centre - Vec3(x: half.x / 2, y: 0, z: 0), centre + Vec3(x: half.x / 2, y: 0, z: 0), in: viewer)
+                try draw(centre - Vec3(x: 0, y: half.y / 2, z: 0), centre + Vec3(x: 0, y: half.y / 2, z: 0), in: viewer)
+            } else {
+                try draw(centre - Vec3(x: 0, y: 0, z: half.z / 2), centre + Vec3(x: 0, y: 0, z: half.z / 2), in: viewer)
+            }
+        }
+        let outcome = try ViewerMeasures.hematoma(in: viewers)
+        let expected = "Hematoma medindo 2,8 x 2,0 x 2,4 cm, com volume estimado de 7,0 mL"
+        return Check(name: name, passed: outcome.text.hasPrefix(expected) && outcome.entry?.warning == nil,
+                     detail: "\(viewers.count) janelas; \(outcome.text)")
+    }
+
+    private static func normal(of geometry: IsiXImageGeometry) -> Vec3 {
+        Vec3(geometry.rowDirection).cross(Vec3(geometry.columnDirection))
+    }
+
+    private static func depth(of point: Vec3, in geometry: IsiXImageGeometry) -> Double {
+        (point - Vec3(geometry.imagePosition)).dot(normal(of: geometry))
+    }
+
+    private static func pixel(_ point: Vec3, _ geometry: IsiXImageGeometry) -> IsiXPixelPoint {
+        let offset = point - Vec3(geometry.imagePosition)
+        return IsiXPixelPoint(x: offset.dot(Vec3(geometry.rowDirection)) / geometry.columnSpacing,
+                              y: offset.dot(Vec3(geometry.columnDirection)) / geometry.rowSpacing)
+    }
+
+    static func runHematomaAndLog(front: IsiXViewer, context: IsiXPluginContext) {
+        do {
+            PluginLog.note(try hematoma(front: front, context: context).line)
+        } catch {
+            PluginLog.note("autoteste do hematoma interrompido: \(NeuroLaudoPlugin.describe(error))")
         }
     }
 }

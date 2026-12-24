@@ -6,6 +6,7 @@ import Foundation
 /// Erros com uma frase que o usuário consegue seguir.
 enum MeasureError: Error, Equatable {
     case needsTwoLines(found: Int)
+    case needsThreeLines(found: Int)
     case needsFourLines(found: Int)
     case needsLineAndPoint
     case degenerate
@@ -18,6 +19,10 @@ extension MeasureError: LocalizedError {
         case .needsTwoLines(let found):
             return "Preciso de duas medidas de comprimento neste corte (encontrei \(found)). "
                 + "Desenhe as duas linhas; se houver mais de duas, selecione as duas que valem."
+        case .needsThreeLines(let found):
+            return "Preciso de três medidas de comprimento (encontrei \(found)): dois eixos do hematoma em um corte e o "
+                + "terceiro em outro plano (coronal ou sagital), em outra janela do mesmo exame, com os dois cortes na tela. "
+                + "Se houver outras linhas nesses cortes, apague-as ou selecione só as três que valem."
         case .needsFourLines(let found):
             return "Preciso de quatro medidas de comprimento no corte sagital médio (encontrei \(found)): o maior "
                 + "diâmetro anteroposterior do corpo caloso e as espessuras do joelho, do corpo e do esplênio. "
@@ -66,27 +71,34 @@ struct CallosalIndexResult: Equatable, Sendable {
     }
 }
 
-/// Volume de hematoma pelo método ABC/2.
+/// Volume de hematoma pela fórmula do elipsoide: A × B × C × 0,52 (0,52 é π/6 arredondado).
 struct HematomaResult: Equatable, Sendable {
+    static let factor = 0.52
+
     var aMM: Double
     var bMM: Double
     var cMM: Double
-    /// Ângulo agudo entre A e B, em graus; o método pede perpendiculares.
-    var angleDegrees: Double?
+    /// O menor ângulo agudo entre duas das três medidas, em graus; a fórmula pede eixos perpendiculares.
+    var smallestAngleDegrees: Double?
 
-    var volumeML: Double { NeuroMeasures.abc2VolumeML(aMM: aMM, bMM: bMM, cMM: cMM) }
-    var isRoughlyPerpendicular: Bool { (angleDegrees ?? 90) >= 70 }
+    /// As três medidas em milímetros; volume em mL (cm³).
+    var volumeML: Double { (aMM / 10) * (bMM / 10) * (cMM / 10) * Self.factor }
+    var isRoughlyPerpendicular: Bool { (smallestAngleDegrees ?? 90) >= 70 }
+
+    /// "4,0 x 3,0 x 2,0 cm, com volume estimado de 12,5 mL (A x B x C x 0,52)", comum às frases das clínicas.
+    var measures: String {
+        "\(Fmt.number(aMM / 10, decimals: 1)) x \(Fmt.number(bMM / 10, decimals: 1)) x \(Fmt.number(cMM / 10, decimals: 1)) cm, "
+            + "com volume estimado de \(Fmt.number(volumeML, decimals: 1)) mL (A x B x C x 0,52)"
+    }
 
     /// A frase para o laudo.
-    var sentence: String {
-        "Hematoma medindo \(Fmt.number(aMM / 10, decimals: 1)) x \(Fmt.number(bMM / 10, decimals: 1)) x "
-            + "\(Fmt.number(cMM / 10, decimals: 1)) cm, com volume estimado de \(Fmt.number(volumeML, decimals: 1)) mL (método ABC/2)."
-    }
+    var sentence: String { "Hematoma medindo \(measures)." }
 
     /// Aviso para quem mediu; não vai para o laudo.
     var warning: String? {
-        guard let angle = angleDegrees, !isRoughlyPerpendicular else { return nil }
-        return "Atenção: A e B formam \(Fmt.number(angle, decimals: 0))°; o método pede medidas perpendiculares."
+        guard let angle = smallestAngleDegrees, !isRoughlyPerpendicular else { return nil }
+        return "Atenção: duas das medidas formam só \(Fmt.number(angle, decimals: 0))°; a fórmula pede três eixos "
+            + "perpendiculares entre si, com o terceiro em outro plano."
     }
 
     var summary: String { sentence + (warning.map { " " + $0 } ?? "") }
@@ -110,11 +122,6 @@ struct MidlineShiftResult: Equatable, Sendable {
 }
 
 enum NeuroMeasures {
-    /// A·B·C/2 com as três medidas em milímetros; resultado em mL (cm³).
-    static func abc2VolumeML(aMM: Double, bMM: Double, cMM: Double) -> Double {
-        (aMM / 10) * (bMM / 10) * (cMM / 10) / 2
-    }
-
     /// Duas linhas no mesmo corte: a menor é a largura dos cornos frontais, a
     /// maior é o diâmetro interno do crânio.
     static func evans(_ first: Segment, _ second: Segment) throws -> EvansResult {
@@ -132,15 +139,11 @@ enum NeuroMeasures {
         return CallosalIndexResult(lengthMM: lengths[3], thicknessesMM: Array(lengths[0..<3]))
     }
 
-    /// Duas linhas no corte de maior hematoma (A = a maior, B = a menor) e a
-    /// extensão craniocaudal C = número de cortes com hematoma × intervalo entre cortes.
-    static func hematoma(_ first: Segment, _ second: Segment, sliceCount: Double, sliceIntervalMM: Double) throws -> HematomaResult {
-        let l1 = first.lengthMM, l2 = second.lengthMM
-        guard l1 > 1e-6, l2 > 1e-6 else { throw MeasureError.degenerate }
-        guard sliceCount > 0 else { throw MeasureError.invalidValue("o número de cortes deve ser maior que zero") }
-        guard sliceIntervalMM > 0 else { throw MeasureError.invalidValue("o intervalo entre cortes não está disponível nesta série") }
-        return HematomaResult(aMM: max(l1, l2), bMM: min(l1, l2), cMM: sliceCount * sliceIntervalMM,
-                              angleDegrees: Geometry.acuteAngle(first, second))
+    /// Os três eixos do hematoma. A ordem é a do laudo: os dois do mesmo corte (A, o maior) e o do outro plano (C).
+    static func hematoma(a: Segment, b: Segment, c: Segment) throws -> HematomaResult {
+        guard min(a.lengthMM, b.lengthMM, c.lengthMM) > 1e-6 else { throw MeasureError.degenerate }
+        let angles = [Geometry.acuteAngle(a, b), Geometry.acuteAngle(a, c), Geometry.acuteAngle(b, c)].compactMap { $0 }
+        return HematomaResult(aMM: a.lengthMM, bMM: b.lengthMM, cMM: c.lengthMM, smallestAngleDegrees: angles.min())
     }
 
     /// `midline`: linha entre as inserções anterior e posterior da foice.

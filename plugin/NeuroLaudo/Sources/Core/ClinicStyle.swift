@@ -39,11 +39,7 @@ enum ClinicPhrases {
     }
 
     static func hematoma(_ r: HematomaResult) -> [ClinicStyle: String] {
-        let size = "\(Fmt.number(r.aMM / 10, decimals: 1)) x \(Fmt.number(r.bMM / 10, decimals: 1)) x "
-            + "\(Fmt.number(r.cMM / 10, decimals: 1)) cm"
-        let volume = "volume estimado de \(Fmt.number(r.volumeML, decimals: 1)) mL (método ABC/2)"
-        return [.sabin: "Hematoma medindo \(size), com \(volume).",
-                .dfStar: "Hematoma: medindo \(size), com \(volume)."]
+        [.sabin: "Hematoma medindo \(r.measures).", .dfStar: "Hematoma: medindo \(r.measures)."]
     }
 
     static func evans(_ r: EvansResult) -> [ClinicStyle: String] {

@@ -34,6 +34,18 @@ import IsiXPluginKit
                           sliceThickness: 5, sliceInterval: interval, sliceLocation: 0)
     }
 
+    /// Uma janela coronal do mesmo exame, para o terceiro eixo do hematoma: x do paciente nas colunas, z nas linhas.
+    @discardableResult
+    func addCoronal(study: String? = "study-1", series: String = "series-cor") -> IsiXViewer {
+        let viewer = addViewer(study: study, series: series, description: "CORONAL")
+        viewer.stubGeometry = IsiXImageGeometry(columns: 512, rows: 512, columnSpacing: 1, rowSpacing: 1,
+                                                imagePosition: IsiXVector3(x: -100, y: 0, z: 200),
+                                                rowDirection: IsiXVector3(x: 1, y: 0, z: 0),
+                                                columnDirection: IsiXVector3(x: 0, y: 0, z: -1),
+                                                sliceThickness: 5, sliceInterval: 5, sliceLocation: 0)
+        return viewer
+    }
+
     @discardableResult
     func addViewer(modality: String = "CT", study: String? = "study-1", series: String = "series-1",
                            description: String = "CRANIO", spacing: Double = 1, interval: Double = 5) -> IsiXViewer {
@@ -229,40 +241,93 @@ final class GlueTests: XCTestCase {
         }
     }
 
-    // MARK: ABC/2
+    // MARK: Hematoma
 
-    func testHematomaCommand() throws {
+    private let hematomaText = "Hematoma medindo 4,0 x 3,0 x 2,0 cm, com volume estimado de 12,5 mL (A x B x C x 0,52)."
+
+    /// Dois eixos no axial (40 e 30 mm) e o terceiro (20 mm) no coronal.
+    @MainActor private func drawHematoma(_ h: Harness, axial: IsiXViewer, coronal: IsiXViewer) {
+        h.addLine(axial, 120, 85, 120, 115)
+        h.addLine(axial, 100, 100, 140, 100)
+        h.addLine(coronal, 120, 90, 120, 110)
+    }
+
+    func testHematomaJoinsTheLinesOfTwoWindowsWhicheverIsInFront() throws {
         try onMain { h in
-        let viewer = h.addViewer(interval: 5)
-        h.addLine(viewer, 100, 100, 140, 100)     // A = 40 mm
-        h.addLine(viewer, 120, 85, 120, 115)      // B = 30 mm
-        h.presenter.sliceCountAnswer = 4          // C = 4 × 5 = 20 mm
-        try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)
-        let outcome = try XCTUnwrap(h.presenter.shown.last)
-        XCTAssertEqual(outcome.text, "Hematoma medindo 4,0 x 3,0 x 2,0 cm, com volume estimado de 12,0 mL (método ABC/2).")
-        XCTAssertTrue(viewer.stubROIs.contains { $0.name == "Hematoma A" })
+        let axial = h.addViewer()
+        let coronal = h.addCoronal()
+        drawHematoma(h, axial: axial, coronal: coronal)
+        for front in [axial, coronal] {
+            try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma, viewer: front)
+            XCTAssertEqual(h.presenter.shown.last?.text, hematomaText)
+        }
+        XCTAssertEqual(Set(axial.stubROIs.map(\.name)), ["Hematoma A", "Hematoma B"])
+        XCTAssertEqual(coronal.stubROIs.map(\.name), ["Hematoma C"])
         }
     }
 
-    func testHematomaCancelledShowsNothing() throws {
+    /// O eixo do outro plano é o último da frase mesmo quando é o maior dos três.
+    func testHematomaThirdAxisIsTheOneFromTheOtherWindow() throws {
         try onMain { h in
-        let viewer = h.addViewer()
-        h.addLine(viewer, 100, 100, 140, 100)
-        h.addLine(viewer, 120, 85, 120, 115)
-        h.presenter.sliceCountAnswer = nil
+        let axial = h.addViewer()
+        let coronal = h.addCoronal()
+        h.addLine(axial, 120, 85, 120, 115)
+        h.addLine(axial, 100, 100, 140, 100)
+        h.addLine(coronal, 120, 90, 120, 140)
         try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)
-        XCTAssertTrue(h.presenter.shown.isEmpty)
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last).text.hasPrefix("Hematoma medindo 4,0 x 3,0 x 5,0 cm"))
         }
     }
 
-    func testHematomaFallsBackToSliceThickness() throws {
+    func testHematomaIgnoresWindowsOfOtherStudies() throws {
         try onMain { h in
-        let viewer = h.addViewer(interval: 0)     // sem intervalo: usa a espessura (5 mm)
-        h.addLine(viewer, 100, 100, 140, 100)
-        h.addLine(viewer, 120, 85, 120, 115)
-        h.presenter.sliceCountAnswer = 2
+        let axial = h.addViewer()
+        let coronal = h.addCoronal()
+        let other = h.addViewer(study: "study-2", series: "series-2")
+        h.addLine(other, 10, 10, 60, 10)
+        drawHematoma(h, axial: axial, coronal: coronal)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma, viewer: axial)
+        XCTAssertEqual(h.presenter.shown.last?.text, hematomaText)
+        XCTAssertEqual(other.stubROIs.map(\.name), ["Length"])
+        }
+    }
+
+    /// A mesma série aberta em duas janelas mostra as mesmas linhas: contam uma vez.
+    func testHematomaCountsTheSameSeriesInTwoWindowsOnce() throws {
+        try onMain { h in
+        let axial = h.addViewer()
+        let copy = h.addViewer()
+        let coronal = h.addCoronal()
+        drawHematoma(h, axial: axial, coronal: coronal)
+        copy.stubROIs = axial.stubROIs
         try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)
-        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last).text.contains("6,0 mL"))
+        XCTAssertEqual(h.presenter.shown.last?.text, hematomaText)
+        }
+    }
+
+    func testHematomaUsesTheThreeSelectedLinesWhenThereAreMore() throws {
+        try onMain { h in
+        let axial = h.addViewer()
+        let coronal = h.addCoronal()
+        h.addLine(axial, 10, 10, 200, 10)                      // outra medida, não selecionada
+        h.addLine(axial, 100, 100, 140, 100, selected: true)
+        h.addLine(axial, 120, 85, 120, 115, selected: true)
+        h.addLine(coronal, 120, 90, 120, 110, selected: true)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)
+        XCTAssertEqual(h.presenter.shown.last?.text, hematomaText)
+        }
+    }
+
+    func testHematomaExplainsWhatIsMissing() throws {
+        try onMain { h in
+        let axial = h.addViewer()
+        h.addLine(axial, 100, 100, 140, 100)
+        h.addLine(axial, 120, 85, 120, 115)
+        XCTAssertThrowsError(try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)) { error in
+            XCTAssertEqual(error as? MeasureError, .needsThreeLines(found: 2))
+            XCTAssertTrue(error.localizedDescription.contains("em outra janela do mesmo exame"))
+        }
+        XCTAssertEqual(axial.stubROIs.map(\.name), ["Length", "Length"])   // sem medida, nada é rotulado
         }
     }
 

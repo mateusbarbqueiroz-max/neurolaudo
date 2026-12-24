@@ -46,27 +46,27 @@ final class MeasuresTests: XCTestCase {
         XCTAssertTrue(text.contains("ventriculomegalia"), text)
     }
 
-    func testAbc2() throws {
-        XCTAssertEqual(NeuroMeasures.abc2VolumeML(aMM: 40, bMM: 30, cMM: 20), 12, accuracy: 1e-9)
-        let r = try NeuroMeasures.hematoma(line(0, 0, 0, 30), line(-20, 15, 20, 15), sliceCount: 4, sliceIntervalMM: 5)
-        XCTAssertEqual(r.aMM, 40, accuracy: 1e-9)
-        XCTAssertEqual(r.bMM, 30, accuracy: 1e-9)
-        XCTAssertEqual(r.cMM, 20, accuracy: 1e-9)
-        XCTAssertEqual(r.volumeML, 12, accuracy: 1e-9)
-        XCTAssertTrue(r.isRoughlyPerpendicular)
-        XCTAssertTrue(r.summary.contains("12,0 mL"), r.summary)
-        XCTAssertFalse(r.summary.contains("Atenção"), r.summary)
+    private func craniocaudal(_ mm: Double) -> Segment {
+        Segment(start: Vec3(x: 0, y: 0, z: 0), end: Vec3(x: 0, y: 0, z: mm))
     }
 
-    func testAbc2WarnsWhenNotPerpendicular() throws {
-        let r = try NeuroMeasures.hematoma(line(0, 0, 40, 0), line(0, 0, 30, 5), sliceCount: 2, sliceIntervalMM: 5)
-        XCTAssertFalse(r.isRoughlyPerpendicular)
-        XCTAssertTrue(r.summary.contains("Atenção"), r.summary)
+    func testHematomaEllipsoid() throws {
+        let r = try NeuroMeasures.hematoma(a: line(-20, 15, 20, 15), b: line(0, 0, 0, 30), c: craniocaudal(20))
+        XCTAssertEqual(r.volumeML, 4 * 3 * 2 * 0.52, accuracy: 1e-9)
+        XCTAssertEqual(r.summary, "Hematoma medindo 4,0 x 3,0 x 2,0 cm, com volume estimado de 12,5 mL (A x B x C x 0,52).")
+        XCTAssertNil(r.warning)
     }
 
-    func testAbc2RejectsBadInput() {
-        XCTAssertThrowsError(try NeuroMeasures.hematoma(line(0, 0, 40, 0), line(0, 0, 0, 30), sliceCount: 0, sliceIntervalMM: 5))
-        XCTAssertThrowsError(try NeuroMeasures.hematoma(line(0, 0, 40, 0), line(0, 0, 0, 30), sliceCount: 3, sliceIntervalMM: 0))
+    func testHematomaWarnsWhenAnyPairIsNotPerpendicular() throws {
+        let oblique = try NeuroMeasures.hematoma(a: line(0, 0, 40, 0), b: line(0, 0, 30, 5), c: craniocaudal(20))
+        XCTAssertTrue(oblique.summary.contains("Atenção"), oblique.summary)
+        // As três linhas no mesmo plano: falta o terceiro eixo.
+        let samePlane = try NeuroMeasures.hematoma(a: line(0, 0, 40, 0), b: line(0, 0, 0, 30), c: line(0, 0, 0, 20))
+        XCTAssertTrue(samePlane.summary.contains("0°"), samePlane.summary)
+    }
+
+    func testHematomaRejectsZeroLength() {
+        XCTAssertThrowsError(try NeuroMeasures.hematoma(a: line(0, 0, 40, 0), b: line(0, 0, 0, 30), c: craniocaudal(0)))
     }
 
     func testMidlineShiftSide() throws {

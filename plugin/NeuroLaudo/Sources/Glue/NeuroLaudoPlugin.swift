@@ -14,8 +14,6 @@ import IsiXPluginKit
 @MainActor protocol Presenting: AnyObject {
     /// Mostra um resultado, com opção de copiar o texto para o laudo.
     func show(_ outcome: MeasureOutcome, in window: NSWindow?)
-    /// Pergunta em quantos cortes o hematoma aparece; `nil` se o usuário cancelou.
-    func askSliceCount(intervalMM: Double, in window: NSWindow?, completion: @escaping @MainActor @Sendable (Double?) -> Void)
     /// Abre o painel do ASPECTS do exame `study`, com o aviso `note` (para que exame vai a pontuação).
     /// `onChange` recebe o que foi marcado a cada mudança do usuário, ou `nil` quando ele limpa o painel, e devolve
     /// o novo aviso.
@@ -29,7 +27,6 @@ import IsiXPluginKit
 /// Guarda o que seria mostrado, sem interface: para testes e para compilar sem AppKit.
 @MainActor final class SilentPresenter: Presenting {
     var shown: [MeasureOutcome] = []
-    var sliceCountAnswer: Double?
     var aspectsRequests = 0
     var aspectsStudy: String?
     var aspectsNote: String?
@@ -38,10 +35,6 @@ import IsiXPluginKit
     var mtaAnswer: MTAScore?
 
     func show(_ outcome: MeasureOutcome, in window: NSWindow?) { shown.append(outcome) }
-
-    func askSliceCount(intervalMM: Double, in window: NSWindow?, completion: @escaping @MainActor @Sendable (Double?) -> Void) {
-        completion(sliceCountAnswer)
-    }
 
     func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String) {
         aspectsRequests += 1
@@ -73,7 +66,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         static let evans = "medida-evans"
         static let midline = "medida-linha-media"
         static let callosal = "medida-corpo-caloso"
-        static let hematoma = "medida-abc2"
+        static let hematoma = "medida-hematoma"
         static let aspects = "medida-aspects"
         static let mta = "escala-scheltens"
         static let reportText = "texto-laudo"
@@ -87,6 +80,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         static let about = "sobre"
         static let selfTest = "autoteste"
         static let selfTestMiddle = "autoteste-meio"
+        static let selfTestHematoma = "autoteste-hematoma"
     }
 
     static let aboutText = """
@@ -96,7 +90,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         Medidas (menu Plugins › ROI Tools), sempre no corte atual:
         • Índice de Evans: duas linhas, cornos frontais e diâmetro interno do crânio.
         • Desvio da linha média: uma linha sobre a linha média ideal e um ponto no septo pelúcido.
-        • Volume de hematoma (ABC/2): duas linhas perpendiculares no corte de maior hematoma.
+        • Volume de hematoma (A x B x C x 0,52): duas linhas em um corte e a terceira em outro plano, em outra \
+        janela do mesmo exame. Com os dois cortes na tela, o comando junta as três.
         • ASPECTS: painel com as dez regiões.
         • Escala de Scheltens (MTA): a nota de cada lado, dada por quem lê, vira a frase do laudo.
         • Índice do corpo caloso: no corte sagital médio, quatro linhas, o maior diâmetro anteroposterior \
@@ -211,8 +206,15 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
                 PluginLog.note("autoteste: corte \(count / 2 + 1) de \(count)")
             }
         }
+        if selfTest {
+            try context.register(IsiXCommand(id: Command.selfTestHematoma, title: "NeuroLaudo: autoteste do hematoma",
+                                             placement: .other, requirement: .viewer)) { invocation in
+                guard let viewer = invocation.viewer else { return }
+                SelfTest.runHematomaAndLog(front: viewer, context: context)
+            }
+        }
         // Prova de que o IsiX carregou e ativou o complemento; ver PluginLog.
-        let count = NeuroWindowPresets.ct.count + 11 + (selfTest ? 2 : 0)
+        let count = NeuroWindowPresets.ct.count + 11 + (selfTest ? 3 : 0)
         PluginLog.note("NeuroLaudo \(context.info.version) ativado, \(count) comandos")
     }
 
@@ -268,22 +270,12 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             self?.present(try ViewerMeasures.midlineShift(in: viewer), study: ReportCommands.study(of: viewer),
                           in: invocation.parentWindow)
         }
-        try context.register(IsiXCommand(id: Command.hematoma, title: "Volume de hematoma (ABC/2)…", placement: .roiTools,
+        try context.register(IsiXCommand(id: Command.hematoma, title: "Volume de hematoma (A x B x C x 0,52)", placement: .roiTools,
                                          requirement: .viewer)) { [weak self] invocation in
-            guard let self, let viewer = invocation.viewer else { return }
-            let inputs = try ViewerMeasures.hematomaInputs(in: viewer)
-            let study = ReportCommands.study(of: viewer)
-            let window = invocation.parentWindow
-            self.presenter?.askSliceCount(intervalMM: inputs.sliceIntervalMM, in: window) { [weak self] count in
-                guard let self, let count else { return }
-                let outcome: MeasureOutcome
-                do {
-                    outcome = try ViewerMeasures.hematoma(inputs, sliceCount: count, in: viewer)
-                } catch {
-                    outcome = MeasureOutcome(title: "Volume de hematoma (ABC/2)", text: Self.describe(error))
-                }
-                self.present(outcome, study: study, in: window)
-            }
+            guard let viewer = invocation.viewer else { return }
+            let viewers = ViewerMeasures.viewersOfSameStudy(as: viewer, among: (try? context.openViewers()) ?? [])
+            self?.present(try ViewerMeasures.hematoma(in: viewers), study: ReportCommands.study(of: viewer),
+                          in: invocation.parentWindow)
         }
         try context.register(IsiXCommand(id: Command.aspects, title: "ASPECTS…", placement: .roiTools,
                                          requirement: .none)) { [weak self] invocation in

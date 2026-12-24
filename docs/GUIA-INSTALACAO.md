@@ -164,11 +164,24 @@ A frase fala em redução volumétrica a partir da nota 2 (como na máscara do S
 para a idade (anormal a partir de 2 antes dos 75 anos e a partir de 3 depois) aparece na janela
 e não vai para o texto.
 
-**Texto para o laudo.** Depois das medidas (Evans, linha média, ABC/2, ASPECTS, corpo caloso, Scheltens) e da
+**Volume de hematoma (A x B x C x 0,52).** Fórmula do elipsoide.
+
+1. Abra duas séries do mesmo exame lado a lado, por exemplo a axial e a coronal (ou sagital).
+2. No corte de maior hematoma de uma, desenhe com a ferramenta de comprimento os dois eixos, perpendiculares.
+3. Na outra janela, no corte de maior hematoma, desenhe o terceiro eixo (a altura).
+4. Com os dois cortes na tela, use **Plugins > ROI Tools > Volume de hematoma (A x B x C x 0,52)**, com qualquer
+   uma das duas janelas na frente.
+
+O NeuroLaudo junta as três linhas, calcula e as nomeia Hematoma A, B e C. Só contam as linhas dos cortes que estão
+na tela, em janelas do mesmo exame. Se houver outras linhas neles, selecione só as três que valem ou apague as
+demais. Se duas medidas não forem perpendiculares, aparece um aviso. A segunda janela precisa ser uma série comum:
+não foi testado com as janelas de reconstrução (MPR) do IsiX.
+
+**Texto para o laudo.** Depois das medidas (Evans, linha média, hematoma, ASPECTS, corpo caloso, Scheltens) e da
 volumetria, **Plugins > ROI Tools > Texto para o laudo (medidas deste exame)** junta as
 frases do exame aberto, uma por linha, na ordem: linha média, hematoma, ASPECTS, Evans, corpo caloso,
 Scheltens, volumetria. **Copiar** leva só as frases, para colar no Laudite; os avisos (por exemplo,
-medidas do ABC/2 que não são perpendiculares) aparecem na janela e não vão para o texto.
+medidas do hematoma que não são perpendiculares) aparecem na janela e não vão para o texto.
 Vale a última medida de cada tipo: medir de novo troca a frase. Nada fica gravado depois
 que o IsiX fecha.
 

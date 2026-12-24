@@ -18,11 +18,6 @@ import AppKit
         pasteboard.setString(text, forType: .string)
     }
 
-    /// Número digitado pelo usuário, aceitando vírgula decimal; 0 se não for número.
-    static func parseNumber(_ text: String) -> Double {
-        Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")) ?? 0
-    }
-
     func show(_ outcome: MeasureOutcome, in window: NSWindow?) {
         let alert = NSAlert()
         alert.messageText = outcome.title
@@ -61,29 +56,6 @@ import AppKit
             }
         } else if alert.runModal() == .alertFirstButtonReturn, !text.isEmpty {
             AppKitPresenter.copy(text)
-        }
-    }
-
-    func askSliceCount(intervalMM: Double, in window: NSWindow?, completion: @escaping @MainActor @Sendable (Double?) -> Void) {
-        let alert = NSAlert()
-        alert.messageText = "Volume de hematoma (ABC/2)"
-        alert.informativeText = "Em quantos cortes o hematoma aparece? "
-            + "O intervalo entre cortes desta série é de \(Fmt.mm(intervalMM))."
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 120, height: 24))
-        field.stringValue = "1"
-        alert.accessoryView = field
-        alert.addButton(withTitle: "Calcular")
-        alert.addButton(withTitle: "Cancelar")
-        alert.window.initialFirstResponder = field
-        if let window, window.isVisible, window.attachedSheet == nil {
-            alert.beginSheetModal(for: window) { response in
-                Task { @MainActor in
-                    completion(response == .alertFirstButtonReturn ? AppKitPresenter.parseNumber(field.stringValue) : nil)
-                }
-            }
-        } else {
-            let response = alert.runModal()
-            completion(response == .alertFirstButtonReturn ? AppKitPresenter.parseNumber(field.stringValue) : nil)
         }
     }
 
