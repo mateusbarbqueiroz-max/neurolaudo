@@ -318,14 +318,46 @@ final class GlueTests: XCTestCase {
         }
     }
 
+    /// Janela dividida em quadros: o IsiX só informa o corte do quadro selecionado, e a terceira linha está em outro.
+    func testHematomaFindsALineOnASliceThatIsNotTheCurrentOne() throws {
+        try onMain { h in
+        let axial = h.addViewer()
+        h.addLine(axial, 100, 100, 140, 100)
+        h.addLine(axial, 120, 85, 120, 115)
+        h.addLine(axial, 100, 100, 150, 100, slice: 25)
+        for current in [20, 25] {
+            axial.stubSeries.currentSlice = current
+            try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)
+            let text = try XCTUnwrap(h.presenter.shown.last).text
+            XCTAssertTrue(text.hasPrefix("Hematoma medindo 4,0 x 3,0 x 5,0 cm"), text)
+            XCTAssertTrue(text.contains("Atenção"), text)      // o terceiro eixo está no mesmo plano
+        }
+        }
+    }
+
+    /// As linhas do Evans ou de outro corte não atrapalham as três que estão na tela.
+    func testHematomaIgnoresOlderMeasuresOnOtherSlices() throws {
+        try onMain { h in
+        let axial = h.addViewer()
+        let coronal = h.addCoronal()
+        h.addLine(axial, 40, 200, 160, 200)
+        h.addLine(axial, 80, 180, 122, 180)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.evans, viewer: axial)
+        h.addLine(axial, 10, 10, 90, 10, slice: 5)
+        drawHematoma(h, axial: axial, coronal: coronal)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)
+        XCTAssertEqual(h.presenter.shown.last?.text, hematomaText)
+        }
+    }
+
     func testHematomaExplainsWhatIsMissing() throws {
         try onMain { h in
         let axial = h.addViewer()
         h.addLine(axial, 100, 100, 140, 100)
         h.addLine(axial, 120, 85, 120, 115)
         XCTAssertThrowsError(try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)) { error in
-            XCTAssertEqual(error as? MeasureError, .needsThreeLines(found: 2))
-            XCTAssertTrue(error.localizedDescription.contains("em outra janela do mesmo exame"))
+            XCTAssertEqual(error as? MeasureError, .needsThreeLines(found: 2, windows: ["«CRANIO»: 2"]))
+            XCTAssertTrue(error.localizedDescription.contains("«CRANIO»: 2"), error.localizedDescription)
         }
         XCTAssertEqual(axial.stubROIs.map(\.name), ["Length", "Length"])   // sem medida, nada é rotulado
         }

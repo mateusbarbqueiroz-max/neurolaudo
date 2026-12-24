@@ -27,10 +27,12 @@ struct MeasuredLine: Sendable {
 }
 
 @MainActor enum ViewerMeasures {
-    /// As linhas de medida do corte atual.
-    static func lines(in viewer: IsiXViewer) throws -> [MeasuredLine] {
-        let geometry = try viewer.geometry()
-        return try viewer.rois().compactMap { roi in
+    /// As linhas de medida do corte atual, ou do corte `slice`.
+    static func lines(in viewer: IsiXViewer, slice: Int? = nil) throws -> [MeasuredLine] {
+        let rois = try viewer.rois(slice: slice)
+        guard rois.contains(where: { $0.kind == .line }) else { return [] }
+        let geometry = try viewer.geometry(slice: slice)
+        return rois.compactMap { roi in
             guard roi.kind == .line else { return nil }
             let ends = endpoints(of: roi, geometry: geometry)
             guard ends.count >= 2, let first = ends.first, let last = ends.last else { return nil }
@@ -136,29 +138,54 @@ struct MeasuredLine: Sendable {
         return [front] + open.filter { $0.id != front.id && ReportCommands.study(of: $0) == study }
     }
 
-    /// As três linhas do hematoma nos cortes que estão na tela, na ordem A, B, C. Valem as três selecionadas, se houver
-    /// exatamente três; senão, as três únicas. A e B são as do mesmo corte, e C a do outro plano.
-    static func hematomaLines(in viewers: [IsiXViewer]) throws -> [(line: MeasuredLine, viewer: IsiXViewer)] {
-        var all: [(line: MeasuredLine, viewer: IsiXViewer)] = []
-        for (index, viewer) in viewers.enumerated() {
-            // Uma outra janela que não dá para ler (por exemplo, sem posição na imagem) não impede a medida.
-            let found = index == 0 ? try lines(in: viewer) : (try? lines(in: viewer)) ?? []
-            for line in found {
-                // A mesma série aberta em duas janelas mostra a mesma linha duas vezes: conta uma só.
-                if let twin = all.firstIndex(where: { $0.viewer.id != viewer.id && sameLine($0.line.segment, line.segment) }) {
-                    if line.roi.isSelected, !all[twin].line.roi.isSelected { all[twin] = (line, viewer) }
-                } else {
-                    all.append((line, viewer))
+    typealias HematomaLine = (line: MeasuredLine, viewer: IsiXViewer)
+
+    /// Os nomes que os outros comandos dão às suas linhas: não são eixos de hematoma.
+    static let otherMeasureNames: Set<String> = ["Cornos frontais", "Crânio (interno)", "Corpo caloso (AP)", "Espessura",
+                                                 "Linha média", "Septo pelúcido"]
+
+    /// As três linhas do hematoma, na ordem A, B, C: A e B são as do mesmo corte, e C a do outro.
+    ///
+    /// Valem, na ordem: as três selecionadas, as três únicas dos cortes atuais, as três únicas das séries abertas. A
+    /// procura vai além do corte atual porque, numa janela dividida em quadros, o IsiX só informa o do quadro selecionado.
+    static func hematomaLines(in viewers: [IsiXViewer]) throws -> [HematomaLine] {
+        var all: [HematomaLine] = []
+        var current: [HematomaLine] = []
+        var report: [String] = []
+        for viewer in viewers {
+            // Uma janela que não dá para ler não impede a medida, mas aparece na explicação.
+            guard let series = try? viewer.series() else {
+                report.append("uma janela que não consegui ler")
+                continue
+            }
+            var count = 0
+            for slice in 0..<series.sliceCount {
+                for line in (try? lines(in: viewer, slice: slice)) ?? [] where !otherMeasureNames.contains(line.roi.name) {
+                    count += 1
+                    // A mesma série aberta em duas janelas mostra a mesma linha duas vezes: conta uma só.
+                    if let twin = all.firstIndex(where: { $0.viewer.id != viewer.id && sameLine($0.line.segment, line.segment) }) {
+                        if line.roi.isSelected, !all[twin].line.roi.isSelected { all[twin] = (line, viewer) }
+                    } else {
+                        all.append((line, viewer))
+                    }
+                    if slice == series.currentSlice, !current.contains(where: { sameLine($0.line.segment, line.segment) }) {
+                        current.append((line, viewer))
+                    }
                 }
             }
+            report.append("«\(series.seriesDescription ?? "série sem nome")»: \(count)")
         }
         let selected = all.filter { $0.line.roi.isSelected }
-        let chosen = selected.count == 3 ? selected : all
-        guard chosen.count == 3 else { throw MeasureError.needsThreeLines(found: all.count) }
+        guard let chosen = [selected, current, all].first(where: { $0.count == 3 }) else {
+            throw MeasureError.needsThreeLines(found: all.count, windows: report)
+        }
         let longestFirst = chosen.sorted { $0.line.segment.lengthMM > $1.line.segment.lengthMM }
+        func sameSlice(_ x: HematomaLine, _ y: HematomaLine) -> Bool {
+            x.viewer.id == y.viewer.id && x.line.roi.slice == y.line.roi.slice && x.line.roi.phase == y.line.roi.phase
+        }
         for item in longestFirst {
-            let sameSlice = longestFirst.filter { $0.viewer.id == item.viewer.id }
-            if sameSlice.count == 2 { return sameSlice + longestFirst.filter { $0.viewer.id != item.viewer.id } }
+            let together = longestFirst.filter { sameSlice($0, item) }
+            if together.count == 2 { return together + longestFirst.filter { !sameSlice($0, item) } }
         }
         return longestFirst
     }

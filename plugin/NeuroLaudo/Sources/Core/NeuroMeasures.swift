@@ -6,7 +6,7 @@ import Foundation
 /// Erros com uma frase que o usuário consegue seguir.
 enum MeasureError: Error, Equatable {
     case needsTwoLines(found: Int)
-    case needsThreeLines(found: Int)
+    case needsThreeLines(found: Int, windows: [String])
     case needsFourLines(found: Int)
     case needsLineAndPoint
     case degenerate
@@ -19,10 +19,12 @@ extension MeasureError: LocalizedError {
         case .needsTwoLines(let found):
             return "Preciso de duas medidas de comprimento neste corte (encontrei \(found)). "
                 + "Desenhe as duas linhas; se houver mais de duas, selecione as duas que valem."
-        case .needsThreeLines(let found):
+        case .needsThreeLines(let found, let windows):
             return "Preciso de três medidas de comprimento (encontrei \(found)): dois eixos do hematoma em um corte e o "
-                + "terceiro em outro plano (coronal ou sagital), em outra janela do mesmo exame, com os dois cortes na tela. "
-                + "Se houver outras linhas nesses cortes, apague-as ou selecione só as três que valem."
+                + "terceiro em outro plano (coronal ou sagital), no mesmo exame. "
+                + (found > 3 ? "Selecione só as três que valem, ou apague as outras. " : "")
+                + "Linhas em cada série aberta deste exame: \(windows.joined(separator: "; ")). "
+                + "Linhas desenhadas em uma janela de reconstrução (MPR) não são lidas."
         case .needsFourLines(let found):
             return "Preciso de quatro medidas de comprimento no corte sagital médio (encontrei \(found)): o maior "
                 + "diâmetro anteroposterior do corpo caloso e as espessuras do joelho, do corpo e do esplênio. "

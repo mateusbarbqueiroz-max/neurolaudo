@@ -90,8 +90,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         Medidas (menu Plugins › ROI Tools), sempre no corte atual:
         • Índice de Evans: duas linhas, cornos frontais e diâmetro interno do crânio.
         • Desvio da linha média: uma linha sobre a linha média ideal e um ponto no septo pelúcido.
-        • Volume de hematoma (A x B x C x 0,52): duas linhas em um corte e a terceira em outro plano, em outra \
-        janela do mesmo exame. Com os dois cortes na tela, o comando junta as três.
+        • Volume de hematoma (A x B x C x 0,52): duas linhas em um corte e a terceira em outro plano, no mesmo \
+        exame. O comando junta as três.
         • ASPECTS: painel com as dez regiões.
         • Escala de Scheltens (MTA): a nota de cada lado, dada por quem lê, vira a frase do laudo.
         • Índice do corpo caloso: no corte sagital médio, quatro linhas, o maior diâmetro anteroposterior \
