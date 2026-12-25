@@ -1,7 +1,7 @@
 // swift-interface-format-version: 1.0
-// swift-compiler-version: Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)
+// swift-compiler-version: Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
 // swift-module-flags: -target arm64-apple-macos15.0 -enable-objc-interop -enable-library-evolution -language-mode 6 -O -enable-experimental-feature DebugDescriptionMacro -module-name IsiXPluginKit
-// swift-module-flags-ignorable:  -formal-cxx-interoperability-mode=off -interface-compiler-version 6.4.2
+// swift-module-flags-ignorable:  -formal-cxx-interoperability-mode=off -interface-compiler-version 6.4.4
 import AppKit
 import Foundation
 import ObjectiveC
@@ -9,12 +9,34 @@ import Swift
 import _Concurrency
 import _StringProcessing
 import _SwiftConcurrencyShims
+public struct IsiXKeyboardShortcut : Swift::Hashable, Swift::Sendable {
+  public struct Modifiers : Swift::OptionSet, Swift::Hashable, Swift::Sendable {
+    public let rawValue: Swift::UInt
+    public init(rawValue: Swift::UInt)
+    public static let command: IsiXPluginKit::IsiXKeyboardShortcut.IsiXPluginKit::Modifiers
+    public static let shift: IsiXPluginKit::IsiXKeyboardShortcut.IsiXPluginKit::Modifiers
+    public static let option: IsiXPluginKit::IsiXKeyboardShortcut.IsiXPluginKit::Modifiers
+    public static let control: IsiXPluginKit::IsiXKeyboardShortcut.IsiXPluginKit::Modifiers
+    public typealias ArrayLiteralElement = IsiXPluginKit::IsiXKeyboardShortcut.IsiXPluginKit::Modifiers
+    public typealias Element = IsiXPluginKit::IsiXKeyboardShortcut.IsiXPluginKit::Modifiers
+    public typealias RawValue = Swift::UInt
+  }
+  public var key: Swift::String
+  public var modifiers: IsiXPluginKit::IsiXKeyboardShortcut.IsiXPluginKit::Modifiers
+  public init(_ key: Swift::Character, modifiers: IsiXPluginKit::IsiXKeyboardShortcut.IsiXPluginKit::Modifiers = .command)
+  public static func == (a: IsiXPluginKit::IsiXKeyboardShortcut, b: IsiXPluginKit::IsiXKeyboardShortcut) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
 public struct IsiXCommand : Swift::Hashable, Swift::Sendable {
   public enum Placement : Swift::Hashable, Swift::Sendable {
     case imageFilters
     case roiTools
     case database
     case other
+    case report
     public static func == (a: IsiXPluginKit::IsiXCommand.IsiXPluginKit::Placement, b: IsiXPluginKit::IsiXCommand.IsiXPluginKit::Placement) -> Swift::Bool
     public func hash(into hasher: inout Swift::Hasher)
     public var hashValue: Swift::Int {
@@ -34,7 +56,9 @@ public struct IsiXCommand : Swift::Hashable, Swift::Sendable {
   public var title: Swift::String
   public var placement: IsiXPluginKit::IsiXCommand.IsiXPluginKit::Placement
   public var requirement: IsiXPluginKit::IsiXCommand.IsiXPluginKit::Requirement
+  public var shortcut: IsiXPluginKit::IsiXKeyboardShortcut?
   public init(id: Swift::String, title: Swift::String, placement: IsiXPluginKit::IsiXCommand.IsiXPluginKit::Placement = .other, requirement: IsiXPluginKit::IsiXCommand.IsiXPluginKit::Requirement = .none)
+  public init(id: Swift::String, title: Swift::String, placement: IsiXPluginKit::IsiXCommand.IsiXPluginKit::Placement = .other, requirement: IsiXPluginKit::IsiXCommand.IsiXPluginKit::Requirement = .none, shortcut: IsiXPluginKit::IsiXKeyboardShortcut?)
   public static func == (a: IsiXPluginKit::IsiXCommand, b: IsiXPluginKit::IsiXCommand) -> Swift::Bool
   public func hash(into hasher: inout Swift::Hasher)
   public var hashValue: Swift::Int {
@@ -71,6 +95,7 @@ public struct IsiXCommand : Swift::Hashable, Swift::Sendable {
     get
   }
   final public func report(_ fraction: Swift::Double, message: Swift::String? = nil)
+  final public func reportIndeterminate(message: Swift::String? = nil) throws
   @objc deinit
 }
 public struct IsiXStudy : Swift::Hashable, Swift::Sendable {
@@ -155,6 +180,9 @@ public struct IsiXDerivedSeriesRequest : Swift::Sendable, Swift::Equatable {
   @_Concurrency::MainActor final public func selectedStudies() async throws -> [IsiXPluginKit::IsiXStudy]
   @_Concurrency::MainActor final public func study(withInstanceUID uid: Swift::String) async throws -> IsiXPluginKit::IsiXStudy?
   @_Concurrency::MainActor final public func series(inStudy studyInstanceUID: Swift::String) async throws -> [IsiXPluginKit::IsiXSeries]
+  @_Concurrency::MainActor final public func segmentations(forSeries seriesInstanceUID: Swift::String) async throws -> [IsiXPluginKit::IsiXSegmentationSummary]
+  @_Concurrency::MainActor final public func readSegmentation(seriesInstanceUID: Swift::String, ontoSeries: Swift::String, phase: Swift::Int = 0, progress: IsiXPluginKit::IsiXTaskProgress? = nil) async throws -> [IsiXPluginKit::IsiXMaskLayerDraft]
+  @_Concurrency::MainActor final public func readSegmentationResult(seriesInstanceUID: Swift::String, ontoSeries: Swift::String, phase: Swift::Int = 0, progress: IsiXPluginKit::IsiXTaskProgress? = nil) async throws -> IsiXPluginKit::IsiXSegmentationReadResult
   @_Concurrency::MainActor final public func writeDerivedSeries(_ request: IsiXPluginKit::IsiXDerivedSeriesRequest) async throws -> [Foundation::URL]
   @_Concurrency::MainActor final public func importFiles(at urls: [Foundation::URL]) async throws -> IsiXPluginKit::IsiXImportResult
   @objc deinit
@@ -265,6 +293,8 @@ extension IsiXPluginKit::IsiXDatabase {
   @_Concurrency::MainActor final public func studies(inAlbum name: Swift::String) throws -> [IsiXPluginKit::IsiXStudy]
   @discardableResult
   @_Concurrency::MainActor final public func openViewer(forSeries seriesInstanceUID: Swift::String) throws -> IsiXPluginKit::IsiXViewer?
+  @discardableResult
+  @_Concurrency::MainActor final public func open4DViewer(forSeries seriesInstanceUIDs: [Swift::String]) throws -> IsiXPluginKit::IsiXViewer?
   @discardableResult
   @_Concurrency::MainActor final public func updateStudy(_ studyInstanceUID: Swift::String, _ update: IsiXPluginKit::IsiXStudyUpdate) throws -> IsiXPluginKit::IsiXStudy
   @discardableResult
@@ -502,6 +532,69 @@ extension IsiXPluginKit::IsiXViewer {
 extension IsiXPluginKit::IsiXPluginContext {
   @_Concurrency::MainActor final public func interceptInput(_ kinds: IsiXPluginKit::IsiXInputKinds = .all, _ handler: @escaping @_Concurrency::MainActor @Sendable (IsiXPluginKit::IsiXViewerInput) -> Swift::Bool) throws -> IsiXPluginKit::IsiXObservation
 }
+public struct IsiXMPRPlane : Swift::Sendable {
+  public let index: Swift::Int
+  public let geometry: IsiXPluginKit::IsiXImageGeometry
+  public let slabThickness: Swift::Double
+  public enum Projection : Swift::Sendable {
+    case slice, composite, maximum, minimum, mean
+    public static func == (a: IsiXPluginKit::IsiXMPRPlane.IsiXPluginKit::Projection, b: IsiXPluginKit::IsiXMPRPlane.IsiXPluginKit::Projection) -> Swift::Bool
+    public func hash(into hasher: inout Swift::Hasher)
+    public var hashValue: Swift::Int {
+      get
+    }
+  }
+  public let projection: IsiXPluginKit::IsiXMPRPlane.IsiXPluginKit::Projection
+  public let isInteractive: Swift::Bool
+  public let measurements: [IsiXPluginKit::IsiXROI]
+  public var normal: IsiXPluginKit::IsiXVector3 {
+    get
+  }
+}
+public struct IsiXMPRSnapshot : Swift::Sendable {
+  public enum Kind : Swift::Sendable {
+    case oblique, orthogonal, curved
+    public static func == (a: IsiXPluginKit::IsiXMPRSnapshot.IsiXPluginKit::Kind, b: IsiXPluginKit::IsiXMPRSnapshot.IsiXPluginKit::Kind) -> Swift::Bool
+    public func hash(into hasher: inout Swift::Hasher)
+    public var hashValue: Swift::Int {
+      get
+    }
+  }
+  public let kind: IsiXPluginKit::IsiXMPRSnapshot.IsiXPluginKit::Kind
+  public let source: IsiXPluginKit::IsiXViewerID
+  public let phase: Swift::Int
+  public let planes: [IsiXPluginKit::IsiXMPRPlane]
+  public let cross: IsiXPluginKit::IsiXVector3?
+}
+public struct IsiXMPRInput : Swift::Sendable {
+  public let windowID: Foundation::UUID
+  public let plane: IsiXPluginKit::IsiXMPRPlane
+  public let kind: IsiXPluginKit::IsiXViewerInput.IsiXPluginKit::Kind
+  public let location: IsiXPluginKit::IsiXPixelPoint
+  public let modifierFlags: AppKit::NSEvent.AppKit::ModifierFlags
+  public var patientPoint: IsiXPluginKit::IsiXVector3 {
+    get
+  }
+}
+public enum IsiXMPREvent : Swift::Sendable {
+  case opened(Foundation::UUID)
+  case planesChanged(Foundation::UUID)
+  case willClose(Foundation::UUID)
+}
+@_hasMissingDesignatedInitializers @_Concurrency::MainActor final public class IsiXMPRWindow {
+  @_Concurrency::MainActor final public let id: Foundation::UUID
+  @_Concurrency::MainActor final public func snapshot() throws -> IsiXPluginKit::IsiXMPRSnapshot
+  @_Concurrency::MainActor final public func setNeedsDisplay(on plane: Swift::Int)
+  @_Concurrency::MainActor final public func addOverlay(on plane: Swift::Int, _ draw: @escaping @_Concurrency::MainActor @Sendable (IsiXPluginKit::IsiXMPRPlane, CoreGraphics::CGContext) -> Swift::Void) throws -> IsiXPluginKit::IsiXObservation
+  @_Concurrency::MainActor final public func moveCross(to point: IsiXPluginKit::IsiXVector3) throws
+  @_Concurrency::MainActor final public func align(_ plane: Swift::Int, through a: IsiXPluginKit::IsiXVector3, _ b: IsiXPluginKit::IsiXVector3, _ c: IsiXPluginKit::IsiXVector3) throws
+  @objc deinit
+}
+extension IsiXPluginKit::IsiXPluginContext {
+  @_Concurrency::MainActor final public func mprWindows() throws -> [IsiXPluginKit::IsiXMPRWindow]
+  @_Concurrency::MainActor final public func observeMPR(_ handler: @escaping @_Concurrency::MainActor @Sendable (IsiXPluginKit::IsiXMPREvent) -> Swift::Void) throws -> IsiXPluginKit::IsiXObservation
+  @_Concurrency::MainActor final public func interceptMPRInput(_ handler: @escaping @_Concurrency::MainActor @Sendable (IsiXPluginKit::IsiXMPRInput) -> Swift::Bool) throws -> IsiXPluginKit::IsiXObservation
+}
 public struct IsiXVector3 : Swift::Hashable, Swift::Sendable {
   public var x: Swift::Double
   public var y: Swift::Double
@@ -663,6 +756,32 @@ public struct IsiXDerivedSeries : Swift::Sendable, Swift::Equatable {
   public init(images: [IsiXPluginKit::IsiXDerivedImage], windowLevel: IsiXPluginKit::IsiXWindowLevel? = nil)
   public static func == (a: IsiXPluginKit::IsiXDerivedSeries, b: IsiXPluginKit::IsiXDerivedSeries) -> Swift::Bool
 }
+public struct IsiXVolume : Swift::Sendable {
+  public let viewerID: IsiXPluginKit::IsiXViewerID
+  public let phase: Swift::Int
+  public let columns: Swift::Int
+  public let rows: Swift::Int
+  public let slices: Swift::Int
+  public let voxels: [Swift::Float]
+  public let geometries: [IsiXPluginKit::IsiXImageGeometry]
+  public let attributes: [IsiXPluginKit::IsiXImageAttributes]
+  public subscript(column: Swift::Int, row: Swift::Int, slice: Swift::Int) -> Swift::Float {
+    get
+  }
+  public func values(ofSlice slice: Swift::Int) -> Swift::ArraySlice<Swift::Float>
+  public var columnSpacing: Swift::Double {
+    get
+  }
+  public var rowSpacing: Swift::Double {
+    get
+  }
+  public var sliceSpacing: Swift::Double {
+    get
+  }
+  public var voxelVolume: Swift::Double {
+    get
+  }
+}
 public let IsiXPluginAPIVersion: Swift::Int
 @_Concurrency::MainActor public protocol IsiXPlugin : AnyObject {
   @_Concurrency::MainActor init()
@@ -679,6 +798,8 @@ public struct IsiXCapability : Swift::RawRepresentable, Swift::Hashable, Swift::
     get
   }
   public static let viewerRead: IsiXPluginKit::IsiXCapability
+  public static let viewerMPR: IsiXPluginKit::IsiXCapability
+  public static let viewerMPRDrive: IsiXPluginKit::IsiXCapability
   public static let viewerWrite: IsiXPluginKit::IsiXCapability
   public static let roi: IsiXPluginKit::IsiXCapability
   public static let databaseRead: IsiXPluginKit::IsiXCapability
@@ -687,6 +808,17 @@ public struct IsiXCapability : Swift::RawRepresentable, Swift::Hashable, Swift::
   public static let networkSend: IsiXPluginKit::IsiXCapability
   public static let networkQuery: IsiXPluginKit::IsiXCapability
   public static let xmlRPC: IsiXPluginKit::IsiXCapability
+  public static let report: IsiXPluginKit::IsiXCapability
+  public static let viewer4D: IsiXPluginKit::IsiXCapability
+  public static let roiColor: IsiXPluginKit::IsiXCapability
+  public static let commandShortcut: IsiXPluginKit::IsiXCapability
+  public static let taskIndeterminate: IsiXPluginKit::IsiXCapability
+  public static let roiBatch: IsiXPluginKit::IsiXCapability
+  public static let roiAttributes: IsiXPluginKit::IsiXCapability
+  public static let roiIdentity: IsiXPluginKit::IsiXCapability
+  public static let viewerMask: IsiXPluginKit::IsiXCapability
+  public static let dicomSEG: IsiXPluginKit::IsiXCapability
+  public static let viewerVolume: IsiXPluginKit::IsiXCapability
   public typealias RawValue = Swift::String
 }
 public struct IsiXPluginInfo : Swift::Sendable, Swift::Equatable {
@@ -716,6 +848,7 @@ public enum IsiXPluginError : Swift::Error, Swift::Sendable, Swift::Equatable {
   case invalidValue(Swift::String)
   case nodeNotConfigured(Swift::String)
   case networkFailure(Swift::String)
+  case maskLayerNotFound
   public static func == (a: IsiXPluginKit::IsiXPluginError, b: IsiXPluginKit::IsiXPluginError) -> Swift::Bool
 }
 extension IsiXPluginKit::IsiXPluginError : Foundation::LocalizedError {
@@ -739,10 +872,22 @@ extension IsiXPluginKit::IsiXPluginError : Foundation::LocalizedError {
 }
 public struct IsiXROIID : Swift::Hashable, Swift::Sendable, Swift::CustomStringConvertible {
   public let rawValue: Foundation::UUID
+  public init?(uuidString: Swift::String)
   public var description: Swift::String {
     get
   }
   public static func == (a: IsiXPluginKit::IsiXROIID, b: IsiXPluginKit::IsiXROIID) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
+public struct IsiXROIGroup : Swift::Hashable, Swift::Sendable {
+  public let rawValue: Swift::Double
+  public init(rawValue: Swift::Double)
+  public init()
+  public static let none: IsiXPluginKit::IsiXROIGroup
+  public static func == (a: IsiXPluginKit::IsiXROIGroup, b: IsiXPluginKit::IsiXROIGroup) -> Swift::Bool
   public func hash(into hasher: inout Swift::Hasher)
   public var hashValue: Swift::Int {
     get
@@ -765,6 +910,20 @@ public enum IsiXROIKind : Swift::Hashable, Swift::Sendable {
     get
   }
 }
+public struct IsiXROIColor : Swift::Hashable, Swift::Sendable {
+  public var red: Swift::Double
+  public var green: Swift::Double
+  public var blue: Swift::Double
+  public init(red: Swift::Double, green: Swift::Double, blue: Swift::Double)
+  public var isValid: Swift::Bool {
+    get
+  }
+  public static func == (a: IsiXPluginKit::IsiXROIColor, b: IsiXPluginKit::IsiXROIColor) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
 public struct IsiXROI : Swift::Hashable, Swift::Sendable {
   public var id: IsiXPluginKit::IsiXROIID
   public var kind: IsiXPluginKit::IsiXROIKind
@@ -776,6 +935,11 @@ public struct IsiXROI : Swift::Hashable, Swift::Sendable {
   public var patientPoints: [IsiXPluginKit::IsiXVector3]
   public var isSelected: Swift::Bool
   public var showsTextBox: Swift::Bool
+  public var color: IsiXPluginKit::IsiXROIColor?
+  public var opacity: Swift::Double?
+  public var group: IsiXPluginKit::IsiXROIGroup?
+  public var isLocked: Swift::Bool
+  public var isHidden: Swift::Bool
   public static func == (a: IsiXPluginKit::IsiXROI, b: IsiXPluginKit::IsiXROI) -> Swift::Bool
   public func hash(into hasher: inout Swift::Hasher)
   public var hashValue: Swift::Int {
@@ -789,8 +953,34 @@ public struct IsiXROIUpdate : Swift::Hashable, Swift::Sendable {
   public var comment: Swift::String?
   public var isSelected: Swift::Bool?
   public var showsTextBox: Swift::Bool?
-  public init(points: [IsiXPluginKit::IsiXPixelPoint]? = nil, kind: IsiXPluginKit::IsiXROIKind? = nil, name: Swift::String? = nil, comment: Swift::String? = nil, isSelected: Swift::Bool? = nil, showsTextBox: Swift::Bool? = nil)
+  public var color: IsiXPluginKit::IsiXROIColor?
+  public var opacity: Swift::Double?
+  public var group: IsiXPluginKit::IsiXROIGroup?
+  public var isLocked: Swift::Bool?
+  public var isHidden: Swift::Bool?
+  @_disfavoredOverload public init(points: [IsiXPluginKit::IsiXPixelPoint]? = nil, kind: IsiXPluginKit::IsiXROIKind? = nil, name: Swift::String? = nil, comment: Swift::String? = nil, isSelected: Swift::Bool? = nil, showsTextBox: Swift::Bool? = nil)
+  @_disfavoredOverload public init(points: [IsiXPluginKit::IsiXPixelPoint]? = nil, kind: IsiXPluginKit::IsiXROIKind? = nil, name: Swift::String? = nil, comment: Swift::String? = nil, isSelected: Swift::Bool? = nil, showsTextBox: Swift::Bool? = nil, color: IsiXPluginKit::IsiXROIColor? = nil, opacity: Swift::Double? = nil)
+  public init(points: [IsiXPluginKit::IsiXPixelPoint]? = nil, kind: IsiXPluginKit::IsiXROIKind? = nil, name: Swift::String? = nil, comment: Swift::String? = nil, isSelected: Swift::Bool? = nil, showsTextBox: Swift::Bool? = nil, color: IsiXPluginKit::IsiXROIColor? = nil, opacity: Swift::Double? = nil, group: IsiXPluginKit::IsiXROIGroup? = nil, isLocked: Swift::Bool? = nil, isHidden: Swift::Bool? = nil)
   public static func == (a: IsiXPluginKit::IsiXROIUpdate, b: IsiXPluginKit::IsiXROIUpdate) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
+public struct IsiXROIQuery : Swift::Hashable, Swift::Sendable {
+  public var ids: Swift::Set<IsiXPluginKit::IsiXROIID>?
+  public var group: IsiXPluginKit::IsiXROIGroup?
+  public var name: Swift::String?
+  public var namePrefix: Swift::String?
+  public var kinds: Swift::Set<IsiXPluginKit::IsiXROIKind>?
+  public var slices: Swift::ClosedRange<Swift::Int>?
+  public var phase: Swift::Int?
+  public var isLocked: Swift::Bool?
+  public var isHidden: Swift::Bool?
+  public init(ids: Swift::Set<IsiXPluginKit::IsiXROIID>? = nil, group: IsiXPluginKit::IsiXROIGroup? = nil, name: Swift::String? = nil, namePrefix: Swift::String? = nil, kinds: Swift::Set<IsiXPluginKit::IsiXROIKind>? = nil, slices: Swift::ClosedRange<Swift::Int>? = nil, phase: Swift::Int? = nil, isLocked: Swift::Bool? = nil, isHidden: Swift::Bool? = nil)
+  public static let all: IsiXPluginKit::IsiXROIQuery
+  public func matches(_ roi: IsiXPluginKit::IsiXROI) -> Swift::Bool
+  public static func == (a: IsiXPluginKit::IsiXROIQuery, b: IsiXPluginKit::IsiXROIQuery) -> Swift::Bool
   public func hash(into hasher: inout Swift::Hasher)
   public var hashValue: Swift::Int {
     get
@@ -819,8 +1009,18 @@ public struct IsiXROIDraft : Swift::Hashable, Swift::Sendable {
   public var slice: Swift::Int?
   public var phase: Swift::Int?
   public var mask: IsiXPluginKit::IsiXROIMask?
-  public init(kind: IsiXPluginKit::IsiXROIKind, points: [IsiXPluginKit::IsiXPixelPoint], name: Swift::String? = nil, slice: Swift::Int? = nil, phase: Swift::Int? = nil)
-  public init(mask: IsiXPluginKit::IsiXROIMask, name: Swift::String? = nil, slice: Swift::Int? = nil, phase: Swift::Int? = nil)
+  public var color: IsiXPluginKit::IsiXROIColor?
+  public var opacity: Swift::Double?
+  public var comment: Swift::String?
+  public var group: IsiXPluginKit::IsiXROIGroup?
+  public var isLocked: Swift::Bool?
+  public var isHidden: Swift::Bool?
+  @_disfavoredOverload public init(kind: IsiXPluginKit::IsiXROIKind, points: [IsiXPluginKit::IsiXPixelPoint], name: Swift::String? = nil, slice: Swift::Int? = nil, phase: Swift::Int? = nil)
+  @_disfavoredOverload public init(mask: IsiXPluginKit::IsiXROIMask, name: Swift::String? = nil, slice: Swift::Int? = nil, phase: Swift::Int? = nil)
+  @_disfavoredOverload public init(kind: IsiXPluginKit::IsiXROIKind, points: [IsiXPluginKit::IsiXPixelPoint], name: Swift::String? = nil, slice: Swift::Int? = nil, phase: Swift::Int? = nil, color: IsiXPluginKit::IsiXROIColor? = nil, opacity: Swift::Double? = nil)
+  @_disfavoredOverload public init(mask: IsiXPluginKit::IsiXROIMask, name: Swift::String? = nil, slice: Swift::Int? = nil, phase: Swift::Int? = nil, color: IsiXPluginKit::IsiXROIColor? = nil, opacity: Swift::Double? = nil)
+  public init(kind: IsiXPluginKit::IsiXROIKind, points: [IsiXPluginKit::IsiXPixelPoint], name: Swift::String? = nil, slice: Swift::Int? = nil, phase: Swift::Int? = nil, color: IsiXPluginKit::IsiXROIColor? = nil, opacity: Swift::Double? = nil, comment: Swift::String? = nil, group: IsiXPluginKit::IsiXROIGroup? = nil, isLocked: Swift::Bool? = nil, isHidden: Swift::Bool? = nil)
+  public init(mask: IsiXPluginKit::IsiXROIMask, name: Swift::String? = nil, slice: Swift::Int? = nil, phase: Swift::Int? = nil, color: IsiXPluginKit::IsiXROIColor? = nil, opacity: Swift::Double? = nil, comment: Swift::String? = nil, group: IsiXPluginKit::IsiXROIGroup? = nil, isLocked: Swift::Bool? = nil, isHidden: Swift::Bool? = nil)
   public static func == (a: IsiXPluginKit::IsiXROIDraft, b: IsiXPluginKit::IsiXROIDraft) -> Swift::Bool
   public func hash(into hasher: inout Swift::Hasher)
   public var hashValue: Swift::Int {
@@ -840,6 +1040,158 @@ public struct IsiXROIStatistics : Swift::Hashable, Swift::Sendable {
   public var hashValue: Swift::Int {
     get
   }
+}
+public struct IsiXVolumeStatistics : Swift::Hashable, Swift::Sendable {
+  public var voxelCount: Swift::Int
+  public var mean: Swift::Double
+  public var standardDeviation: Swift::Double
+  public var minimum: Swift::Double
+  public var maximum: Swift::Double
+  public var sum: Swift::Double
+  public var volume: Swift::Double
+  public var volumeInMilliliters: Swift::Double {
+    get
+  }
+  public static func == (a: IsiXPluginKit::IsiXVolumeStatistics, b: IsiXPluginKit::IsiXVolumeStatistics) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
+public struct IsiXCodedConcept : Swift::Sendable, Swift::Hashable {
+  public var value: Swift::String
+  public var scheme: Swift::String
+  public var meaning: Swift::String
+  public init(value: Swift::String, scheme: Swift::String, meaning: Swift::String)
+  public static func == (a: IsiXPluginKit::IsiXCodedConcept, b: IsiXPluginKit::IsiXCodedConcept) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
+public struct IsiXMaskLabel : Swift::Sendable, Swift::Hashable {
+  public var value: Swift::Int
+  public var name: Swift::String
+  public var color: IsiXPluginKit::IsiXROIColor
+  public var group: Swift::String?
+  public var category: IsiXPluginKit::IsiXCodedConcept?
+  public var type: IsiXPluginKit::IsiXCodedConcept?
+  public var isVisible: Swift::Bool
+  public var opacity: Swift::Double?
+  public init(value: Swift::Int, name: Swift::String, color: IsiXPluginKit::IsiXROIColor, group: Swift::String? = nil, category: IsiXPluginKit::IsiXCodedConcept? = nil, type: IsiXPluginKit::IsiXCodedConcept? = nil, isVisible: Swift::Bool = true, opacity: Swift::Double? = nil)
+  public static func == (a: IsiXPluginKit::IsiXMaskLabel, b: IsiXPluginKit::IsiXMaskLabel) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
+public struct IsiXLabelVolume : Swift::Sendable {
+  public enum Storage : Swift::Sendable {
+    case uint8(Foundation::Data)
+    case uint16(Foundation::Data)
+    public var bytesPerLabel: Swift::Int {
+      get
+    }
+    public var data: Foundation::Data {
+      get
+    }
+    public var maximumLabel: Swift::Int {
+      get
+    }
+  }
+  public let columns: Swift::Int
+  public let rows: Swift::Int
+  public let slices: Swift::Int
+  public let storage: IsiXPluginKit::IsiXLabelVolume.IsiXPluginKit::Storage
+  public init(columns: Swift::Int, rows: Swift::Int, slices: Swift::Int, storage: IsiXPluginKit::IsiXLabelVolume.IsiXPluginKit::Storage) throws
+}
+public struct IsiXMaskLayerID : Swift::Hashable, Swift::Sendable, Swift::CustomStringConvertible {
+  public let rawValue: Foundation::UUID
+  public var description: Swift::String {
+    get
+  }
+  public static func == (a: IsiXPluginKit::IsiXMaskLayerID, b: IsiXPluginKit::IsiXMaskLayerID) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
+public struct IsiXMaskLayerDraft : Swift::Sendable {
+  public var name: Swift::String
+  public var labels: [IsiXPluginKit::IsiXMaskLabel]
+  public var volume: IsiXPluginKit::IsiXLabelVolume
+  public var phase: Swift::Int?
+  public var opacity: Swift::Double
+  public var isVisible: Swift::Bool
+  public init(name: Swift::String, labels: [IsiXPluginKit::IsiXMaskLabel], volume: IsiXPluginKit::IsiXLabelVolume, phase: Swift::Int? = nil, opacity: Swift::Double = 0.5, isVisible: Swift::Bool = true)
+}
+public struct IsiXMaskLayerUpdate : Swift::Sendable {
+  public var name: Swift::String?
+  public var opacity: Swift::Double?
+  public var isVisible: Swift::Bool?
+  public var labels: [IsiXPluginKit::IsiXMaskLabel]?
+  public init(name: Swift::String? = nil, opacity: Swift::Double? = nil, isVisible: Swift::Bool? = nil, labels: [IsiXPluginKit::IsiXMaskLabel]? = nil)
+}
+public struct IsiXMaskLayer : Swift::Sendable, Swift::Hashable {
+  public var id: IsiXPluginKit::IsiXMaskLayerID
+  public var name: Swift::String
+  public var labels: [IsiXPluginKit::IsiXMaskLabel]
+  public var phase: Swift::Int
+  public var columns: Swift::Int
+  public var rows: Swift::Int
+  public var slices: Swift::Int
+  public var bytesPerLabel: Swift::Int
+  public var opacity: Swift::Double
+  public var isVisible: Swift::Bool
+  public var savedSeriesInstanceUID: Swift::String?
+  public static func == (a: IsiXPluginKit::IsiXMaskLayer, b: IsiXPluginKit::IsiXMaskLayer) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
+public struct IsiXSegmentationOptions : Swift::Sendable, Swift::Equatable {
+  public enum Encoding : Swift::String, Swift::Sendable, Swift::Equatable {
+    case labelMap
+    case binary
+    public init?(rawValue: Swift::String)
+    public typealias RawValue = Swift::String
+    public var rawValue: Swift::String {
+      get
+    }
+  }
+  public var encoding: IsiXPluginKit::IsiXSegmentationOptions.IsiXPluginKit::Encoding
+  public var seriesDescription: Swift::String?
+  public var algorithmName: Swift::String?
+  public var algorithmVersion: Swift::String?
+  public init(encoding: IsiXPluginKit::IsiXSegmentationOptions.IsiXPluginKit::Encoding = .labelMap, seriesDescription: Swift::String? = nil, algorithmName: Swift::String? = nil, algorithmVersion: Swift::String? = nil)
+  public static func == (a: IsiXPluginKit::IsiXSegmentationOptions, b: IsiXPluginKit::IsiXSegmentationOptions) -> Swift::Bool
+}
+public struct IsiXSegmentationSummary : Swift::Sendable, Swift::Hashable {
+  public enum Kind : Swift::String, Swift::Sendable, Swift::Hashable {
+    case labelMap
+    case binary
+    case fractional
+    public init?(rawValue: Swift::String)
+    public typealias RawValue = Swift::String
+    public var rawValue: Swift::String {
+      get
+    }
+  }
+  public var seriesInstanceUID: Swift::String
+  public var seriesDescription: Swift::String
+  public var kind: IsiXPluginKit::IsiXSegmentationSummary.IsiXPluginKit::Kind
+  public var segmentCount: Swift::Int
+  public var date: Foundation::Date?
+  public static func == (a: IsiXPluginKit::IsiXSegmentationSummary, b: IsiXPluginKit::IsiXSegmentationSummary) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
+public struct IsiXSegmentationReadResult : Swift::Sendable {
+  public var drafts: [IsiXPluginKit::IsiXMaskLayerDraft]
+  public var isIncomplete: Swift::Bool
 }
 public struct IsiXViewerID : Swift::Hashable, Swift::Sendable, Swift::CustomStringConvertible {
   public let rawValue: Foundation::UUID
@@ -874,17 +1226,36 @@ public struct IsiXSlicePosition : Swift::Hashable, Swift::Sendable {
   @_Concurrency::MainActor final public func image(slice: Swift::Int? = nil, phase: Swift::Int? = nil) throws -> IsiXPluginKit::IsiXImage
   @_Concurrency::MainActor final public func geometry(slice: Swift::Int? = nil, phase: Swift::Int? = nil) throws -> IsiXPluginKit::IsiXImageGeometry
   @_Concurrency::MainActor final public func attributes(slice: Swift::Int? = nil, phase: Swift::Int? = nil) throws -> IsiXPluginKit::IsiXImageAttributes
+  @_Concurrency::MainActor final public func volume(phase: Swift::Int? = nil, progress: IsiXPluginKit::IsiXTaskProgress? = nil) async throws -> IsiXPluginKit::IsiXVolume
+  @_Concurrency::MainActor final public func volumeStatistics(of ids: [IsiXPluginKit::IsiXROIID], progress: IsiXPluginKit::IsiXTaskProgress? = nil) async throws -> IsiXPluginKit::IsiXVolumeStatistics
+  @_Concurrency::MainActor final public func volumeStatistics(ofLabel label: Swift::Int, inMaskLayer id: IsiXPluginKit::IsiXMaskLayerID, progress: IsiXPluginKit::IsiXTaskProgress? = nil) async throws -> IsiXPluginKit::IsiXVolumeStatistics
   @_Concurrency::MainActor final public func windowLevel() throws -> IsiXPluginKit::IsiXWindowLevel
   @_Concurrency::MainActor final public func setWindowLevel(_ windowLevel: IsiXPluginKit::IsiXWindowLevel) throws
   @_Concurrency::MainActor final public func commit(_ pixels: IsiXPluginKit::IsiXPixelData, replacing image: IsiXPluginKit::IsiXImage) throws
   @_Concurrency::MainActor final public func openDerivedSeries(_ series: IsiXPluginKit::IsiXDerivedSeries) throws -> IsiXPluginKit::IsiXViewer
   @_Concurrency::MainActor final public func rois(slice: Swift::Int? = nil, phase: Swift::Int? = nil) throws -> [IsiXPluginKit::IsiXROI]
   @_Concurrency::MainActor final public func addROI(_ draft: IsiXPluginKit::IsiXROIDraft) throws -> IsiXPluginKit::IsiXROI
+  @discardableResult
+  @_Concurrency::MainActor final public func addROIs(_ drafts: [IsiXPluginKit::IsiXROIDraft]) throws -> [IsiXPluginKit::IsiXROI]
+  @_Concurrency::MainActor final public func rois(matching query: IsiXPluginKit::IsiXROIQuery) throws -> [IsiXPluginKit::IsiXROI]
+  @discardableResult
+  @_Concurrency::MainActor final public func updateROIs(matching query: IsiXPluginKit::IsiXROIQuery, _ update: IsiXPluginKit::IsiXROIUpdate) throws -> Swift::Int
+  @discardableResult
+  @_Concurrency::MainActor final public func removeROIs(matching query: IsiXPluginKit::IsiXROIQuery) throws -> Swift::Int
+  @_Concurrency::MainActor final public func roi(withID id: IsiXPluginKit::IsiXROIID) throws -> IsiXPluginKit::IsiXROI
   @_Concurrency::MainActor final public func removeROI(_ id: IsiXPluginKit::IsiXROIID) throws
   @discardableResult
   @_Concurrency::MainActor final public func updateROI(_ id: IsiXPluginKit::IsiXROIID, _ update: IsiXPluginKit::IsiXROIUpdate) throws -> IsiXPluginKit::IsiXROI
   @_Concurrency::MainActor final public func statistics(of id: IsiXPluginKit::IsiXROIID) throws -> IsiXPluginKit::IsiXROIStatistics
   @_Concurrency::MainActor final public func statistics(of id: IsiXPluginKit::IsiXROIID, slice: Swift::Int, phase: Swift::Int) throws -> IsiXPluginKit::IsiXROIStatistics
+  @_Concurrency::MainActor final public func maskLayers() throws -> [IsiXPluginKit::IsiXMaskLayer]
+  @discardableResult
+  @_Concurrency::MainActor final public func addMaskLayer(_ draft: IsiXPluginKit::IsiXMaskLayerDraft) throws -> IsiXPluginKit::IsiXMaskLayer
+  @discardableResult
+  @_Concurrency::MainActor final public func updateMaskLayer(_ id: IsiXPluginKit::IsiXMaskLayerID, _ update: IsiXPluginKit::IsiXMaskLayerUpdate) throws -> IsiXPluginKit::IsiXMaskLayer
+  @_Concurrency::MainActor final public func replaceMaskVoxels(_ id: IsiXPluginKit::IsiXMaskLayerID, slices: Swift::Range<Swift::Int>, with storage: IsiXPluginKit::IsiXLabelVolume.IsiXPluginKit::Storage) throws
+  @_Concurrency::MainActor final public func removeMaskLayer(_ id: IsiXPluginKit::IsiXMaskLayerID) throws
+  @_Concurrency::MainActor final public func saveMaskLayer(_ id: IsiXPluginKit::IsiXMaskLayerID, as options: IsiXPluginKit::IsiXSegmentationOptions = IsiXSegmentationOptions(), progress: IsiXPluginKit::IsiXTaskProgress? = nil) async throws -> Swift::String
   @_Concurrency::MainActor final public func setNeedsDisplay()
   @objc deinit
 }
@@ -894,3 +1265,11 @@ extension IsiXPluginKit::IsiXDatabase : Swift::Sendable {}
 extension IsiXPluginKit::IsiXPluginContext : Swift::Sendable {}
 extension IsiXPluginKit::IsiXQueryLevel : Swift::RawRepresentable {}
 extension IsiXPluginKit::IsiXViewer : Swift::Sendable {}
+extension IsiXPluginKit::IsiXMPRPlane.IsiXPluginKit::Projection : Swift::Equatable {}
+extension IsiXPluginKit::IsiXMPRPlane.IsiXPluginKit::Projection : Swift::Hashable {}
+extension IsiXPluginKit::IsiXMPRSnapshot.IsiXPluginKit::Kind : Swift::Equatable {}
+extension IsiXPluginKit::IsiXMPRSnapshot.IsiXPluginKit::Kind : Swift::Hashable {}
+extension IsiXPluginKit::IsiXMPRWindow : Swift::Sendable {}
+extension IsiXPluginKit::IsiXSegmentationOptions.IsiXPluginKit::Encoding : Swift::Hashable {}
+extension IsiXPluginKit::IsiXSegmentationOptions.IsiXPluginKit::Encoding : Swift::RawRepresentable {}
+extension IsiXPluginKit::IsiXSegmentationSummary.IsiXPluginKit::Kind : Swift::RawRepresentable {}

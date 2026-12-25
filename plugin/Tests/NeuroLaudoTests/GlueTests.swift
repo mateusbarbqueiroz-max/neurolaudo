@@ -335,6 +335,72 @@ final class GlueTests: XCTestCase {
         }
     }
 
+    /// Uma linha de um plano do MPR, com a geometria de `like`.
+    @MainActor private func mprLine(_ like: IsiXViewer, _ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double,
+                                    plane: Int) -> IsiXROI {
+        let points = [IsiXPixelPoint(x: x0, y: y0), IsiXPixelPoint(x: x1, y: y1)]
+        return IsiXROI(stubKind: .line, name: "Length", slice: plane, points: points,
+                       patientPoints: points.map(like.stubGeometry.patientPoint(of:)))
+    }
+
+    /// Um MPR aberto a partir de `source`: o plano 0 é o axial e o 1, o coronal.
+    @MainActor private func openMPR(_ h: Harness, source: IsiXViewer, axial: [IsiXROI], coronal: [IsiXROI],
+                                    like coronalViewer: IsiXViewer, coronalShown: Bool = true) {
+        h.context.stubMPRWindows = [IsiXMPRWindow(stubSnapshot: IsiXMPRSnapshot(stubSource: source.id, planes: [
+            IsiXMPRPlane(stubIndex: 0, geometry: source.stubGeometry, measurements: axial),
+            IsiXMPRPlane(stubIndex: 1, geometry: coronalViewer.stubGeometry, isInteractive: coronalShown, measurements: coronal),
+        ]))]
+    }
+
+    func testHematomaReadsTheThreeLinesOfAnMPRWindow() throws {
+        try onMain { h in
+        let coronal = h.addCoronal()
+        h.context.stubViewers = []
+        let axial = h.addViewer()
+        openMPR(h, source: axial, axial: [mprLine(axial, 120, 85, 120, 115, plane: 0), mprLine(axial, 100, 100, 140, 100, plane: 0)],
+                coronal: [mprLine(coronal, 120, 90, 120, 110, plane: 1)], like: coronal)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)
+        XCTAssertEqual(h.presenter.shown.last?.text, hematomaText)
+        }
+    }
+
+    /// Dois eixos na série e o terceiro no MPR, que também repete uma das linhas da série: ela conta uma vez.
+    func testHematomaJoinsTheSeriesAndTheMPR() throws {
+        try onMain { h in
+        let coronal = h.addCoronal()
+        h.context.stubViewers = []
+        let axial = h.addViewer()
+        let repeated = h.addLine(axial, 100, 100, 140, 100)
+        h.addLine(axial, 120, 85, 120, 115)
+        openMPR(h, source: axial, axial: [repeated], coronal: [mprLine(coronal, 120, 90, 120, 110, plane: 1)], like: coronal)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)
+        XCTAssertEqual(h.presenter.shown.last?.text, hematomaText)
+        XCTAssertEqual(axial.stubROIs.map(\.name), ["Hematoma A", "Hematoma B"])
+        }
+    }
+
+    /// O MPR de outro exame e um plano que não está à mostra não contam.
+    func testHematomaIgnoresTheMPROfAnotherStudyAndHiddenPlanes() throws {
+        try onMain { h in
+        let coronal = h.addCoronal()
+        h.context.stubViewers = []
+        let axial = h.addViewer()
+        h.addLine(axial, 100, 100, 140, 100)
+        h.addLine(axial, 120, 85, 120, 115)
+        let third = [mprLine(coronal, 120, 90, 120, 110, plane: 1)]
+        openMPR(h, source: axial, axial: [], coronal: third, like: coronal, coronalShown: false)
+        XCTAssertThrowsError(try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma, viewer: axial)) { error in
+            XCTAssertEqual(error as? MeasureError,
+                           .needsThreeLines(found: 2, windows: ["«CRANIO»: 2", "janela de reconstrução (MPR): 0"]))
+        }
+        let other = h.addViewer(study: "study-2", series: "series-2")
+        openMPR(h, source: other, axial: [], coronal: third, like: coronal)
+        XCTAssertThrowsError(try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma, viewer: axial)) { error in
+            XCTAssertEqual(error as? MeasureError, .needsThreeLines(found: 2, windows: ["«CRANIO»: 2"]))
+        }
+        }
+    }
+
     /// As linhas do Evans ou de outro corte não atrapalham as três que estão na tela.
     func testHematomaIgnoresOlderMeasuresOnOtherSlices() throws {
         try onMain { h in

@@ -28,6 +28,7 @@
 	<array>
 		<string>viewer.read</string>
 		<string>viewer.write</string>
+		<string>viewer.mpr</string>
 		<string>roi</string>
 		<string>database.read</string>
 		<string>database.import</string>

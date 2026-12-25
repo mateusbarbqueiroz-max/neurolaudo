@@ -22,6 +22,26 @@ if pgrep -f "IsiX DICOM Viewer.app/Contents/MacOS/" >/dev/null 2>&1; then
     exit 1
 fi
 
+# O complemento usa recursos que só existem do IsiX 6.1.8 em diante; em um mais antigo ele não abriria.
+MINIMA="6.1.8"
+APP_ISIX="${ISIX_APP:-}"
+if [[ -z "$APP_ISIX" ]]; then
+    for pasta in "/Applications" "$HOME/Applications"; do
+        if [[ -d "$pasta/IsiX DICOM Viewer.app" ]]; then APP_ISIX="$pasta/IsiX DICOM Viewer.app"; break; fi
+    done
+fi
+INSTALADA=""
+if [[ -n "$APP_ISIX" ]]; then
+    INSTALADA="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_ISIX/Contents/Info.plist" 2>/dev/null || true)"
+fi
+if [[ -z "$INSTALADA" ]]; then
+    echo "Aviso: não encontrei o IsiX na pasta Aplicativos. O NeuroLaudo precisa do IsiX $MINIMA ou mais novo."
+elif [[ "$(printf '%s\n%s\n' "$MINIMA" "$INSTALADA" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" != "$MINIMA" ]]; then
+    echo "O seu IsiX é o $INSTALADA, e esta versão do NeuroLaudo precisa do $MINIMA ou mais novo." >&2
+    echo "Atualize o IsiX e rode este comando de novo. Nada foi mudado." >&2
+    exit 1
+fi
+
 TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT
 

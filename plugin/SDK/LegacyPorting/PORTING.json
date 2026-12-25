@@ -49,7 +49,7 @@
     "IsiXLegacyBridge/Sources/IsiXLegacyBridgeInternal.h": "3ea2ecc71c678758555ebef9acb3b5a1bd657dbb36552d95067daf00e62a36c9",
     "IsiXLegacyBridge/Sources/IsiXLegacyCalendarDate.m": "28f36dcc042bfafcf606c33aa85647fb6a079d6d03e2d65878c16d294fc7b220",
     "IsiXLegacyBridge/Sources/IsiXLegacyDCMObject.m": "125cb3df905fe5dcca94c1527f5ef16f519543a801f9a0d7f35937b0888c93e1",
-    "IsiXLegacyBridge/Sources/IsiXLegacyDCMPix.m": "3a082eb22c68c737840bf4a61cf4063d11232666b337100b2e9bfc83791153e3",
+    "IsiXLegacyBridge/Sources/IsiXLegacyDCMPix.m": "e7e82a1d4e5df7506d35b78f1c69eab8fdb17e5affc5fb4fd90c6905d0de8fb8",
     "IsiXLegacyBridge/Sources/IsiXLegacyDCMPixValues.m": "61526ff5f626e0260848c16543d25a145ec5807bd782287c153b7c6edd8c03f7",
     "IsiXLegacyBridge/Sources/IsiXLegacyDCMView.m": "553a3096d463e30384a1bcae176fdc83c50772166484d8ef7277bd27ad3346b3",
     "IsiXLegacyBridge/Sources/IsiXLegacyDICOMCoding.swift": "be5c31cb4d6c1250279942beaf4805e7dc5c63edb6c951e5bdc3a1a4e12a96b4",
@@ -62,10 +62,10 @@
     "IsiXLegacyBridge/Sources/IsiXLegacyMyPoint.m": "1ca5ce34619c5668e43ef031a67f323ec862706f5edd04e02bd2fa78e82b7e5c",
     "IsiXLegacyBridge/Sources/IsiXLegacyN2XMLRPC.m": "1a04a245367821a03d36ac35011f20fd2f5afbaf2092bad4fb8f3e3034fbfe19",
     "IsiXLegacyBridge/Sources/IsiXLegacyNetwork.m": "360b065cb766a3c21ea96e7b429e7c23a4f0b8c9fd24b00009ec5169f4e41d73",
-    "IsiXLegacyBridge/Sources/IsiXLegacyNetworkBridge.swift": "e2ddeffc75ed60f66a17e6690a0502b3bd8ef05d17d16bf63b48aac1a332d5e1",
+    "IsiXLegacyBridge/Sources/IsiXLegacyNetworkBridge.swift": "2f09f2617139b546a759422fdb9ce7b3ff58a304336c1ce05bf4c7794fef3127",
     "IsiXLegacyBridge/Sources/IsiXLegacyNotificationCenter.m": "abb026e4e7902a1fa5114eb682cc09ed19952aa3db51eea4851ae61063d2e74e",
     "IsiXLegacyBridge/Sources/IsiXLegacyNotifications.m": "24dc505f155cfe53bbb4e028fb62ac182ec19f38d0386a460102bc96d912d73e",
-    "IsiXLegacyBridge/Sources/IsiXLegacyPluginEntry.swift": "33cccf89c90b5b54a844b74c35a8366859f6c6432b7ab3c996358871d9e5a661",
+    "IsiXLegacyBridge/Sources/IsiXLegacyPluginEntry.swift": "efeb620b1e7dc5d0e32481f19507801060274d82301cbb55603f870be2142395",
     "IsiXLegacyBridge/Sources/IsiXLegacyPluginFilter.m": "3398ff35e0d4389bcbd4f7344065128c0557851b69b92fb9ee3170a787e11bce",
     "IsiXLegacyBridge/Sources/IsiXLegacyPluginFilterEvents.m": "996527c34bb1286e61cc73ef8ddfbdffa5dc68810304329feca2bc3f514cdfd5",
     "IsiXLegacyBridge/Sources/IsiXLegacyPortSupport.m": "8d2d41fab0e44a39040d12e27306d1b54b3bb85cab6ebdffde6f484d69653c56",
@@ -77,11 +77,11 @@
     "IsiXLegacyBridge/Sources/IsiXLegacyViewerEvents.swift": "5938e1f86f3ea652760cd2f8dc1f074712da98f28a607948a0d36f2aaaaf4cd6",
     "IsiXLegacyBridge/Sources/IsiXLegacyViewerExport.m": "6e3edfec44906e9952b3557470d24ce721d4da30088bd2e0d31023e16bd1ad9f",
     "IsiXLegacyBridge/Sources/IsiXLegacyViewerSession.swift": "47d1d7c40f2cd49920d8745fe716499f16e9d70acf6e7572bad79fdb38338343",
-    "IsiXPluginKit/README.md": "3f6266d983da0b8d17b5ff34aa8d732f527dc8dc0a719d817f8169d6969c718a",
+    "IsiXPluginKit/README.md": "77f40dbcf013b79aa8c92054ac40ccfa35a5de24a126f2426dcdfed13abdf451",
     "LICENSE": "70521672191f77f1d0a5b487115a7333b728aba3313e3df9209ad95cf8a3dcc6",
     "tools/build-isix-legacy-plugin.py": "1804e956f3a12ccc45ddc094367912c3f19be1e244be9cc9786f958a39d0a203",
-    "tools/inventory-plugin-api.py": "11fe2257abdf3e2a91fe31621570f36911a1282eb0ea2cea539438b6ab5f6140",
+    "tools/inventory-plugin-api.py": "74c5c8d139b2fc78b8adf9a1a9d93686ca291b92889ecf717f8d8ad68f905064",
     "tools/port-legacy-plugin.py": "4d43ecf191f00ac2e8ca9a9bce22e9b2d09606d3a16c7ecd2aebb77656463b58"
   },
-  "revision": "3d4e52fd9631f2d0783d6c727c4cedbc9900c1da"
+  "revision": "c8f06a8d2479ae937468518785d384299e181e86"
 }

@@ -369,6 +369,7 @@ public struct IsiXCapability: RawRepresentable, Hashable, Sendable, CustomString
     public var description: String { rawValue }
 
     public static let viewerRead = IsiXCapability(rawValue: "viewer.read")
+    public static let viewerMPR = IsiXCapability(rawValue: "viewer.mpr")
     public static let viewerWrite = IsiXCapability(rawValue: "viewer.write")
     public static let roi = IsiXCapability(rawValue: "roi")
     public static let databaseRead = IsiXCapability(rawValue: "database.read")
@@ -964,6 +965,51 @@ extension IsiXPlugin {
     public func deactivate() {}
 }
 
+public struct IsiXMPRPlane: Sendable {
+    public enum Projection: Sendable { case slice, composite, maximum, minimum, mean }
+    public let index: Int
+    public let geometry: IsiXImageGeometry
+    public let slabThickness: Double
+    public let projection: Projection
+    public let isInteractive: Bool
+    public let measurements: [IsiXROI]
+
+    public init(stubIndex: Int, geometry: IsiXImageGeometry, isInteractive: Bool = true, measurements: [IsiXROI]) {
+        index = stubIndex
+        self.geometry = geometry
+        slabThickness = geometry.sliceThickness
+        projection = .slice
+        self.isInteractive = isInteractive
+        self.measurements = measurements
+    }
+}
+
+public struct IsiXMPRSnapshot: Sendable {
+    public enum Kind: Sendable { case oblique, orthogonal, curved }
+    public let kind: Kind
+    public let source: IsiXViewerID
+    public let phase: Int
+    public let planes: [IsiXMPRPlane]
+    public let cross: IsiXVector3?
+
+    public init(stubSource: IsiXViewerID, planes: [IsiXMPRPlane]) {
+        kind = .oblique
+        source = stubSource
+        phase = 0
+        self.planes = planes
+        cross = nil
+    }
+}
+
+@MainActor public final class IsiXMPRWindow {
+    public let id = UUID()
+    public var stubSnapshot: IsiXMPRSnapshot
+
+    public init(stubSnapshot: IsiXMPRSnapshot) { self.stubSnapshot = stubSnapshot }
+
+    public func snapshot() throws -> IsiXMPRSnapshot { stubSnapshot }
+}
+
 @MainActor public final class IsiXPluginContext {
     public typealias StubCommandHandler = @MainActor @Sendable (IsiXCommandInvocation) throws -> Void
     public typealias StubInputHandler = @MainActor @Sendable (IsiXViewerInput) -> Bool
@@ -995,6 +1041,11 @@ extension IsiXPlugin {
     public func frontmostViewer() throws -> IsiXViewer? { stubViewers.last }
 
     public func openViewers() throws -> [IsiXViewer] { stubViewers }
+
+    /// Janelas de MPR abertas (só do stub).
+    public var stubMPRWindows: [IsiXMPRWindow] = []
+
+    public func mprWindows() throws -> [IsiXMPRWindow] { stubMPRWindows }
 
     public func viewer(withID id: IsiXViewerID) throws -> IsiXViewer? {
         stubViewers.first { $0.id == id }

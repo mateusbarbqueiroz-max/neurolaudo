@@ -91,7 +91,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         • Índice de Evans: duas linhas, cornos frontais e diâmetro interno do crânio.
         • Desvio da linha média: uma linha sobre a linha média ideal e um ponto no septo pelúcido.
         • Volume de hematoma (A x B x C x 0,52): duas linhas em um corte e a terceira em outro plano, no mesmo \
-        exame. O comando junta as três.
+        exame, em outra janela ou no MPR. O comando junta as três.
         • ASPECTS: painel com as dez regiões.
         • Escala de Scheltens (MTA): a nota de cada lado, dada por quem lê, vira a frase do laudo.
         • Índice do corpo caloso: no corte sagital médio, quatro linhas, o maior diâmetro anteroposterior \
@@ -274,7 +274,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
                                          requirement: .viewer)) { [weak self] invocation in
             guard let viewer = invocation.viewer else { return }
             let viewers = ViewerMeasures.viewersOfSameStudy(as: viewer, among: (try? context.openViewers()) ?? [])
-            self?.present(try ViewerMeasures.hematoma(in: viewers), study: ReportCommands.study(of: viewer),
+            self?.present(try ViewerMeasures.hematoma(in: viewers, reconstructions: (try? context.mprWindows()) ?? []),
+                          study: ReportCommands.study(of: viewer),
                           in: invocation.parentWindow)
         }
         try context.register(IsiXCommand(id: Command.aspects, title: "ASPECTS…", placement: .roiTools,

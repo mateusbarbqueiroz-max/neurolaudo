@@ -23,8 +23,7 @@ extension MeasureError: LocalizedError {
             return "Preciso de três medidas de comprimento (encontrei \(found)): dois eixos do hematoma em um corte e o "
                 + "terceiro em outro plano (coronal ou sagital), no mesmo exame. "
                 + (found > 3 ? "Selecione só as três que valem, ou apague as outras. " : "")
-                + "Linhas em cada série aberta deste exame: \(windows.joined(separator: "; ")). "
-                + "Linhas desenhadas em uma janela de reconstrução (MPR) não são lidas."
+                + "Linhas em cada janela aberta deste exame: \(windows.joined(separator: "; "))."
         case .needsFourLines(let found):
             return "Preciso de quatro medidas de comprimento no corte sagital médio (encontrei \(found)): o maior "
                 + "diâmetro anteroposterior do corpo caloso e as espessuras do joelho, do corpo e do esplênio. "

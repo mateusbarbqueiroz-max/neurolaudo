@@ -8,6 +8,12 @@ name: Teste dentro do IsiX (macOS)
 
 on:
   workflow_dispatch:
+    inputs:
+      etapa:
+        description: "tudo, ou só o hematoma (duas janelas e MPR)"
+        default: "tudo"
+        type: choice
+        options: [tudo, hematoma]
   schedule:
     - cron: "17 9 * * 1"
 
@@ -177,6 +183,32 @@ jobs:
           }
           print("janelas CG do IsiX: \(n)")
           FIM
+          # Mouse e teclado sobre a janela da frente do IsiX, em frações do tamanho dela.
+          cat > "$RUNNER_TEMP/mouse.swift" <<'FIM'
+          import CoreGraphics
+          import Foundation
+          let args = CommandLine.arguments.dropFirst()
+          let lista = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+          guard let w = lista.first(where: { ($0[kCGWindowOwnerName as String] as? String) == "IsiX DICOM Viewer" && ($0[kCGWindowLayer as String] as? Int) == 0 }),
+                let d = w[kCGWindowBounds as String], let r = CGRect(dictionaryRepresentation: d as! CFDictionary) else { print("sem janela"); exit(1) }
+          print("janela da frente: \(w[kCGWindowName as String] ?? "-") \(r)")
+          func ponto(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: r.minX + x * r.width, y: r.minY + y * r.height) }
+          func mouse(_ t: CGEventType, _ p: CGPoint) {
+              let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)
+              e?.setIntegerValueField(.mouseEventClickState, value: 1)
+              e?.post(tap: .cghidEventTap); usleep(40000)
+          }
+          for a in args {
+              let n = a.split(separator: ",").compactMap { Double($0) }
+              guard n.count == 4 else { continue }
+              let i = ponto(n[0], n[1]), f = ponto(n[2], n[3])
+              mouse(.mouseMoved, i); mouse(.leftMouseDown, i)
+              for k in 1...12 { let t = Double(k) / 12; mouse(.leftMouseDragged, CGPoint(x: i.x + (f.x - i.x) * t, y: i.y + (f.y - i.y) * t)) }
+              mouse(.leftMouseUp, f); usleep(500000)
+              print("linha de \(i) a \(f)")
+          }
+          FIM
+          sed -i '' 's/^          //' "$RUNNER_TEMP/mouse.swift"
           sed -i '' 's/^          //' "$RUNNER_TEMP/ui.sh"
           bash -n "$RUNNER_TEMP/ui.sh" && echo "auxiliares de tela: ok"
 
@@ -197,7 +229,7 @@ jobs:
           spctl --assess --type execute -vv "$APP" || true
 
       - name: Instalar o complemento com mac/instalar.sh
-        run: bash mac/instalar.sh
+        run: ISIX_APP="$APP" bash mac/instalar.sh
 
       - name: Script do botão do PACS (mac/botao-pacs.sh)
         run: |
@@ -293,6 +325,7 @@ jobs:
           screencapture -x "$SAIDA/1-aberto.png" || echo "captura falhou"
 
       - name: Importar o exame de teste (o complemento deve abri-lo sozinho)
+        if: inputs.etapa != 'hematoma'
         run: |
           source "$RUNNER_TEMP/ui.sh"
           # Uma captura de tela por segundo daqui até o fim do teste, para o vídeo do usuário (só o fantoma).
@@ -311,6 +344,7 @@ jobs:
           screencapture -x "$SAIDA/2-importado.png" || echo "captura falhou"
 
       - name: Janela de osso pelo atalho do complemento (⌃⌥4)
+        if: inputs.etapa != 'hematoma'
         run: |
           source "$RUNNER_TEMP/ui.sh"
           /usr/bin/osascript -e 'tell application "IsiX DICOM Viewer" to activate' || true
@@ -321,6 +355,7 @@ jobs:
           screencapture -x "$SAIDA/3-osso.png" || echo "captura falhou"
 
       - name: Autoteste das medidas dentro do IsiX (linhas desenhadas pelo complemento)
+        if: inputs.etapa != 'hematoma'
         run: |
           source "$RUNNER_TEMP/ui.sh"
           /usr/bin/osascript -e 'tell application "IsiX DICOM Viewer" to activate' || true
@@ -355,7 +390,45 @@ jobs:
           log show --last 3m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep "hematoma" | tee "$SAIDA/hematoma.txt" || true
           grep -q "duas janelas: ok" "$SAIDA/hematoma.txt" && echo "HEMATOMA EM DUAS JANELAS NO ISIX" || echo "::warning::hematoma em duas janelas não conferiu"
 
+      - name: Volume de hematoma no MPR (linhas desenhadas com o mouse)
+        run: |
+          source "$RUNNER_TEMP/ui.sh"
+          menu_clicar "3D Viewer" "3D MPR"
+          sleep 12
+          janelas
+          screencapture -x "$SAIDA/3d-mpr-aberto.png" || echo "captura falhou"
+          # A tecla L escolhe a ferramenta de comprimento.
+          /usr/bin/osascript -e 'tell application "System Events" to keystroke "l"' || true
+          sleep 2
+          # Dois eixos na vista da direita e o terceiro na de cima, à esquerda.
+          /usr/bin/swift "$RUNNER_TEMP/mouse.swift" 0.70,0.45,0.70,0.58 0.68,0.68,0.85,0.68 0.15,0.30,0.15,0.42 || true
+          sleep 2
+          screencapture -x "$SAIDA/3e-mpr-linhas.png" || echo "captura falhou"
+          plugin_clicar "ROI Tools" "Volume de hematoma (A x B x C x 0,52)"
+          sleep 5
+          screencapture -x "$SAIDA/3f-mpr-resultado.png" || echo "captura falhou"
+          /usr/bin/osascript 2>&1 <<'EOF' | tee "$SAIDA/hematoma-mpr.txt" || true
+          tell application "System Events" to tell process "IsiX DICOM Viewer"
+            set saida to ""
+            repeat with w in (get windows)
+              set textos to {}
+              try
+                set textos to (get value of every static text of w)
+              end try
+              repeat with t in textos
+                try
+                  if (t as text) contains "ematoma" or (t as text) contains "MPR" then set saida to saida & (t as text) & linefeed
+                end try
+              end repeat
+            end repeat
+            return saida
+          end tell
+          EOF
+          grep -q "Hematoma medindo" "$SAIDA/hematoma-mpr.txt" && echo "HEMATOMA NO MPR DO ISIX" || echo "::warning::hematoma no MPR não conferiu"
+          clicar_isix "Fechar"
+
       - name: RM com exame anterior (protocolo de neuro ao chegar)
+        if: inputs.etapa != 'hematoma'
         run: |
           source "$RUNNER_TEMP/ui.sh"
           menu_clicar "Window" "Close All Viewers"
@@ -376,6 +449,7 @@ jobs:
           screencapture -x "$SAIDA/4-rm-protocolo.png" || echo "captura falhou"
 
       - name: Comparar com exame anterior
+        if: inputs.etapa != 'hematoma'
         run: |
           source "$RUNNER_TEMP/ui.sh"
           /usr/bin/osascript -e 'tell application "IsiX DICOM Viewer" to activate' || true
@@ -388,6 +462,7 @@ jobs:
           screencapture -x "$SAIDA/5-rm-comparacao.png" || echo "captura falhou"
 
       - name: Volumetria dentro do IsiX (fantoma de T1 volumétrico)
+        if: inputs.etapa != 'hematoma'
         run: |
           source "$RUNNER_TEMP/ui.sh"
           REGISTRO() { log show --last 6m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep "volumetria" || true; }
@@ -548,6 +623,7 @@ jobs:
             || echo "TEXTO NO FORMATO DO SABIN: NÃO VEIO"
 
       - name: Lesões no FLAIR dentro do IsiX (fantoma de FLAIR volumétrico)
+        if: inputs.etapa != 'hematoma'
         run: |
           source "$RUNNER_TEMP/ui.sh"
           REGISTRO() { log show --last 5m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep "lesões" || true; }
@@ -593,6 +669,7 @@ jobs:
             || echo "LESÕES NO TEXTO PARA O LAUDO: NÃO VEIO"
 
       - name: Botão do PACS simulado (link no formato do PACS do hospital)
+        if: inputs.etapa != 'hematoma'
         run: |
           source "$RUNNER_TEMP/ui.sh"
           menu_clicar "Window" "Close All Viewers"
@@ -625,6 +702,7 @@ jobs:
           log show --last 3m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep -i "exame recebido" || echo "complemento: nada sobre exame recebido"
 
       - name: Nomes das séries (lista para ensinar o NeuroLaudo)
+        if: inputs.etapa != 'hematoma'
         run: |
           source "$RUNNER_TEMP/ui.sh"
           /usr/bin/osascript -e 'tell application "IsiX DICOM Viewer" to activate' || true

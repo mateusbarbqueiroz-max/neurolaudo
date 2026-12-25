@@ -32,12 +32,14 @@ struct MeasuredLine: Sendable {
         let rois = try viewer.rois(slice: slice)
         guard rois.contains(where: { $0.kind == .line }) else { return [] }
         let geometry = try viewer.geometry(slice: slice)
-        return rois.compactMap { roi in
-            guard roi.kind == .line else { return nil }
-            let ends = endpoints(of: roi, geometry: geometry)
-            guard ends.count >= 2, let first = ends.first, let last = ends.last else { return nil }
-            return MeasuredLine(roi: roi, segment: Segment(start: first, end: last))
-        }
+        return rois.compactMap { measured($0, geometry: geometry) }
+    }
+
+    private static func measured(_ roi: IsiXROI, geometry: IsiXImageGeometry) -> MeasuredLine? {
+        guard roi.kind == .line else { return nil }
+        let ends = endpoints(of: roi, geometry: geometry)
+        guard ends.count >= 2, let first = ends.first, let last = ends.last else { return nil }
+        return MeasuredLine(roi: roi, segment: Segment(start: first, end: last))
     }
 
     /// Os pontos (ROI de ponto) do corte atual.
@@ -138,7 +140,34 @@ struct MeasuredLine: Sendable {
         return [front] + open.filter { $0.id != front.id && ReportCommands.study(of: $0) == study }
     }
 
-    typealias HematomaLine = (line: MeasuredLine, viewer: IsiXViewer)
+    /// Uma linha candidata a eixo do hematoma, de um corte de uma série ou de um plano de uma janela de MPR.
+    struct HematomaLine {
+        var line: MeasuredLine
+        /// A janela da série; `nil` no MPR, onde o IsiX não deixa mudar o nome da linha.
+        var viewer: IsiXViewer?
+        /// A janela e o corte (ou o plano) em que a linha está.
+        var window: UUID
+        var cut: String
+    }
+
+    /// As linhas dos planos à mostra nas janelas de reconstrução (MPR) abertas a partir destas séries.
+    static func reconstructionLines(in windows: [IsiXMPRWindow], from viewers: [IsiXViewer]) -> (lines: [HematomaLine], report: [String]) {
+        var found: [HematomaLine] = []
+        var report: [String] = []
+        for window in windows {
+            guard let snapshot = try? window.snapshot(), viewers.contains(where: { $0.id == snapshot.source }) else { continue }
+            var count = 0
+            for plane in snapshot.planes where plane.isInteractive {
+                for roi in plane.measurements where !otherMeasureNames.contains(roi.name) {
+                    guard let line = measured(roi, geometry: plane.geometry) else { continue }
+                    count += 1
+                    found.append(HematomaLine(line: line, viewer: nil, window: window.id, cut: "plano \(plane.index)"))
+                }
+            }
+            report.append("janela de reconstrução (MPR): \(count)")
+        }
+        return (found, report)
+    }
 
     /// Os nomes que os outros comandos dão às suas linhas: não são eixos de hematoma.
     static let otherMeasureNames: Set<String> = ["Cornos frontais", "Crânio (interno)", "Corpo caloso (AP)", "Espessura",
@@ -146,9 +175,10 @@ struct MeasuredLine: Sendable {
 
     /// As três linhas do hematoma, na ordem A, B, C: A e B são as do mesmo corte, e C a do outro.
     ///
-    /// Valem, na ordem: as três selecionadas, as três únicas dos cortes atuais, as três únicas das séries abertas. A
+    /// Valem, na ordem: as três selecionadas, as três únicas à mostra (cortes atuais e planos do MPR), as três únicas
+    /// do MPR, as três únicas de tudo o que está aberto. A
     /// procura vai além do corte atual porque, numa janela dividida em quadros, o IsiX só informa o do quadro selecionado.
-    static func hematomaLines(in viewers: [IsiXViewer]) throws -> [HematomaLine] {
+    static func hematomaLines(in viewers: [IsiXViewer], reconstructions: [IsiXMPRWindow] = []) throws -> [HematomaLine] {
         var all: [HematomaLine] = []
         var current: [HematomaLine] = []
         var report: [String] = []
@@ -162,26 +192,30 @@ struct MeasuredLine: Sendable {
             for slice in 0..<series.sliceCount {
                 for line in (try? lines(in: viewer, slice: slice)) ?? [] where !otherMeasureNames.contains(line.roi.name) {
                     count += 1
+                    let item = HematomaLine(line: line, viewer: viewer, window: viewer.id.rawValue, cut: "\(line.roi.phase)/\(slice)")
                     // A mesma série aberta em duas janelas mostra a mesma linha duas vezes: conta uma só.
-                    if let twin = all.firstIndex(where: { $0.viewer.id != viewer.id && sameLine($0.line.segment, line.segment) }) {
-                        if line.roi.isSelected, !all[twin].line.roi.isSelected { all[twin] = (line, viewer) }
+                    if let twin = all.firstIndex(where: { $0.window != item.window && isSame($0, item) }) {
+                        if line.roi.isSelected, !all[twin].line.roi.isSelected { all[twin] = item }
                     } else {
-                        all.append((line, viewer))
+                        all.append(item)
                     }
-                    if slice == series.currentSlice, !current.contains(where: { sameLine($0.line.segment, line.segment) }) {
-                        current.append((line, viewer))
-                    }
+                    if slice == series.currentSlice, !current.contains(where: { isSame($0, item) }) { current.append(item) }
                 }
             }
             report.append("«\(series.seriesDescription ?? "série sem nome")»: \(count)")
         }
+        let mpr = reconstructionLines(in: reconstructions, from: viewers)
+        report += mpr.report
+        // O MPR pode mostrar uma linha que já está na série de origem: vale a da série, que aceita o nome.
+        all += mpr.lines.filter { item in !all.contains { isSame($0, item) } }
+        current += mpr.lines.filter { item in !current.contains { isSame($0, item) } }
         let selected = all.filter { $0.line.roi.isSelected }
-        guard let chosen = [selected, current, all].first(where: { $0.count == 3 }) else {
+        guard let chosen = [selected, current, mpr.lines, all].first(where: { $0.count == 3 }) else {
             throw MeasureError.needsThreeLines(found: all.count, windows: report)
         }
         let longestFirst = chosen.sorted { $0.line.segment.lengthMM > $1.line.segment.lengthMM }
         func sameSlice(_ x: HematomaLine, _ y: HematomaLine) -> Bool {
-            x.viewer.id == y.viewer.id && x.line.roi.slice == y.line.roi.slice && x.line.roi.phase == y.line.roi.phase
+            x.window == y.window && x.cut == y.cut
         }
         for item in longestFirst {
             let together = longestFirst.filter { sameSlice($0, item) }
@@ -190,15 +224,21 @@ struct MeasuredLine: Sendable {
         return longestFirst
     }
 
+    private static func isSame(_ a: HematomaLine, _ b: HematomaLine) -> Bool {
+        a.line.roi.id == b.line.roi.id || sameLine(a.line.segment, b.line.segment)
+    }
+
     private static func sameLine(_ a: Segment, _ b: Segment) -> Bool {
         func near(_ p: Vec3, _ q: Vec3) -> Bool { (p - q).length < 0.1 }
         return (near(a.start, b.start) && near(a.end, b.end)) || (near(a.start, b.end) && near(a.end, b.start))
     }
 
-    static func hematoma(in viewers: [IsiXViewer]) throws -> MeasureOutcome {
-        let axes = try hematomaLines(in: viewers)
+    static func hematoma(in viewers: [IsiXViewer], reconstructions: [IsiXMPRWindow] = []) throws -> MeasureOutcome {
+        let axes = try hematomaLines(in: viewers, reconstructions: reconstructions)
         let result = try NeuroMeasures.hematoma(a: axes[0].line.segment, b: axes[1].line.segment, c: axes[2].line.segment)
-        for (item, name) in zip(axes, ["Hematoma A", "Hematoma B", "Hematoma C"]) { rename(item.line.roi, to: name, in: item.viewer) }
+        for (item, name) in zip(axes, ["Hematoma A", "Hematoma B", "Hematoma C"]) {
+            if let viewer = item.viewer { rename(item.line.roi, to: name, in: viewer) }
+        }
         return MeasureOutcome(title: "Volume de hematoma", text: result.summary,
                               entry: ReportEntry(kind: .hematoma, sentence: result.sentence, warning: result.warning,
                                                  styled: ClinicPhrases.hematoma(result)))

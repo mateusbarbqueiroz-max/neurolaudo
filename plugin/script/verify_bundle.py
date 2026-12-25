@@ -25,7 +25,7 @@ import sys
 
 API_VERSION = 1
 KIT = '@rpath/IsiXPluginKit.framework/Versions/A/IsiXPluginKit'
-CAPABILITIES = {'viewer.read', 'viewer.write', 'roi', 'database.read', 'database.import'}
+CAPABILITIES = {'viewer.read', 'viewer.write', 'viewer.mpr', 'roi', 'database.read', 'database.import'}
 LEGACY_KEYS = {'pluginType', 'MenuTitles', 'ToolbarNames', 'FileFormats', 'HorosCompatiblePlugin', 'Requirements'}
 LEGACY_FRAMEWORKS = re.compile(r'/(Horos|HorosAPI|OsiriXAPI|OsiriX Headers|OsiriX|HorosDCM)\.framework/')
 MINIMUM_SYSTEM = (15, 0)
