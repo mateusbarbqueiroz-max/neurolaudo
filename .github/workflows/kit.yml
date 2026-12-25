@@ -1,0 +1,32 @@
+# Busca o kit de complementos (IsiXPluginKit-SDK) da versão mais nova do IsiX e o
+# copia para a versão de teste `teste-isix`: a sessão do Claude não alcança os
+# arquivos do repositório do IsiX.
+name: Buscar o kit do IsiX
+
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Versão do IsiX (vazio: a mais nova)"
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  kit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISIX: ThalesMMS/IsiX-DICOM-Viewer-macOS
+      VERSAO: ${{ inputs.versao }}
+    steps:
+      - name: Buscar e publicar
+        run: |
+          gh api "repos/$ISIX/releases?per_page=12" --jq '.[] | .tag_name + " " + .published_at + " " + ([.assets[].name] | join(" | "))'
+          mkdir kit
+          gh release download ${VERSAO:+"$VERSAO"} --repo "$ISIX" --pattern 'IsiXPluginKit-SDK-*.zip' --dir kit
+          sha256sum kit/*
+          gh release upload teste-isix kit/* --clobber
