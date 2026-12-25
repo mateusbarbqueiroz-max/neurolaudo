@@ -290,11 +290,14 @@ abriria de novo o protocolo daquele exame).
 Não conferido: o PACS do hospital (aparelho, rede, AE Titles reais) e o OsiriX MD
 disputando o botão no mesmo Mac.
 
-## Linhas em duas vistas (24/12/2026)
+## Linhas em duas vistas (25/12/2026)
 
-- **Janela dividida em quadros.** Lido no código do IsiX: `rois()` e o corte atual
-  vêm só do quadro selecionado. Por isso o volume de hematoma procura as linhas em
-  todos os cortes das séries abertas do exame. Não conferido no IsiX com a janela dividida.
-- **Duas janelas (axial e coronal).** Conferido no IsiX do servidor Mac, com o fantoma:
-  o comando do menu leu as três linhas (2,8 x 2,0 x 2,4 cm, 7,0 mL).
-- **MPR.** As linhas ficam em outra janela, que o kit copiado em `plugin/SDK` não alcança.
+- **Duas janelas (axial e coronal).** Conferido no IsiX 6.1.8 do servidor Mac, com o fantoma: o comando do menu
+  leu as três linhas (2,8 x 2,0 x 2,4 cm, 7,0 mL).
+- **Janela 3D MPR.** Conferido no mesmo servidor, com linhas desenhadas com o mouse em dois planos: o comando leu as
+  três. O acesso (`mprWindows()`, permissão `viewer.mpr`) só existe do IsiX 6.1.8 em diante; por isso o complemento
+  exige essa versão e o instalador a confere. O IsiX não deixa mudar o nome das linhas do MPR. O 2D Orthogonal MPR
+  usa o mesmo acesso, mas não foi testado.
+- **Janela dividida em quadros.** Lido no código: os quadros são sempre da mesma série, e o IsiX só informa o corte
+  do quadro selecionado. O comando procura em todos os cortes. Não testado no IsiX.
+- **Kit.** `plugin/SDK` é o da versão 6.1.8, trazido por `kit.yml` (esta sessão não baixa do repositório do IsiX).

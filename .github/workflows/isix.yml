@@ -400,8 +400,8 @@ jobs:
           # A tecla L escolhe a ferramenta de comprimento.
           /usr/bin/osascript -e 'tell application "System Events" to keystroke "l"' || true
           sleep 2
-          # Dois eixos na vista da direita e o terceiro na de cima, à esquerda.
-          /usr/bin/swift "$RUNNER_TEMP/mouse.swift" 0.70,0.45,0.70,0.58 0.68,0.68,0.85,0.68 0.15,0.30,0.15,0.42 || true
+          # Dois eixos na vista da direita (coronal) e o terceiro, anteroposterior, na de baixo à esquerda (axial).
+          /usr/bin/swift "$RUNNER_TEMP/mouse.swift" 0.70,0.45,0.70,0.58 0.68,0.68,0.85,0.68 0.15,0.71,0.15,0.81 || true
           sleep 2
           screencapture -x "$SAIDA/3e-mpr-linhas.png" || echo "captura falhou"
           plugin_clicar "ROI Tools" "Volume de hematoma (A x B x C x 0,52)"
@@ -415,6 +415,9 @@ jobs:
               try
                 set textos to (get value of every static text of w)
               end try
+              try
+                set textos to textos & (get value of every static text of sheet 1 of w)
+              end try
               repeat with t in textos
                 try
                   if (t as text) contains "ematoma" or (t as text) contains "MPR" then set saida to saida & (t as text) & linefeed
@@ -424,7 +427,7 @@ jobs:
             return saida
           end tell
           EOF
-          grep -q "Hematoma medindo" "$SAIDA/hematoma-mpr.txt" && echo "HEMATOMA NO MPR DO ISIX" || echo "::warning::hematoma no MPR não conferiu"
+          grep "Hematoma medindo 11,[0-9] x 5,[0-9] x " "$SAIDA/hematoma-mpr.txt" && ! grep -q "Atenção" "$SAIDA/hematoma-mpr.txt" && echo "HEMATOMA NO MPR DO ISIX" || echo "::warning::hematoma no MPR não conferiu"
           clicar_isix "Fechar"
 
       - name: RM com exame anterior (protocolo de neuro ao chegar)

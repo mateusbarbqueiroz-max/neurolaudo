@@ -40,7 +40,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - `NeuroLaudo/Sources/Core`: cálculo puro, sem IsiX nem AppKit.
   - `NeuroLaudo/Sources/Glue`: usa o IsiXPluginKit; sem telas.
   - `NeuroLaudo/Sources/UI`: telas em AppKit; só compila em macOS.
-  - `SDK/`: kit do IsiX, copiado do modelo. Não editar.
+  - `SDK/`: kit do IsiX 6.1.8 (`kit.yml` busca um mais novo). Não editar. Trocar o kit pode exigir um IsiX mais novo:
+    ajustar `MINIMA` em `mac/instalar.sh`.
   - `LinuxCheck/`: imitação do kit, só para conferir e testar em Linux.
   - `script/`, `Config/`, `NeuroLaudo.xcodeproj`: do modelo de plugin do IsiX.
 - `engine/`: motor em Python.
@@ -66,7 +67,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
 - Compilar o complemento: só em macOS, `plugin/script/build.sh --configuration Release`.
 - Acionar testes no GitHub: `gh workflow run ARQUIVO.yml --ref main [-f chave=valor]` (sem `--ref` falha).
   `isix.yml`: complemento dentro do IsiX (roda sozinho toda segunda, com o IsiX mais novo; ver a
-  última rodada antes de mexer no complemento). `volumetria.yml -f onde=linux|miniatura|ambos|diagnostico|repeticao`:
+  última rodada antes de mexer no complemento); `-f etapa=hematoma` roda só o hematoma. `volumetria.yml -f onde=linux|miniatura|ambos|diagnostico|repeticao`:
   segmentação de verdade em exames públicos.
 - Ler o resultado: `gh api repos/DONO/REPO/actions/runs/ID/jobs` (passos), `.../actions/jobs/ID/logs`
   (registro) e os arquivos das versões `teste-isix` e `teste-volumetria` (baixar com `curl`).
