@@ -94,6 +94,9 @@ mão das medidas nesse Mac está em andamento.
   Mac, com o fantoma e um exame anterior dele no histórico: relatório com 3 páginas, frase da
   comparação no resumo, e a janela de texto longo com barra de rolagem funcionando.
 - Teste dentro do IsiX roda sozinho toda segunda-feira, com a versão mais nova do IsiX.
+  Em 28/12/2026 a rodada agendada não tinha aparecido até 12h UTC (o GitHub atrasa; a de 21/12 saiu às 19h) e foi
+  acionada à mão: passou com o **IsiX 6.2.2** (medidas, hematoma em duas janelas e no 3D MPR, ASPECTS, volumetria e
+  lesões com motor de mentira, botão do PACS simulado). `lesoes.yml -f etapa=motor` passou em Linux e no Mac.
 
 - Aviso de segurança sobre a porta de comandos enviado pelo usuário ao autor do IsiX, por e-mail, em 20/11/2026.
 - IsiX 6.0.7 (20/11/2026) adotou as duas sugestões do aviso: links sem porta de rede, com opção própria, e porta de comandos atendendo só o próprio Mac de fábrica. Guia ajustado.
