@@ -1,0 +1,2 @@
+agora; "$RUNNER_TEMP/todas" | grep banco; log show --last 6m --style compact --predicate 'process == "IsiX DICOM Viewer" AND (subsystem CONTAINS "isis" OR eventMessage CONTAINS "aunch" OR eventMessage CONTAINS "front")' 2>/dev/null | grep -iE "window|janela|front|active|launch" | cut -c1-260 | tail -20
+echo "--- clique no ícone do Dock (reopen)"; osascript -e 'tell application "IsiX DICOM Viewer" to reopen' -e 'tell application "IsiX DICOM Viewer" to activate' 2>&1 | head -2; sleep 2; "$RUNNER_TEMP/todas" | grep banco
