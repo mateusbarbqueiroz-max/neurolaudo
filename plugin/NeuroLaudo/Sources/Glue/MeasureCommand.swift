@@ -62,7 +62,16 @@ import IsiXPluginKit
             ?? new(in: offScreen(scene.front), others: [], isActive: false, scene) { return outcome }
         throw PluginFailure("Desenhe a medida (tecla L e arraste) e aperte G de novo. Uma linha ou duas: tamanho de lesão. " + (isSpine(scene)
             ? "Uma linha em cada platô, no coronal ou no sagital, ou a ferramenta Ângulo de Cobb: Cobb."
-            : "Linha média e um ponto no septo: desvio. Cornos frontais e crânio: Evans. Ferramenta Ângulo (tecla A) no coronal: ângulo caloso."))
+            : "Linha média e um ponto no septo: desvio. Cornos frontais e crânio: Evans. Ferramenta Ângulo (tecla A) no coronal: ângulo caloso.")
+            + (scene.isReconstructionInFront ? " No MPR, a barra de espaço esconde os eixos, que prendem o clique." : ""))
+    }
+
+    /// Um ângulo em que faltou um clique. No MPR, o clique perto da linha de um eixo gira o eixo em vez de marcar o ponto: no ângulo
+    /// caloso, é o do vértice, na linha média.
+    private static func unfinished(_ mark: IsiXROI, _ scene: Scene) -> PluginFailure {
+        PluginFailure((mark.kind == .angle ? "Neste ângulo falta um ponto: são três cliques, com o vértice no segundo."
+            : "Neste ângulo de Cobb falta um ponto: são quatro cliques, dois em cada linha.") + (scene.isReconstructionInFront
+            ? " No MPR, o clique em cima de um eixo não marca: apague este, esconda os eixos com a barra de espaço e desenhe de novo." : ""))
     }
 
     private static func isSpine(_ scene: Scene) -> Bool { scene.regions().contains(.spine) }
@@ -77,7 +86,10 @@ import IsiXPluginKit
         if let last = angles.last(where: { $0.mark.roi.isSelected }) ?? (isLineLast ? nil : angles.last) {
             return try angle(last.mark, in: last.image, among: images + others, scene)
         }
-        guard let first = lines.first else { return nil }
+        guard let first = lines.first else {
+            if isActive, let mark = images.flatMap(\.unfinished).last { throw unfinished(mark, scene) }
+            return nil
+        }
         guard lines.allSatisfy({ $0.isBeside(first) }), let image = images.first(where: { $0.window == first.window && $0.cut == first.cut }) else {
             // Linhas em mais de uma imagem são os diâmetros de uma lesão.
             return lines.count <= 3 ? try lesion(ViewerMeasures.sameCutFirst(lines), number: scene.nextLesion) : nil

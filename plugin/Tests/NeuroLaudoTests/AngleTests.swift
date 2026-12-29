@@ -386,6 +386,41 @@ final class AngleTests: XCTestCase {
         }
     }
 
+    /// No MPR, um clique em cima da linha de um eixo (no caloso, o vértice) gira o eixo e não vira ponto.
+    func testAnAngleWithoutOneOfItsPointsSaysWhatIsMissing() throws {
+        try onMain { h in
+        let sagittal = h.addViewer(series: "t1"), coronal = h.addCoronal()
+        h.context.stubViewers.removeAll { $0.id == coronal.id }
+        openMPR(h, sagittal, coronal: [h.mark(coronal.stubGeometry, .angle, "Ângulo 1", [(110, 60), (170, 60)])], like: coronal)
+        h.desk.isReconstructionInFront = true
+        let problem = try h.problem(NeuroLaudoPlugin.Command.measure, viewer: sagittal)
+        XCTAssertTrue(problem.contains("falta um ponto"), problem)
+        XCTAssertTrue(problem.contains("barra de espaço"), problem)
+
+        // Na janela da série não há eixo a esconder.
+        h.context.stubMPRWindows = []
+        h.desk.isReconstructionInFront = false
+        h.addAngle(sagittal, [(110, 60), (140, 100)])
+        let plain = try h.problem(NeuroLaudoPlugin.Command.measure, viewer: sagittal)
+        XCTAssertTrue(plain.contains("falta um ponto"), plain)
+        XCTAssertFalse(plain.contains("barra de espaço"), plain)
+        sagittal.stubROIs = []
+        h.addCobb(sagittal, [(100, 100), (138, 111), (100, 191)])
+        let cobb = try h.problem(NeuroLaudoPlugin.Command.measure, viewer: sagittal)
+        XCTAssertTrue(cobb.contains("quatro cliques"), cobb)
+        }
+    }
+
+    func testTheHintInTheMPRTellsHowToHideTheAxes() throws {
+        try onMain { h in
+        let sagittal = h.addViewer(series: "t1"), coronal = h.addCoronal()
+        openMPR(h, sagittal, coronal: [], like: coronal)
+        XCTAssertFalse(try h.problem(NeuroLaudoPlugin.Command.measure, viewer: sagittal).contains("barra de espaço"))
+        h.desk.isReconstructionInFront = true
+        XCTAssertTrue(try h.problem(NeuroLaudoPlugin.Command.measure, viewer: sagittal).contains("barra de espaço"))
+        }
+    }
+
     func testTheHintFollowsTheRegion() throws {
         try onMain { h in
         let head = h.addViewer()
