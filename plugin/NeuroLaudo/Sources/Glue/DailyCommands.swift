@@ -696,14 +696,27 @@ extension NeuroLaudoPlugin {
         if finished.insert(study).inserted { dayCount?.add() }
         let today = dayCount?.today ?? 0
         let count = today == 1 ? "Hoje: 1 exame." : "Hoje: \(today) exames."
-        presenter?.show(MeasureOutcome(title: "Exame concluído", text: [text, text == nil ? nil : "", count].compactMap { $0 }.joined(separator: "\n"),
+        // O anterior fecha junto; outro exame do dia (a cervical de quem fez encéfalo e cervical) tem laudo próprio e fica.
+        let kept = stillToReport(besides: study), closing = samePatient(as: study).subtracting(kept)
+        let names = kept.compactMap { ReportCommands.examLabel($0, database: try? context?.database()) }
+        let note = kept.isEmpty ? nil : "Continua na tela: " + names.joined(separator: "; ") + "."
+        presenter?.show(MeasureOutcome(title: "Exame concluído",
+                                       text: [text, text == nil ? nil : "", count, note].compactMap { $0 }.joined(separator: "\n"),
                                        copyText: text ?? ""), in: nil)
-        let closing = samePatient(as: study)
         memory.conclude(closing)
         desk?.close(studies: closing)
         markDictated(study)
+        if let next = kept.first ?? studiesOnScreen().subtracting(closing).min() { tile(next) }
         PluginLog.note("exame concluído, \(today) hoje")
         desk?.returnToPreviousApp()
+    }
+
+    /// Os outros exames deste paciente que estão na tela e ainda não foram concluídos.
+    private func stillToReport(besides study: String) -> [String] {
+        guard let database = try? context?.database(), let mine = (try? database.study(withInstanceUID: study)) ?? nil else { return [] }
+        let others = samePatient(as: study).subtracting(finished).compactMap { (try? database.study(withInstanceUID: $0)) ?? nil }
+        return PriorStudies.pending(besides: StudyInfo(mine), among: others.filter { $0.state < Self.dictated }.map(StudyInfo.init))
+            .sorted { ($0.date ?? .distantPast, $0.uid) < ($1.date ?? .distantPast, $1.uid) }.map(\.uid)
     }
 
     /// «Ditado», na coluna Estado da lista de exames: 0 vazio, 1 não lido, 2 revisado, 3 ditado, 4 validado.

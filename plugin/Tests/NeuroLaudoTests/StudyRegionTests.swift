@@ -52,6 +52,23 @@ final class StudyRegionTests: XCTestCase {
         return SeriesInfo(uid: description, description: description, modality: modality, imageCount: 20, seriesNumber: nil, header: header)
     }
 
+    /// Exames do resto do corpo não são de neuro, mesmo com difusão nas séries ou angio no nome.
+    func testRestOfTheBody() {
+        for name in ["TC TORAX", "RM JOELHO DIREITO", "TC ABDOME TOTAL", "ANGIO TC DE ARTERIAS PULMONARES", "ANGIO TC DA AORTA ABDOMINAL", "RM DAS MAMAS",
+                     "ANGIO-TC DE MEMBROS INFERIORES", "RM QUADRIL", "RM DO PE ESQUERDO", "RM DE PROSTATA", "ANGIOTOMOGRAFIA DE CORONARIAS"] {
+            XCTAssertEqual(regions(name), [], name)
+            XCTAssertEqual(StudyRegion.regions(study: name, series: [s("AX DWI b800"), s("AX T2")]), [], name)
+        }
+        XCTAssertEqual(StudyRegion.regions(study: "RM 1.5T", series: [s("AX DWI b800", body: "ABDOMEN")]), [], "pela parte do corpo do cabeçalho")
+        XCTAssertEqual(regions("TC CRANIO, TORAX E ABDOME"), [.brain])
+        XCTAssertEqual(regions("ANGIO TC DE TRONCOS SUPRA-AORTICOS"), [.vessels])
+        XCTAssertEqual(regions("ANGIO TC DE AORTA E CAROTIDAS"), [.vessels])
+        XCTAssertEqual(regions("RM HIPOFISE"), [.sella], "HIP é quadril em inglês, e só a palavra inteira")
+        XCTAssertEqual(regions("RM PESCOCO"), [.neck])
+        XCTAssertEqual(regions("RM ARTICULACOES TEMPOROMANDIBULARES"), [.face])
+        XCTAssertEqual(StudyRegion.regions(study: "RM PERFUSAO", series: [s("AX DWI")]), [.brain], "PE é pé, e só a palavra inteira")
+    }
+
     /// Sem nome de exame que ajude: vale a parte do corpo do cabeçalho e, por fim, as sequências.
     func testFallbacks() {
         XCTAssertEqual(StudyRegion.regions(study: "RM 3T", series: [s("SAG T2", body: "LSPINE"), s("SAG T1", body: "LSPINE")]), [.spine])

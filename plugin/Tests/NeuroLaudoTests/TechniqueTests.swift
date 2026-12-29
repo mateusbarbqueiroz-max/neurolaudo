@@ -116,6 +116,66 @@ final class PriorExamTests: XCTestCase {
         XCTAssertEqual(PriorStudies.previous(of: now, among: [spine, both, brain])?.uid, "both")
     }
 
+    /// Cervical, torácica e lombar do mesmo paciente são três laudos: uma não é o exame anterior da outra.
+    func testPriorMustBeOfTheSameLevelOfTheSpine() {
+        let lumbar = study("lombar", 100, ["MR"], "RM COLUNA LOMBO-SACRA")
+        let cervical = study("cervical", 90, ["MR"], "RM COLUNA CERVICAL"), thoracic = study("toracica", 95, ["MR"], "RM DA COLUNA TORÁCICA")
+        XCTAssertNil(PriorStudies.previous(of: lumbar, among: [cervical, thoracic]))
+        XCTAssertNil(PriorStudies.mentioned(for: lumbar, among: [cervical, thoracic]))
+        XCTAssertNil(PriorStudies.sides(front: cervical, among: [lumbar, cervical], reading: ["lombar"]), "o link da cervical não vira par da lombar")
+        XCTAssertEqual(PriorStudies.previous(of: lumbar, among: [study("l", 5, ["MR"], "RM COLUNA LOMBAR"), cervical])?.uid, "l")
+        XCTAssertEqual(PriorStudies.previous(of: lumbar, among: [study("tl", 5, ["MR"], "RM COLUNA TORACO-LOMBAR"), cervical])?.uid, "tl")
+        XCTAssertEqual(PriorStudies.previous(of: lumbar, among: [study("total", 5, ["MR"], "RM COLUNA TOTAL")])?.uid, "total", "sem nível no nome, vale")
+        XCTAssertEqual(PriorStudies.previous(of: study("ec", 100, ["MR"], "RM ENCEFALO E COLUNA CERVICAL"), among: [study("e", 5, ["MR"], "RM ENCEFALO"),
+                                                                                                                     study("l", 50, ["MR"], "RM COLUNA LOMBAR")])?.uid, "e")
+    }
+
+    /// Angio arterial e venosa, do crânio e do pescoço: cada uma com a sua.
+    func testPriorAngioMustShowTheSameVessels() {
+        let venous = study("v", 100, ["MR"], "ANGIO RM VENOSA DE CRANIO")
+        XCTAssertNil(PriorStudies.previous(of: venous, among: [study("a", 90, ["MR"], "ANGIO RM ARTERIAL DE CRANIO"), study("b", 91, ["MR"], "ANGIO-RM INTRACRANIANA")]),
+                     "sem dizer a fase, a angio é arterial")
+        XCTAssertEqual(PriorStudies.previous(of: venous, among: [study("v0", 5, ["MR"], "ANGIORRESSONÂNCIA VENOSA INTRACRANIANA")])?.uid, "v0")
+        XCTAssertEqual(PriorStudies.previous(of: venous, among: [study("av", 5, ["MR"], "ANGIO RM ARTERIAL E VENOSA DE CRANIO")])?.uid, "av")
+        let neck = study("p", 100, ["CT"], "ANGIO TC DE CAROTIDAS E VERTEBRAIS")
+        XCTAssertNil(PriorStudies.previous(of: neck, among: [study("c", 90, ["CT"], "ANGIO TC ARTERIAL INTRACRANIANA")]))
+        XCTAssertEqual(PriorStudies.previous(of: neck, among: [study("cp", 5, ["CT"], "ANGIO TC DE CRANIO E PESCOCO")])?.uid, "cp")
+        XCTAssertEqual(PriorStudies.previous(of: neck, among: [study("t", 5, ["CT"], "ANGIO TC ARTERIAL")])?.uid, "t", "sem território no nome, vale")
+    }
+
+    /// O último exame do paciente pode ser de outra parte do corpo: não é o anterior do encéfalo.
+    func testPriorIsNotOfTheRestOfTheBody() {
+        let now = study("now", 100, ["CT"], "TC CRANIO")
+        let body = ["TC TORAX", "TC ABDOME TOTAL", "ANGIO TC DE ARTERIAS PULMONARES", "TC DE QUADRIL"].enumerated().map { study("c\($0)", 90, ["CT"], $1) }
+        XCTAssertNil(PriorStudies.previous(of: now, among: body))
+        XCTAssertNil(PriorStudies.mentioned(for: now, among: body))
+        XCTAssertEqual(PriorStudies.previous(of: now, among: body + [study("total", 5, ["CT"], "TC CRANIO, TORAX E ABDOME")])?.uid, "total")
+        XCTAssertNil(PriorStudies.previous(of: study("angio", 100, ["CT"], "ANGIO TC INTRACRANIANA"), among: body))
+        XCTAssertEqual(PriorStudies.previous(of: study("t", 100, ["CT"], "TC DE TORAX"), among: body)?.uid, "c0", "tórax com tórax")
+    }
+
+    /// Sem e com contraste, com dois números de acesso: é a mesma sessão. A TC de controle, horas depois, tem anterior.
+    func testTheSameSessionIsNotAPrior() {
+        let now = study("now", 100, ["CT"], "TC CRANIO COM CONTRASTE"), minute = 1.0 / 1_440
+        let without = study("sem", 100 - 20 * minute, ["CT"], "TC CRANIO"), morning = study("manha", 100 - 300 * minute, ["CT"], "TC CRANIO")
+        XCTAssertNil(PriorStudies.previous(of: now, among: [without]))
+        XCTAssertNil(PriorStudies.sides(front: without, among: [now, without], reading: ["now"]))
+        XCTAssertEqual(PriorStudies.previous(of: now, among: [without, morning])?.uid, "manha")
+    }
+
+    /// Os outros exames do paciente que ainda pedem laudo, quando um deles é concluído.
+    func testExamsStillToBeReported() {
+        let minute = 1.0 / 1_440, noon = 100.5, now = study("now", noon, ["MR"], "RM ENCEFALO")
+        func left(_ others: StudyInfo...) -> [String] { PriorStudies.pending(besides: now, among: others + [now]).map(\.uid) }
+        XCTAssertEqual(left(study("cervical", noon + 30 * minute, ["MR"], "RM COLUNA CERVICAL"), study("angio", noon - 30 * minute, ["MR"], "ANGIO RM ARTERIAL"),
+                            study("tc", noon - 200 * minute, ["CT"], "TC CRANIO")), ["cervical", "angio", "tc"], "do mesmo dia, outra parte ou modalidade")
+        XCTAssertEqual(left(study("perfusao", noon - 10 * minute, ["MR"], "RM ENCEFALO PERFUSAO")), ["perfusao"], "da mesma sessão")
+        XCTAssertEqual(left(study("cedo", noon - 400 * minute, ["MR"], "RM ENCEFALO")), [], "o de horas antes é o anterior")
+        XCTAssertEqual(left(study("antigo", 5, ["MR"], "RM ENCEFALO"), study("outro", 6, ["MR"], "RM COLUNA CERVICAL")), [], "os antigos vieram para consulta")
+        XCTAssertEqual(left(study("novo", 130, ["MR"], "RM ENCEFALO")), ["novo"], "o mais novo ainda não foi laudado")
+        XCTAssertEqual(left(StudyInfo(uid: "sem data", date: nil, modalities: ["MR"], description: "RM ENCEFALO")), [])
+    }
+
     /// Para a linha de exame anterior vale também outra modalidade da mesma região, se não houver da mesma.
     func testPriorForTheTextAcceptsAnotherModality() {
         let now = study("now", 100, ["MR"], "RM ENCEFALO")

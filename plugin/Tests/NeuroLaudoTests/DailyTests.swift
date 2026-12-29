@@ -70,6 +70,49 @@ final class DailyTests: XCTestCase {
         }
     }
 
+    /// Uma cervical do mesmo paciente do exame que se lê, `minutes` depois dele.
+    @MainActor private func addCervical(_ h: Harness, minutes: Double) throws {
+        let database = h.context.stubDatabase, now = try XCTUnwrap(database.stubStudies.firstIndex { $0.studyInstanceUID == "study-1" })
+        let noon = try XCTUnwrap(database.stubStudies[now].studyDate).addingTimeInterval(43_200)
+        database.stubStudies[now].studyDescription = "RM ENCEFALO"
+        database.stubStudies[now].studyDate = noon
+        database.stubStudies.append(IsiXStudy(stubUID: "cervical", patientID: "P1", studyDescription: "RM COLUNA CERVICAL",
+                                              studyDate: noon.addingTimeInterval(minutes * 60), modalities: ["MR"]))
+        database.stubSeries.append(IsiXSeries(stubUID: "c-t2", studyUID: "cervical", description: "t2_tse_sag", modality: "MR", imageCount: 15))
+    }
+
+    /// Crânio e cervical do mesmo dia são dois laudos: concluir um não pode tirar o outro da tela sem laudo.
+    func testFinishKeepsTheOtherExamOfTheDay() throws {
+        for minutes in [30.0, -30.0] {
+            try onMain { h in
+            try addCervical(h, minutes: minutes)
+            try open(h, "s1-t1", "s1-flair", "s1-dwi", "s1-adc", "s0-flair", "c-t2")
+            try h.context.stubRun(Command.finish, viewer: try viewer(h, "s1-t1"))
+            XCTAssertEqual(onScreen(h), ["c-t2"], "o anterior fecha, a cervical fica")
+            let text = try XCTUnwrap(h.presenter.shown.last?.text)
+            XCTAssertTrue(text.contains("Continua na tela: RM COLUNA CERVICAL"), text)
+            XCTAssertEqual(h.desk.requests.suffix(3), [.close(["study-1", "study-0"]), .tile, .previousApp], "o que fica ocupa a tela")
+            XCTAssertEqual(try state(h, "cervical"), 0)
+            // Concluída também a cervical, não sobra nada.
+            try h.context.stubRun(Command.finish, viewer: try viewer(h, "c-t2"))
+            XCTAssertTrue(onScreen(h).isEmpty)
+            XCTAssertEqual(h.plugin.dayCount?.today, 2)
+            }
+        }
+    }
+
+    /// O outro exame do dia, já concluído e aberto de novo só para ver, sai junto.
+    func testFinishClosesTheOtherExamOfTheDayIfItIsDone() throws {
+        try onMain { h in
+        try addCervical(h, minutes: 30)
+        try open(h, "c-t2")
+        try h.context.stubRun(Command.finish, viewer: try viewer(h, "c-t2"))
+        try open(h, "s1-t1", "s1-flair", "s1-dwi", "s1-adc", "c-t2")
+        try h.context.stubRun(Command.finish, viewer: try viewer(h, "s1-t1"))
+        XCTAssertTrue(onScreen(h).isEmpty)
+        }
+    }
+
     @MainActor private func state(_ h: Harness, _ study: String) throws -> Int? { try h.context.stubDatabase.study(withInstanceUID: study)?.state }
 
     /// Na lista do IsiX, a coluna Estado mostra o que já foi concluído.
