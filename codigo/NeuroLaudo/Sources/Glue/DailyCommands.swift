@@ -55,12 +55,25 @@ extension NeuroLaudoPlugin {
         let study = ReportCommands.study(of: viewer)
         let label = study.flatMap { ReportCommands.examLabel($0, database: try? context?.database()) }
         let note = ReportCommands.aspectsNote(ReportCommands.aspectsDestination(panel: study, front: study), label: label)
-        presenter?.showAspects(for: study, note: note) { [weak self] choice in
-            self?.aspectsChanged(choice, panelStudy: study, label: label) ?? ""
-        }
+        presenter?.showAspects(for: study, note: note, actions: AspectsActions(
+            changed: { [weak self] choice in
+                guard let self else { return "" }
+                return ReportCommands.aspectsNote(self.recordAspects(choice, panelStudy: study), label: label)
+            },
+            sentence: { [weak self] in $0.sentence(for: self?.clinic ?? .standard) },
+            done: { [weak self] choice in
+                guard let self else { return }
+                let destination = self.recordAspects(choice, panelStudy: study), sentence = choice.sentence(for: self.clinic)
+                // Se a pontuação não foi guardada no exame, o aviso diz por quê.
+                var isKept = false
+                if case .study = destination { isKept = true }
+                let text = isKept ? sentence : sentence + "\n" + ReportCommands.aspectsNote(destination, label: label)
+                self.presenter?.show(MeasureOutcome(title: "ASPECTS", text: text, copyText: sentence), in: nil)
+            }))
     }
 
-    private func aspectsChanged(_ choice: AspectsChoice?, panelStudy: String?, label: String?) -> String {
+    /// Guarda a pontuação no exame do painel, se ele ainda for o da frente.
+    private func recordAspects(_ choice: AspectsChoice?, panelStudy: String?) -> ReportCommands.AspectsDestination {
         let front = ReportCommands.study(of: try? context?.frontmostViewer())
         let destination = ReportCommands.aspectsDestination(panel: panelStudy, front: front)
         if case .study(let study) = destination {
@@ -71,7 +84,7 @@ extension NeuroLaudoPlugin {
             }
             refreshPanel()
         }
-        return ReportCommands.aspectsNote(destination, label: label)
+        return destination
     }
 
     func openScales(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {

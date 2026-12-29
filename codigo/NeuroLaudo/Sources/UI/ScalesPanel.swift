@@ -54,7 +54,8 @@ import AppKit
         let clear = NSButton(title: "Limpar", target: self, action: #selector(clear(_:)))
         let buttons = NSStackView(views: [done, clear])
         buttons.spacing = 12
-        let hint = NSTextField(labelWithString: "Teclado: número dá a nota e desce; ↑ ↓ mudam de linha; Apagar limpa a linha.")
+        let hint = NSTextField(wrappingLabelWithString: "Teclado: número dá a nota e desce; ↑ ↓ mudam de linha; Apagar limpa a linha; Enter copia e fecha.")
+        hint.preferredMaxLayoutWidth = 420
         hint.font = .systemFont(ofSize: 11)
         hint.textColor = .tertiaryLabelColor
         let stack = NSStackView(views: [grid, helpLabel, buttons, hint])
@@ -63,9 +64,7 @@ import AppKit
         stack.spacing = 12
         stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 14, right: 16)
         panel.contentView = stack
-        panel.setContentSize(stack.fittingSize)
-        panel.center()
-        panel.setFrameAutosaveName("NeuroLaudoEscalas")
+        panel.settle(name: "NeuroLaudoEscalas")
         panel.delegate = self
         panel.onKey = { [weak self] letter, code in self?.key(letter, code) ?? false }
     }

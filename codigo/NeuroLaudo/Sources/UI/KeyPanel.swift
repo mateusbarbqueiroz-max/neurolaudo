@@ -13,6 +13,22 @@ final class KeyPanel: NSPanel {
         isFloatingPanel = true
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
+        // A sala de laudo é escura.
+        appearance = NSAppearance(named: .darkAqua)
+    }
+
+    /// Do tamanho do conteúdo e, na primeira vez, embaixo à direita, para não cobrir a imagem que se está avaliando. Depois,
+    /// onde o usuário deixou.
+    func settle(name: String) {
+        contentView?.layoutSubtreeIfNeeded()
+        let size = contentView?.fittingSize ?? frame.size
+        setContentSize(size)
+        if let area = NSScreen.main?.visibleFrame { setFrameOrigin(NSPoint(x: area.maxX - frame.width - 20, y: area.minY + 20)) }
+        setFrameAutosaveName(name)
+        // A posição guardada traz também o tamanho de antes.
+        let top = NSPoint(x: frame.minX, y: frame.maxY)
+        setContentSize(size)
+        setFrameTopLeftPoint(top)
     }
 
     override var canBecomeKey: Bool { true }
