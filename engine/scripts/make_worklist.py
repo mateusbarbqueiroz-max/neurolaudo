@@ -1,0 +1,206 @@
+"""Gera um dia de trabalho de mentira: vários exames sintéticos, com nomes de série no estilo dos fabricantes.
+
+Uso: python engine/scripts/make_worklist.py pasta_saida [exame ...]
+Cada exame sai em uma pasta com o nome da chave em EXAMES. São fantomas: nenhum dado de paciente. Servem para
+testar protocolos de exibição, técnica do laudo e medidas; o contraste imita o de cada sequência, sem rigor.
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+import numpy as np
+from pydicom.dataset import Dataset, FileMetaDataset
+from pydicom.uid import CTImageStorage, ExplicitVRLittleEndian, MRImageStorage, SecondaryCaptureImageStorage, generate_uid
+
+AR, OSSO, BRANCA, CINZENTA, LIQUOR, LESAO, VASO, GORDURA = range(8)
+SP = 1.6                                                 # mm por voxel do volume de rótulos
+N = 128
+
+
+def _grade():
+    c = (np.arange(N) - (N - 1) / 2) * SP
+    return np.meshgrid(c, c, c, indexing="ij")           # Z, Y, X em mm (LPS: +x esquerda, +y posterior, +z cranial)
+
+
+def cranio(lesao: float = 1.0) -> np.ndarray:
+    Z, Y, X = _grade()
+    v = np.full(Z.shape, AR, np.uint8)
+    v[(X / 78) ** 2 + (Y / 95) ** 2 + (Z / 80) ** 2 <= 1] = GORDURA
+    v[(X / 74) ** 2 + (Y / 91) ** 2 + (Z / 76) ** 2 <= 1] = OSSO
+    dentro = (X / 69) ** 2 + (Y / 86) ** 2 + (Z / 71) ** 2
+    v[dentro <= 1] = LIQUOR
+    v[dentro <= 0.92] = CINZENTA
+    v[dentro <= 0.74] = BRANCA
+    for lado in (-1, 1):
+        v[((X - lado * 9) / 6) ** 2 + ((Y + 5) / 30) ** 2 + ((Z - 10) / 14) ** 2 <= 1] = LIQUOR
+    if lesao > 0:
+        v[((X + 38) / (14 * lesao)) ** 2 + ((Y - 10) / (10 * lesao)) ** 2 + ((Z - 8) / (12 * lesao)) ** 2 <= 1] = LESAO
+    return v
+
+
+def coluna() -> np.ndarray:
+    Z, Y, X = _grade()
+    v = np.full(Z.shape, AR, np.uint8)
+    v[(np.abs(X) <= 80) & (np.abs(Y) <= 90)] = GORDURA
+    corpo = (np.abs(X) <= 20) & (Y >= -30) & (Y <= 2)
+    fase = np.mod(Z, 36)
+    v[corpo & (fase < 27)] = BRANCA
+    v[corpo & (fase >= 27)] = CINZENTA
+    v[corpo & (fase >= 27) & (np.abs(Z - 32) < 8)] = LESAO                       # um disco diferente dos outros
+    v[(np.abs(X) <= 9) & (Y > 2) & (Y <= 18)] = LIQUOR
+    v[(X ** 2 + (Y - 10) ** 2) <= 4.5 ** 2] = CINZENTA
+    v[(np.abs(X) <= 22) & (Y > 18) & (Y <= 24)] = OSSO
+    return v
+
+
+def pescoco() -> np.ndarray:
+    """Dois tubos fazem de carótidas: calibre de 6 mm, com um trecho de 2,4 mm à direita (60 % pelo NASCET)."""
+    Z, Y, X = _grade()
+    v = np.full(Z.shape, AR, np.uint8)
+    v[(X / 70) ** 2 + (Y / 70) ** 2 <= 1] = GORDURA
+    v[(np.abs(X) <= 14) & (np.abs(Y - 20) <= 14)] = OSSO
+    for lado in (-1, 1):
+        raio = np.full(Z.shape, 3.0)
+        if lado == -1:
+            raio[np.abs(Z) <= 8] = 1.6
+        v[(X - lado * 30) ** 2 + (Y + 5) ** 2 <= raio ** 2] = VASO
+    return v
+
+
+# Valor de cada tecido em cada tipo de imagem, na ordem AR, OSSO, BRANCA, CINZENTA, LIQUOR, LESAO, VASO, GORDURA.
+CONTRASTES = {
+    "tc": [-1000, 1000, 32, 40, 6, 65, 45, -90], "tc+": [-1000, 1000, 36, 46, 6, 80, 320, -90],
+    "t1": [5, 30, 700, 520, 150, 380, 200, 900], "t1+": [5, 30, 720, 560, 150, 1000, 1000, 900],
+    "t2": [5, 30, 380, 520, 1000, 850, 100, 700], "flair": [5, 30, 430, 560, 80, 950, 200, 500],
+    "stir": [5, 60, 300, 380, 950, 900, 200, 60], "dwi": [5, 20, 330, 400, 120, 1000, 100, 60],
+    "adc": [0, 0, 780, 850, 2900, 420, 300, 200], "swi": [5, 20, 600, 640, 700, 150, 120, 500],
+    "tof": [5, 60, 200, 180, 40, 260, 1000, 260],
+}
+PLANOS = {"ax": ([1, 0, 0, 0, 1, 0], 0), "cor": ([1, 0, 0, 0, 0, -1], 1), "sag": ([0, 1, 0, 0, 0, -1], 2)}
+
+
+def _cortes(vol, plano, passo):
+    """Os cortes do volume no plano pedido, com a posição do primeiro pixel de cada um."""
+    o = -(N - 1) / 2 * SP
+    topo = (N - 1) / 2 * SP
+    salto = max(1, round(passo / SP))
+    for i in range(8, N - 8, salto):
+        c = o + i * SP
+        if plano == "ax":
+            yield vol[i], [o, o, c]
+        elif plano == "cor":
+            yield vol[::-1, i], [o, c, topo]
+        else:
+            yield vol[::-1, :, i], [c, o, topo]
+
+
+def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", nascimento="19580301", fabricante="SIEMENS",
+          campo=None, instituicao="CLINICA FANTOMA"):
+    """Grava um exame. Cada série: (descrição, contraste, plano, passo em mm, extras do cabeçalho)."""
+    estudo, quadro = generate_uid(), generate_uid()
+    rng = np.random.default_rng(3)
+    for numero, (descricao, contraste, plano, passo, extras) in enumerate(series, start=1):
+        uid = generate_uid()
+        pasta = os.path.join(out, f"{numero:02d}")
+        os.makedirs(pasta, exist_ok=True)
+        tabela = np.array(CONTRASTES[contraste], np.float32)
+        tc = contraste.startswith("tc")
+        cortes = list(_cortes(vol, plano, passo))
+        if extras.get("_um"):
+            cortes = cortes[len(cortes) // 2:][:1]
+        for k, (rotulos, posicao) in enumerate(cortes, start=1):
+            classe = CTImageStorage if tc else MRImageStorage
+            if extras.get("_captura"):
+                classe = SecondaryCaptureImageStorage
+            meta = FileMetaDataset()
+            meta.MediaStorageSOPClassUID = classe
+            meta.MediaStorageSOPInstanceUID = generate_uid()
+            meta.TransferSyntaxUID = ExplicitVRLittleEndian
+            ds = Dataset()
+            ds.file_meta = meta
+            ds.SOPClassUID, ds.SOPInstanceUID = classe, meta.MediaStorageSOPInstanceUID
+            ds.StudyInstanceUID, ds.SeriesInstanceUID, ds.FrameOfReferenceUID = estudo, uid, quadro
+            ds.PatientName, ds.PatientID, ds.PatientBirthDate, ds.PatientSex = f"FANTOMA^{nome}", ident, nascimento, sexo
+            ds.StudyDate, ds.StudyTime, ds.StudyDescription = data, "080000", exame
+            ds.AccessionNumber, ds.InstitutionName, ds.Manufacturer = ident + data[2:], instituicao, fabricante
+            ds.Modality, ds.SeriesDescription, ds.SeriesNumber, ds.InstanceNumber = modalidade, descricao, numero, k
+            ds.ImageType = ["ORIGINAL", "PRIMARY", "AXIAL" if plano == "ax" else "MPR"]
+            ds.ImagePositionPatient, ds.ImageOrientationPatient = [round(float(p), 3) for p in posicao], PLANOS[plano][0]
+            ds.PixelSpacing, ds.SliceThickness = [SP, SP], passo
+            if campo:
+                ds.MagneticFieldStrength = campo
+            for chave, valor in extras.items():
+                if not chave.startswith("_"):
+                    setattr(ds, chave, valor)
+            ds.Rows, ds.Columns = rotulos.shape
+            ds.SamplesPerPixel, ds.PhotometricInterpretation = 1, "MONOCHROME2"
+            ds.BitsAllocated, ds.BitsStored, ds.HighBit = 16, 16 if tc else 12, 15 if tc else 11
+            ds.PixelRepresentation = 1 if tc else 0
+            valores = tabela[rotulos] + rng.normal(0, 3 if tc else 14, rotulos.shape) * (rotulos != AR)
+            if tc:
+                ds.RescaleIntercept, ds.RescaleSlope, ds.WindowCenter, ds.WindowWidth = -1024, 1, 40, 80
+                ds.PixelData = (valores + 1024).astype(np.int16).tobytes()
+            else:
+                ds.PixelData = np.clip(valores, 0, 4095).astype(np.uint16).tobytes()
+            ds.save_as(os.path.join(pasta, f"IM{k:04d}.dcm"), enforce_file_format=True)
+
+
+GD = {"ContrastBolusAgent": "GADOLINIO"}
+IODO = {"ContrastBolusAgent": "IODO"}
+RM_SIEMENS = [
+    ("localizer", "t1", "sag", 30, {}), ("ep2d_diff_3scan_trace_p2_TRACEW", "dwi", "ax", 5, {}),
+    ("ep2d_diff_3scan_trace_p2_ADC", "adc", "ax", 5, {}), ("t2_tirm_tra_dark-fluid", "flair", "ax", 5, {}),
+    ("t2_tse_tra_512", "t2", "ax", 5, {}), ("SWI_Images", "swi", "ax", 5, {}), ("t1_mprage_sag_p2_iso", "t1", "sag", 1.6, {}),
+    ("t1_mprage_sag_p2_iso_GD", "t1+", "sag", 1.6, GD),
+]
+RM_GE = [
+    ("3-pl Loc", "t1", "sag", 30, {}), ("Ax DWI b1000", "dwi", "ax", 5, {}), ("ADC (10^-6 mm2/s)", "adc", "ax", 5, {}),
+    ("Ax T2 FLAIR FS", "flair", "ax", 5, {}), ("Ax T2 PROPELLER", "t2", "ax", 5, {}), ("Ax SWAN", "swi", "ax", 5, {}),
+    ("Sag T1 FLAIR", "t1", "sag", 5, {}),
+]
+EXAMES = {
+    "tc-cranio": dict(vol=cranio, modalidade="CT", nome="TC CRANIO", ident="PL01", exame="TC CRANIO", data="20261229", series=[
+        ("Topograma 0.6 T20s", "tc", "cor", 5, {"_um": True}), ("Cranio 5.0 H31s", "tc", "ax", 5, {"ConvolutionKernel": "H31s"}),
+        ("Cranio 1.0 H31s", "tc", "ax", 1.6, {"ConvolutionKernel": "H31s"}), ("Cranio 1.0 H60s", "tc", "ax", 1.6, {"ConvolutionKernel": "H60s"}),
+        ("Cor 3.0", "tc", "cor", 3.2, {}), ("Sag 3.0", "tc", "sag", 3.2, {}), ("Patient Protocol", "tc", "ax", 5, {"_um": True, "_captura": True})]),
+    "tc-cranio-anterior": dict(vol=lambda: cranio(0.7), modalidade="CT", nome="TC CRANIO", ident="PL01", exame="TC CRANIO", data="20261110", series=[
+        ("Cranio 5.0 H31s", "tc", "ax", 5, {}), ("Osso 1.0 H60s", "tc", "ax", 1.6, {})]),
+    "tc-avc": dict(vol=pescoco, modalidade="CT", nome="AVC", ident="PL02", exame="ANGIO TC ARTERIAL CERVICAL E INTRACRANIANA", data="20261229",
+                   fabricante="GE MEDICAL SYSTEMS", series=[
+        ("SCOUT", "tc", "cor", 5, {"_um": True}), ("AX CRANIO SEM CONTRASTE", "tc", "ax", 5, {}), ("ANGIO 0.6", "tc+", "ax", 1.6, IODO),
+        ("MIP AX 10mm", "tc+", "ax", 10, IODO), ("MIP COR", "tc+", "cor", 10, IODO), ("MIP SAG", "tc+", "sag", 10, IODO), ("Dose Report", "tc", "ax", 5, {"_um": True, "_captura": True})]),
+    "rm-encefalo": dict(vol=cranio, modalidade="MR", nome="RM ENCEFALO", ident="PL03", exame="RM ENCEFALO", data="20261229", campo=3, series=RM_SIEMENS),
+    "rm-encefalo-anterior": dict(vol=lambda: cranio(0.6), modalidade="MR", nome="RM ENCEFALO", ident="PL03", exame="RM ENCEFALO", data="20260110",
+                                 campo=1.5, fabricante="GE MEDICAL SYSTEMS", series=RM_GE),
+    "rm-lombar": dict(vol=coluna, modalidade="MR", nome="RM LOMBAR", ident="PL04", exame="RM COLUNA LOMBAR", data="20261229", campo=1.5, series=[
+        ("localizer", "t1", "sag", 30, {}), ("t2_tse_sag", "t2", "sag", 5, {}), ("t1_tse_sag", "t1", "sag", 5, {}),
+        ("t2_tirm_sag", "stir", "sag", 5, {}), ("t2_tse_tra", "t2", "ax", 5, {}), ("t1_tse_tra", "t1", "ax", 5, {})]),
+    "rm-cervical": dict(vol=coluna, modalidade="MR", nome="RM CERVICAL", ident="PL05", exame="RESSONANCIA MAGNETICA DA COLUNA CERVICAL", data="20261229",
+                        campo=3, fabricante="GE MEDICAL SYSTEMS", series=[
+        ("Sag T2 FSE", "t2", "sag", 5, {}), ("Sag T1 FSE", "t1", "sag", 5, {}), ("Sag STIR", "stir", "sag", 5, {}), ("Ax T2 FSE", "t2", "ax", 5, {}),
+        ("Ax MERGE", "t2", "ax", 5, {}), ("Sag T1 FSE +C", "t1+", "sag", 5, GD)]),
+    "rm-hipofise": dict(vol=cranio, modalidade="MR", nome="RM HIPOFISE", ident="PL06", exame="RM SELA TURCICA", data="20261229", campo=3, series=[
+        ("t1_tse_sag", "t1", "sag", 3.2, {}), ("t1_tse_cor", "t1", "cor", 3.2, {}), ("t2_tse_cor", "t2", "cor", 3.2, {}),
+        ("t1_tse_cor_dinamico", "t1+", "cor", 3.2, GD), ("t1_tse_cor_GD", "t1+", "cor", 3.2, GD), ("t1_tse_sag_GD", "t1+", "sag", 3.2, GD)]),
+    "angio-rm": dict(vol=pescoco, modalidade="MR", nome="ANGIO RM", ident="PL07", exame="ANGIO RM ARTERIAL CEREBRAL", data="20261229", campo=3, series=[
+        ("TOF_3D_multi-slab", "tof", "ax", 1.6, {}), ("TOF_3D_multi-slab_MIP_COR", "tof", "cor", 10, {}), ("TOF_3D_multi-slab_MIP_SAG", "tof", "sag", 10, {})]),
+    "tc-lombar": dict(vol=coluna, modalidade="CT", nome="TC LOMBAR", ident="PL08", exame="TC COLUNA LOMBO-SACRA", data="20261229", series=[
+        ("AX PARTES MOLES", "tc", "ax", 3.2, {}), ("AX OSSO", "tc", "ax", 1.6, {}), ("SAG OSSO", "tc", "sag", 3.2, {}), ("COR OSSO", "tc", "cor", 3.2, {})]),
+    "tc-face": dict(vol=cranio, modalidade="CT", nome="TC FACE", ident="PL09", exame="TC SEIOS DA FACE", data="20261229", series=[
+        ("AX OSSO 1.0", "tc", "ax", 1.6, {}), ("COR OSSO 1.0", "tc", "cor", 1.6, {}), ("AX PARTES MOLES 3.0", "tc", "ax", 3.2, {}), ("SAG OSSO 1.0", "tc", "sag", 1.6, {})]),
+}
+
+
+def main(argv: list[str]) -> None:
+    out, pedidos = argv[0], argv[1:] or list(EXAMES)
+    for chave in pedidos:
+        exame = dict(EXAMES[chave])
+        vol = exame.pop("vol")()
+        series = exame.pop("series")
+        grava(os.path.join(out, chave), vol, series, **exame)
+        print(f"{chave}: {len(series)} séries")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

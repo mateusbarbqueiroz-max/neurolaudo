@@ -1,0 +1,158 @@
+# Auxiliares de tela dos testes no servidor Mac: menus, janelas, capturas e registro do complemento.
+# Uso: source mac/teste/ui.sh (o programa `rato`, de rato.swift, precisa estar compilado em $RATO).
+RATO="${RATO:-${RUNNER_TEMP:-/tmp}/rato}"
+rato() { "$RATO" "$@"; }
+frente() { /usr/bin/osascript -e 'tell application "IsiX DICOM Viewer" to activate' >/dev/null 2>&1 || true; }
+foto() { screencapture -x -t jpg "${1:-tela}.jpg" || echo "captura falhou"; }
+teclar() { /usr/bin/osascript -e "tell application \"System Events\" to keystroke \"$1\"${2:+ using {$2}}" 2>&1 || true; }
+registro() { log show --last "${1:-1m}" --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep -v "^Timestamp" | sed 's/^.*isixplugin[^ ]* *//' || true; }
+
+# Aceita os avisos do macOS (fora do IsiX).
+permitir() {
+  /usr/bin/osascript 2>&1 <<'EOF' || true
+tell application "System Events"
+  set achados to {}
+  repeat with p in (every process)
+    try
+      if (name of p as text) is not "IsiX DICOM Viewer" then
+        repeat with w in (every window of p)
+          repeat with nome in {"Allow", "Permitir", "OK"}
+            try
+              if exists (button (nome as text) of w) then
+                click button (nome as text) of w
+                set end of achados to ((name of p as text) & ": " & (nome as text))
+              end if
+            end try
+          end repeat
+        end repeat
+      end if
+    end try
+  end repeat
+  return achados
+end tell
+EOF
+}
+
+# Janelas do IsiX, com textos e botões de cada uma e das folhas presas nelas.
+janelas() {
+  /usr/bin/osascript 2>&1 <<'EOF' || true
+tell application "System Events"
+  if not (exists process "IsiX DICOM Viewer") then return "processo do IsiX não encontrado"
+  tell process "IsiX DICOM Viewer"
+    set saida to "janelas do IsiX: " & (count of windows) & linefeed
+    repeat with w in windows
+      set saida to saida & "- " & (name of w as text) & linefeed
+      try
+        set saida to saida & "    textos: " & (value of every static text of w as text) & linefeed
+      end try
+      try
+        set saida to saida & "    botões: " & (name of every button of w as text) & linefeed
+      end try
+      try
+        repeat with s in (sheets of w)
+          set saida to saida & "    folha, textos: " & (value of every static text of s as text) & linefeed
+          set saida to saida & "    folha, botões: " & (name of every button of s as text) & linefeed
+        end repeat
+      end try
+    end repeat
+    return saida
+  end tell
+end tell
+EOF
+}
+
+# Clica em um botão de uma janela (ou folha) do IsiX.
+clicar_isix() {
+  /usr/bin/osascript - "$1" 2>&1 <<'EOF' || true
+on run argv
+  set alvo to item 1 of argv
+  tell application "System Events" to tell process "IsiX DICOM Viewer"
+    repeat with w in windows
+      try
+        if exists (button alvo of w) then
+          click button alvo of w
+          return "clicado: " & alvo
+        end if
+      end try
+      try
+        repeat with s in (sheets of w)
+          if exists (button alvo of s) then
+            click button alvo of s
+            return "clicado na folha: " & alvo
+          end if
+        end repeat
+      end try
+    end repeat
+  end tell
+  return "botão não encontrado: " & alvo
+end run
+EOF
+}
+
+# Clica em um caminho de menu: menu "Janela" "Fechar todos os visualizadores". Cada nível aceita "pt|en".
+menu() {
+  /usr/bin/osascript - "$@" 2>&1 <<'EOF' || true
+on achar(donos, nomes)
+  set AppleScript's text item delimiters to "|"
+  set partes to text items of nomes
+  tell application "System Events"
+    repeat with n in partes
+      if exists (menu item (n as text) of donos) then return menu item (n as text) of donos
+    end repeat
+  end tell
+  error "sem o item: " & nomes
+end achar
+on run argv
+  set AppleScript's text item delimiters to "|"
+  set barras to text items of (item 1 of argv)
+  tell application "System Events" to tell process "IsiX DICOM Viewer"
+    set atual to missing value
+    repeat with b in barras
+      if exists (menu bar item (b as text) of menu bar 1) then set atual to menu 1 of menu bar item (b as text) of menu bar 1
+    end repeat
+    if atual is missing value then return "sem o menu: " & (item 1 of argv)
+    repeat with i from 2 to count of argv
+      set alvo to my achar(atual, item i of argv)
+      if i is (count of argv) then
+        if not (enabled of alvo) then return "item desligado: " & (item i of argv)
+        click alvo
+        return "menu: " & (item i of argv)
+      end if
+      set atual to menu 1 of alvo
+    end repeat
+  end tell
+end run
+EOF
+}
+filtros() { menu "Plug-ins|Plugins" "Filtros de imagem|Image Filters" "$1"; }
+medidas() { menu "Plug-ins|Plugins" "Ferramentas de ROI|ROI Tools" "$1"; }
+exames() { menu "Plug-ins|Plugins" "Banco de dados|Database" "$1"; }
+outros() { menu "Plug-ins|Plugins" "Outros|Others" "$1"; }
+fechar_tudo() { menu "Janela|Window" "Fechar todos os visualizadores|Close All Viewers"; }
+lado_a_lado() { menu "Janela|Window" "Janelas do visualizador 2D lado a lado|Tile 2D Viewer Windows"; }
+
+# Itens de um submenu do menu Plugins, com o atalho de cada um.
+menus() {
+  /usr/bin/osascript 2>&1 <<'EOF' || true
+tell application "System Events" to tell process "IsiX DICOM Viewer"
+  set saida to ""
+  repeat with b in {"Plug-ins", "Plugins"}
+    if exists (menu bar item (b as text) of menu bar 1) then
+      repeat with mi in (get menu items of menu 1 of menu bar item (b as text) of menu bar 1)
+        set saida to saida & (name of mi as text) & linefeed
+        try
+          repeat with s in (get menu items of menu 1 of mi)
+            set tecla to ""
+            try
+              set tecla to (value of attribute "AXMenuItemCmdChar" of s as text) & "/" & (value of attribute "AXMenuItemCmdModifiers" of s as text)
+            end try
+            set saida to saida & "    " & (name of s as text) & "   [" & tecla & "]" & linefeed
+          end repeat
+        end try
+      end repeat
+    end if
+  end repeat
+  return saida
+end tell
+EOF
+}

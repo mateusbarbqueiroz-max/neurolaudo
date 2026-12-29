@@ -1,0 +1,71 @@
+# Mesa de leitura: deixa o IsiX aberto em um servidor Mac do GitHub, em português, com os exames sintéticos de
+# engine/scripts/make_worklist.py, e executa um a um os passos (NNN.sh) que chegam ao ramo `mesa`. Serve para o Claude
+# usar o programa de verdade enquanto o usuário não tem o Mac. As saídas vão para a versão de teste `mesa`.
+# Acionado à mão. Termina com um passo que crie o arquivo "fim", ou depois de 25 minutos sem passo novo.
+name: Mesa de leitura (macOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      exames:
+        description: "exames a gerar (vazio: todos)"
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mesa
+
+jobs:
+  mesa:
+    runs-on: xcode-27
+    timeout-minutes: 170
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar
+        run: |
+          swiftc -O -o "$RUNNER_TEMP/rato" mac/teste/rato.swift && "$RUNNER_TEMP/rato" telas
+          REPO=ThalesMMS/IsiX-DICOM-Viewer-macOS
+          NOME="$(gh api "repos/$REPO/releases/latest" --jq '[.assets[].name | select(test("apple.?silicon|arm64"; "i")) | select(endswith(".zip")) | select(test("dsym|sdk|symbols"; "i") | not)] | first')"
+          echo "IsiX: $NOME"
+          mkdir -p "$RUNNER_TEMP/isix"
+          gh release download --repo "$REPO" --pattern "$NOME" --dir "$RUNNER_TEMP/isix"
+          ditto -x -k "$RUNNER_TEMP/isix/$NOME" "$RUNNER_TEMP/isix/aberto"
+          APP="$(find "$RUNNER_TEMP/isix/aberto" -maxdepth 3 -name '*.app' | head -1)"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          ISIX_APP="$APP" bash mac/instalar.sh
+          gh release view mesa >/dev/null 2>&1 || gh release create mesa --title "Mesa de leitura (temporária)" \
+            --notes "Saídas dos passos da mesa de leitura. Só exames sintéticos." --prerelease --latest=false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Exames sintéticos e PACS de teste
+        run: |
+          python -m pip install --quiet numpy pydicom pynetdicom
+          python engine/scripts/make_worklist.py "$RUNNER_TEMP/exames" ${{ inputs.exames }}
+
+      - name: Passos
+        run: |
+          source mac/teste/ui.sh
+          export APP EXAMES="$RUNNER_TEMP/exames" BANCO="$RUNNER_TEMP/banco" RAIZ="$GITHUB_WORKSPACE"
+          mkdir -p "$BANCO" "$RUNNER_TEMP/passos" && cd "$RUNNER_TEMP/passos"
+          git init -q . && git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY"
+          n=0; ultimo=$SECONDS
+          while [ ! -f fim ] && [ $((SECONDS - ultimo)) -lt 1500 ]; do
+            git fetch -q --depth 1 origin mesa 2>/dev/null && git checkout -q -f FETCH_HEAD 2>/dev/null
+            passo="$(printf %03d $((n + 1)))"
+            if [ ! -f "$passo.sh" ]; then sleep 2; continue; fi
+            n=$((n + 1)); ultimo=$SECONDS
+            saida="$RUNNER_TEMP/saida/$passo"; mkdir -p "$saida"
+            ( cd "$saida" && perl -e 'alarm shift; exec @ARGV' 900 bash -c "source '$RAIZ/mac/teste/ui.sh'; source '$RUNNER_TEMP/passos/$passo.sh'" > saida.txt 2>&1 )
+            [ -s "$saida/saida.txt" ] || echo "(sem texto)" > "$saida/saida.txt"
+            ditto -c -k "$saida" "$RUNNER_TEMP/$passo.zip"
+            gh release upload mesa "$RUNNER_TEMP/$passo.zip" --clobber --repo "$GITHUB_REPOSITORY" && echo "passo $passo: $((SECONDS - ultimo)) s"
+          done
+          echo "fim da mesa depois de $n passo(s)"
