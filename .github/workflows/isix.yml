@@ -276,6 +276,13 @@ jobs:
           sleep 2
           echo "--- técnica e exame anterior:"; pbpaste | head -c 500; echo
           pbpaste | grep -q "ressonância" && echo "TÉCNICA COPIADA: OK" || echo "::warning::a técnica não foi copiada"
+          # O painel fixo: as imagens ficam ao lado dele, e não embaixo.
+          teclar n; sleep 0.4; teclar n
+          sleep 4
+          screencapture -x "$SAIDA/5a-painel.png" || echo "captura falhou"
+          ao_lado && echo "IMAGENS AO LADO DO PAINEL: OK" || echo "::warning::o painel cobre as imagens"
+          teclar n; sleep 0.4; teclar n
+          sleep 3
           # Com série por abrir, o primeiro N X avisa e o segundo conclui.
           for i in 1 2; do teclar n; sleep 0.4; teclar x; sleep 2; done
           screencapture -x "$SAIDA/5b-concluido.png" || echo "captura falhou"

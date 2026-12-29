@@ -132,6 +132,15 @@ outros() { menu "Plug-ins|Plugins" "Outros|Others" "$1"; }
 fechar_tudo() { menu "Janela|Window" "Fechar todos os visualizadores|Close All Viewers"; }
 lado_a_lado() { menu "Janela|Window" "Janelas do visualizador 2D lado a lado|Tile 2D Viewer Windows"; }
 
+# O painel fixo está à mostra e nenhuma janela de imagem passa por baixo dele (painel encostado à direita)?
+ao_lado() {
+  rato janelas | awk -F ' [|] ' '
+    { split($3, p, /[, x]/) }
+    $1 == "NeuroLaudo" { painel = p[1] }
+    $2 == "camada 0" && p[3] >= 140 && p[4] >= 200 && $1 !~ /myWindow/ { d = p[1] + p[3]; if (d > direita) direita = d }
+    END { print "imagens até " direita ", painel a partir de " painel; exit !(painel > 0 && direita > 0 && direita <= painel) }'
+}
+
 # Itens de um submenu do menu Plugins, com o atalho de cada um.
 menus() {
   /usr/bin/osascript 2>&1 <<'EOF' || true
