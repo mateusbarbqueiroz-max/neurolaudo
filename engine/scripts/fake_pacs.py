@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import sys
+import time
 from collections import defaultdict
 from pathlib import Path
 
@@ -110,7 +111,9 @@ class Archive:
                 uids = {u for u, h in self.headers.items() if h.get("PatientID") == header.get("PatientID")}
             else:
                 uids = {header.SOPInstanceUID}
-            paths += [self.paths[u] for u in sorted(uids)]
+            # Série por série, como um PACS de verdade.
+            paths += [self.paths[u] for u in sorted(uids, key=lambda u: (int(self.headers[u].get("SeriesNumber") or 0),
+                                                                         int(self.headers[u].get("InstanceNumber") or 0), u))]
         return paths
 
 
@@ -120,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ae", default="PACSFALSO")
     parser.add_argument("--porta", type=int, default=11112)
     parser.add_argument("--destino", action="append", default=[], help="AE=endereço:porta (pode repetir)")
+    parser.add_argument("--pausa", type=float, default=0, help="segundos entre uma imagem e outra, para imitar uma rede lenta")
     args = parser.parse_args(argv)
 
     archive = Archive(args.pasta)
@@ -168,6 +172,7 @@ def main(argv: list[str] | None = None) -> int:
             if event.is_cancelled:
                 yield 0xFE00, None
                 return
+            time.sleep(args.pausa)
             yield 0xFF00, dcmread(str(path))
 
     ae = AE(ae_title=args.ae)

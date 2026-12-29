@@ -162,11 +162,17 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
 2. **N T** copia a linha da técnica e a do exame anterior. Cole no Laudite.
 3. **U** põe o exame anterior ao lado, na mesma sequência e no mesmo corte, com as duas rolando juntas.
    **⌘→** e **⌘←** passam os dois para a sequência seguinte ou a anterior. **U** de novo volta.
+   Se o anterior ainda está no PACS, clique no botão do PACS no exame antigo: o IsiX fecha as janelas para
+   abri-lo, e o NeuroLaudo põe de volta o exame que você lia, com o antigo ao lado. **U** devolve o exame
+   inteiro, cada série no corte em que estava. Para ver só o antigo, clique no botão mais uma vez.
 4. **Meça**: tecla **L** (ferramenta de comprimento do IsiX), desenhe e aperte **G**. O número já fica
    copiado, e a frase entra no texto do exame.
 5. **F** copia todas as frases do exame, na ordem do laudo.
 6. **N X** conclui: se alguma série que mostra algo diferente não foi aberta, avisa uma vez; copia as frases
    que ainda não foram copiadas, fecha as janelas do paciente e volta ao programa do laudo.
+7. **N Z** traz de volta o exame que estava aberto antes, do mesmo jeito: serve para o que foi concluído cedo
+   demais e para o que um link do PACS tirou da tela. Repita para alternar entre os dois. Sem exame na tela,
+   use **⌃⌥Z** na lista de exames do IsiX.
 
 **N N** abre um painel fixo com as frases, a técnica e todos os comandos por clique. Ele flutua também
 sobre o Laudite e some quando não há exame na tela.

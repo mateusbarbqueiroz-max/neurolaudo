@@ -314,7 +314,12 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - Um exame aberto antes volta com as janelas que tinha (`automaticWorkspaceLoad` e `automaticWorkspaceSave`, ligados de
   fábrica). O complemento não mexe em exame que abre com mais de uma janela.
 - Dois cliques na lista deixam o paciente anterior na tela. O link `isix://?methodName=DisplayStudy&AccessionNumber=…` e o
-  `Retrieve` com `then=Open` fecham as janelas do exame que estava aberto.
+  `Retrieve` com `then=Open` fecham **todas** as janelas antes de abrir, também as do mesmo paciente (código:
+  `XMLRPCInterface+Opening.swift`, opção `closeAllWindowsBeforeXMLRPCOpen`); "Estudos recentes" também. O complemento guarda
+  o que saiu da tela e, se o exame do link é anterior ao que se lia, põe os dois lado a lado (`Glue/ScreenMemory.swift`).
+- Ao fechar tudo, o IsiX esconde as janelas antes de avisar que vão fechar: nessa hora já não há "janela da frente", e uma
+  janela que está fechando não responde mais em que corte está. O complemento anota os dois enquanto se lê.
+- `openViewer(forSeries:)` do kit abre só a série pedida: não restaura janelas guardadas nem fecha as que estão abertas.
 - Cada lote que chega pela rede é dado como completo: o fim da chegada é um intervalo sem imagens novas.
 
 **Janelas**

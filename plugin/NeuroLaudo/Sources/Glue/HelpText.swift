@@ -20,6 +20,7 @@ enum HelpText {
           C   índice do corpo caloso                 V   volumetria
           L   lesões no FLAIR                        D   trocar DF Star / Sabin
           O   guardar a arrumação das janelas: os próximos exames deste tipo abrem igual
+          Z   voltar ao exame que estava aberto antes deste, inclusive o que já foi concluído
 
         Em qualquer janela do IsiX, inclusive o MPR e a lista de exames: ⌃⌥ e a mesma letra.
         Na TC: 1 encéfalo, 2 AVC, 3 subdural, 4 osso, 5 angio-TC, 6 partes moles.
@@ -33,6 +34,7 @@ enum HelpText {
         H e S pedem a letra própria. H: três linhas, duas em um corte e uma em outro plano.
         S: a menor luz e o calibre distal da carótida interna.
         Com o exame anterior ao lado (U), meça nos dois e aperte G: a frase já sai comparada.
+        O anterior trazido pelo botão do PACS entra sozinho ao lado do exame que você lia.
 
         Volumetria e lesões: uso em pesquisa, não validado para diagnóstico.
         """

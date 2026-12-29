@@ -16,7 +16,7 @@ preferências do IsiX, vale a sua escolha, e o comando continua no N e no ⌃⌥
 | Tecla | O que faz |
 | --- | --- |
 | **N T** | Copia a linha da técnica e a do exame anterior, no formato da clínica. |
-| **U** | Exame anterior ao lado, na mesma sequência, no mesmo corte e no mesmo zoom, rolando junto. ⌘→ e ⌘← trocam a sequência nos dois. U de novo volta às janelas de antes. |
+| **U** | Exame anterior ao lado, na mesma sequência, no mesmo corte e no mesmo zoom, rolando junto. ⌘→ e ⌘← trocam a sequência nos dois. U de novo volta às janelas de antes. O anterior trazido pelo botão do PACS entra ao lado sozinho. |
 | **G** | Mede: reconhece a medida pelas linhas desenhadas e copia o resultado. Com o anterior ao lado e a lesão medida nos dois, escreve a comparação. |
 | **K** | Abre as séries que ainda não passaram pela tela, na ordem do protocolo; repetido, traz as que nenhum protocolo pede. |
 | **F** | Copia todas as frases do exame, na ordem do laudo. |
@@ -38,6 +38,7 @@ preferências do IsiX, vale a sua escolha, e o comando continua no N e no ⌃⌥
 | **N V** | Volumetria (uso em pesquisa, não validado para diagnóstico) |
 | **N L** | Lesões no FLAIR (uso em pesquisa, não validado para diagnóstico) |
 | **N D** | Troca entre DF Star e Sabin |
+| **N Z** | Volta ao exame que estava aberto antes deste, inclusive o que já foi concluído. Repita para alternar. |
 | **N O** | Guarda a arrumação das janelas: os próximos exames do mesmo tipo abrem igual. De novo, volta à de fábrica. |
 
 ## Janelas de TC
