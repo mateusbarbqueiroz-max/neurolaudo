@@ -71,6 +71,18 @@ link() {
   open "osirix://?methodName='Retrieve'&retrieveOnlyIfNeeded='yes'&ServerName='PACSFALSO'&filterKey='StudyInstanceUID'&filterValue='$uid'&then=Open"
 }
 
+# Motor de volumetria de mentira, que demora N segundos (motor [N]), e o T1 volumétrico do fantoma para medir. Uns 60 s na primeira vez.
+motor() {
+  local M="$HOME/Library/Application Support/NeuroLaudo/motor"
+  [ -x "$M/venv/bin/neurolaudo-pronto" ] || { python -m venv "$M/venv" && "$M/venv/bin/python" -m pip install --quiet "$RAIZ/engine" \
+    && ln -sf python "$M/venv/bin/neurolaudo-pronto"; }
+  python "$RAIZ/engine/tests/fakes/make_fake_engine.py" "$M"
+  { echo "import time; time.sleep(${1:-20})"; cat "$RAIZ/engine/tests/fakes/fake_synthseg.py"; } > "$M/freesurfer/bin/mri_synthseg"
+  [ -d "$RUNNER_TEMP/t1" ] || { python "$RAIZ/engine/scripts/make_phantom.py" --t1 "$RUNNER_TEMP/t1" >/dev/null; open -a "$APP" "$RUNNER_TEMP/t1"; sleep 4; clicar_isix "Copiar links"; sleep 6; }
+}
+# O programa que está com o teclado agora.
+foco() { /usr/bin/osascript -e 'tell application "System Events" to get name of first process whose frontmost is true'; }
+
 # Lê N exames seguidos só pelo teclado, a partir da linha da lista na altura Y (plantao Y N): Enter, N T, U, U, N X e seta.
 # Mostra os tempos, as janelas que sobraram e a memória do IsiX. Uns 11 s por exame: até 8 por passo.
 plantao() {
