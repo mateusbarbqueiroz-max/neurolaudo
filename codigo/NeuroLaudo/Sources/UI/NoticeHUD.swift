@@ -44,7 +44,10 @@ import AppKit
     func present(near window: NSWindow?, for seconds: TimeInterval) {
         hiding?.cancel()
         stack.layoutSubtreeIfNeeded()
-        let size = stack.fittingSize
+        // O NSStackView vertical não conta a margem direita na largura: soma as margens ao maior dos filhos.
+        let widest = stack.arrangedSubviews.map(\.fittingSize.width).max() ?? 0
+        let size = NSSize(width: max(stack.fittingSize.width, widest + stack.edgeInsets.left + stack.edgeInsets.right).rounded(.up),
+                          height: stack.fittingSize.height)
         let screen = window?.screen ?? NSApp.mainWindow?.screen ?? NSScreen.main
         let area = screen?.visibleFrame ?? .zero
         panel.setFrame(NSRect(x: (area.midX - size.width / 2).rounded(), y: area.minY + 56, width: size.width, height: size.height), display: true)

@@ -138,6 +138,7 @@ extension NeuroLaudoPlugin {
     func nextSeries(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
         guard let context, let autoOpen else { return }
         let study = try targetStudy(viewer, try context.database())
+        pairShown = nil
         autoOpen.leaveAlone(study)
         var outcome = try autoOpen.quietly {
             try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study))
@@ -174,26 +175,81 @@ extension NeuroLaudoPlugin {
     }
 
     func compare(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
-        guard let context, let autoOpen else { return }
-        if let pair = pairShown, let front = place(of: viewer), front == pair.current || front == pair.prior {
-            pairShown = nil
-            desk?.tile()
-            presenter?.show(MeasureOutcome(title: "Todas as janelas", text: "U compara de novo.", copyText: ""), in: window)
-            return
+        guard let context, let autoOpen, let current = viewer else { return }
+        if let pair = pairShown {
+            endPair(pair)
+            if current.id == pair.viewer || current.id == pair.priorViewer {
+                presenter?.show(MeasureOutcome(title: "Todas as janelas", text: "U compara de novo.", copyText: ""), in: nil)
+                return
+            }
         }
-        let plan = try CompareCommand.plan(context: context, viewer: viewer)
+        let plan = try CompareCommand.plan(context: context, viewer: current)
+        let isKnown = studiesOnScreen().contains(plan.prior.study)
+        desk?.keepLayout()
         let isShown = { (candidate: IsiXViewer) in self.place(of: candidate) == plan.prior }
         let prior = try (try context.openViewers()).first(where: isShown)
             ?? autoOpen.quietly { try context.database().openViewer(forSeries: plan.prior.series) }
-        guard let current = viewer, let prior else { throw PluginFailure("O IsiX não abriu a série do exame anterior.") }
+        guard let prior else { throw PluginFailure("O IsiX não abriu a série do exame anterior.") }
         PluginLog.note("comparação: série equivalente do exame anterior aberta")
         desk?.pair(plan.current, with: plan.prior)
-        pairShown = (plan.current, plan.prior)
+        pairShown = ShownPair(viewer: current.id, priorViewer: prior.id, current: plan.current, prior: plan.prior, closesPrior: !isKnown)
+        level(plan, window)
+    }
+
+    /// Leva o exame anterior ao nível do atual, trava os dois e diz o que está à mostra.
+    private func level(_ plan: CompareCommand.Plan, _ window: NSWindow?) {
+        levelTask?.cancel()
         levelTask = Task { @MainActor [weak self] in
+            guard let self, let context = self.context, let pair = self.pairShown, let current = try? context.viewer(withID: pair.viewer),
+                  let prior = try? context.viewer(withID: pair.priorViewer) else { return }
             let level = await CompareCommand.align(prior, to: current)
-            guard let self, self.pairShown?.prior == plan.prior else { return }
+            guard !Task.isCancelled, self.pairShown?.prior == plan.prior else { return }
             if level != .unavailable { self.desk?.lockSeries() }
             self.presenter?.show(CompareCommand.outcome(plan, level: level), in: window)
+        }
+    }
+
+    private func endPair(_ pair: ShownPair) {
+        levelTask?.cancel()
+        pairShown = nil
+        if pair.closesPrior { desk?.close(studies: [pair.prior.study]) }
+        if desk?.restoreLayout() != true { desk?.tile() }
+    }
+
+    /// No par, trocar a série do exame atual (miniatura, ⌘→) leva a equivalente do anterior para o lado.
+    private func followPair(_ id: IsiXViewerID, _ place: SeriesPlace) {
+        guard let pair = pairShown, id == pair.viewer, place != pair.current else { return }
+        guard place.study == pair.current.study else { pairShown = nil; return }
+        pairShown?.current = place
+        levelTask?.cancel()
+        // Passar depressa por várias séries só leva a última.
+        soon { [weak self] in
+            guard let self, self.pairShown?.current == place else { return }
+            self.bringCounterpart()
+        }
+    }
+
+    private func bringCounterpart() {
+        guard let context, let pair = pairShown else { return }
+        do {
+            let plan = try CompareCommand.plan(context: context, viewer: try context.viewer(withID: pair.viewer))
+            if plan.prior != pair.prior, desk?.swap(pair.prior, to: plan.prior.series) != true {
+                throw PluginFailure("Não consegui trocar a série do exame anterior. Escolha-a pela miniatura.")
+            }
+            pairShown?.prior = plan.prior
+            level(plan, nil)
+        } catch {
+            presenter?.show(.problem("Exame anterior", Self.describe(error) + " À direita continua a série de antes."), in: nil)
+        }
+    }
+
+    /// Fora do aviso do IsiX que pediu: a janela ainda está sendo montada.
+    private func soon(_ action: @escaping @MainActor @Sendable () -> Void) {
+        guard autoOpenTiming.window > 0 else { return action() }
+        let wait = UInt64(autoOpenTiming.window * 500_000_000)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: wait)
+            action()
         }
     }
 
@@ -284,6 +340,7 @@ extension NeuroLaudoPlugin {
     private func viewerOpened(_ id: IsiXViewerID) {
         guard let context, let place = place(of: try? context.viewer(withID: id)) else { return }
         tracker.saw(series: place.series, study: place.study)
+        followPair(id, place)
         let before = studyOfViewer.updateValue(place.study, forKey: id)
         guard before != place.study else { return }
         if let before { left(before) }
@@ -299,16 +356,11 @@ extension NeuroLaudoPlugin {
         if settingsInUse?.bool(forKey: Self.panelOpenKey) == true, presenter?.isPanelVisible == false { openPanel() }
     }
 
-    /// Fecha os outros pacientes, fora do aviso do IsiX: a janela nova ainda está sendo montada.
+    /// Fecha os outros pacientes.
     private func closePrevious(than study: String) {
-        let close: @MainActor @Sendable () -> Void = { [weak self] in
+        soon { [weak self] in
             guard let self, case let others = self.otherPatients(than: study), !others.isEmpty else { return }
             self.desk?.close(studies: others)
-        }
-        guard autoOpenTiming.window > 0 else { return close() }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(autoOpenTiming.window * 500_000_000))
-            close()
         }
     }
 

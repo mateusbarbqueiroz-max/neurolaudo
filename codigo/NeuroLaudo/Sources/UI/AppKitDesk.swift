@@ -15,8 +15,8 @@ import AppKit
     }
 
     private var previousApp: NSRunningApplication?
-    /// Refaz o par depois que o IsiX termina de arrumar as janelas por conta própria.
-    private var pairTask: Task<Void, Never>?
+    /// Mantém o arranjo pedido enquanto o IsiX termina de arrumar as janelas por conta própria.
+    private var settling: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -85,14 +85,81 @@ import AppKit
         NSApp.sendAction(NSSelectorFromString(action), to: Self.menuItem(action)?.target, from: nil)
     }
 
+    /// Repete `apply` por pouco mais de um segundo: o IsiX pode arrumar as janelas de novo logo depois de abrir ou fechar uma.
+    private func settle(_ apply: @escaping @MainActor () -> Void) {
+        settling?.cancel()
+        apply()
+        settling = Task { @MainActor in
+            for _ in 0..<4 {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard !Task.isCancelled else { return }
+                apply()
+            }
+        }
+    }
+
     func tile() {
-        pairTask?.cancel()
+        settling?.cancel()
         let windows = shown
         guard let first = windows.first else { return }
         // Da última para a primeira: a que estava na frente continua na frente, agora por cima da lista de exames.
         for item in windows.reversed() { item.window.orderFront(nil) }
         first.window.makeKeyAndOrderFront(nil)
         send("tileWindows:")
+    }
+
+    // MARK: par com o exame anterior
+
+    /// Uma janela como estava antes do par.
+    private struct Kept {
+        var window: NSWindow
+        var frame: NSRect
+        var place: SeriesPlace
+        var scale: NSNumber?
+        var origin: NSValue?
+    }
+
+    private var kept: [Kept] = []
+
+    /// A vista da imagem de uma janela.
+    private static func image(_ window: NSWindow) -> NSView? {
+        let selector = NSSelectorFromString("imageView")
+        guard let controller = window.windowController, controller.responds(to: selector) else { return nil }
+        return controller.perform(selector)?.takeUnretainedValue() as? NSView
+    }
+
+    private static let zoomKeys = ["scaleValue", "origin"]
+    private static func hasZoom(_ view: NSView) -> Bool { zoomKeys.allSatisfy { view.responds(to: NSSelectorFromString($0)) } }
+
+    /// A imagem inteira na janela.
+    private static func fit(_ window: NSWindow) {
+        let selector = NSSelectorFromString("scaleToFit")
+        if let view = image(window), view.responds(to: selector) { view.perform(selector) }
+    }
+
+    func keepLayout() {
+        kept = shown.map { item in
+            let view = Self.image(item.window).flatMap { Self.hasZoom($0) ? $0 : nil }
+            return Kept(window: item.window, frame: item.window.frame, place: item.place, scale: view?.value(forKey: "scaleValue") as? NSNumber,
+                        origin: view?.value(forKey: "origin") as? NSValue)
+        }
+    }
+
+    func restoreLayout() -> Bool {
+        settling?.cancel()
+        let windows = shown, before = kept.filter { item in windows.contains { $0.window === item.window } }
+        kept = []
+        guard !before.isEmpty, windows.count == before.count else { return false }
+        for item in before where Self.place(of: item.window) != item.place { load(item.place.series, into: item.window) }
+        settle {
+            for item in before where item.window.isVisible && item.window.frame != item.frame {
+                item.window.setFrame(item.frame, display: true)
+                guard let view = Self.image(item.window), Self.hasZoom(view) else { continue }
+                if let scale = item.scale { view.setValue(scale, forKey: "scaleValue") }
+                if let origin = item.origin { view.setValue(origin, forKey: "origin") }
+            }
+        }
+        return true
     }
 
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool {
@@ -102,26 +169,46 @@ import AppKit
               let right = windows.first(where: { $0.place == prior })?.window, left !== right else { return false }
         // A área das imagens: a que o IsiX acabou de usar na tela da série atual.
         let area = windows.map(\.window).filter { $0.screen === left.screen }.map(\.frame).reduce(left.frame) { $0.union($1) }
-        arrange(left, right, in: area)
-        // O IsiX pode arrumar as janelas de novo logo depois de abrir uma.
-        pairTask = Task { @MainActor [weak self, weak left, weak right] in
-            for _ in 0..<4 {
-                try? await Task.sleep(nanoseconds: 300_000_000)
-                guard !Task.isCancelled, let left, let right, left.isVisible, right.isVisible else { return }
-                if left.frame.width > area.width * 0.55 || left.frame.width < area.width * 0.45 || right.frame.minX < area.midX - 5 {
-                    self?.arrange(left, right, in: area)
-                }
-            }
+        let half = NSRect(x: area.minX, y: area.minY, width: (area.width / 2).rounded(), height: area.height)
+        settle { [weak left, weak right] in
+            guard let left, let right, left.isVisible, right.isVisible else { return }
+            let isDone = abs(left.frame.width - half.width) < 5 && abs(right.frame.minX - half.maxX) < 5
+            guard !isDone else { return }
+            right.setFrame(half.offsetBy(dx: half.width, dy: 0), display: true)
+            left.setFrame(half, display: true)
+            right.orderFront(nil)
+            left.makeKeyAndOrderFront(nil)
+            // Cada mudança de tamanho multiplica o zoom: sem isto, as duas imagens ficam de tamanhos diferentes.
+            Self.fit(right)
+            Self.fit(left)
         }
         return true
     }
 
-    private func arrange(_ left: NSWindow, _ right: NSWindow, in area: NSRect) {
-        let half = NSRect(x: area.minX, y: area.minY, width: (area.width / 2).rounded(), height: area.height)
-        right.setFrame(half.offsetBy(dx: half.width, dy: 0), display: true)
-        left.setFrame(half, display: true)
-        right.orderFront(nil)
-        left.makeKeyAndOrderFront(nil)
+    func swap(_ place: SeriesPlace, to series: String) -> Bool {
+        guard let window = shown.first(where: { $0.place == place })?.window else { return false }
+        return load(series, into: window)
+    }
+
+    /// Abre outra série do mesmo exame nesta janela, como a miniatura do IsiX faz.
+    @discardableResult
+    private func load(_ uid: String, into window: NSWindow) -> Bool {
+        let selector = NSSelectorFromString("loadSeries:::keyImagesOnly:"), current = NSSelectorFromString("currentBrowser")
+        guard let controller = window.windowController, let series = Self.series(uid, beside: controller),
+              let kind = NSClassFromString("BrowserController") as? NSObject.Type, kind.responds(to: current),
+              let browser = kind.perform(current)?.takeUnretainedValue() as? NSObject, browser.responds(to: selector),
+              let method = browser.method(for: selector) else { return false }
+        typealias Load = @convention(c) (AnyObject, Selector, AnyObject?, AnyObject?, ObjCBool, ObjCBool) -> Unmanaged<AnyObject>?
+        _ = unsafeBitCast(method, to: Load.self)(browser, selector, series, controller, true, false)
+        return true
+    }
+
+    /// Outra série do exame que a janela mostra.
+    private static func series(_ uid: String, beside controller: NSWindowController) -> NSObject? {
+        guard controller.responds(to: seriesSelector), let shown = controller.perform(seriesSelector)?.takeUnretainedValue() as? NSObject,
+              shown.responds(to: NSSelectorFromString("study")), let study = shown.value(forKey: "study") as? NSObject,
+              study.responds(to: NSSelectorFromString("series")), let all = study.value(forKey: "series") as? Set<NSObject> else { return nil }
+        return all.first { text($0, "seriesDICOMUID") == uid || text($0, "seriesInstanceUID") == uid }
     }
 
     func lockSeries() {
@@ -131,10 +218,13 @@ import AppKit
         send("SyncSeries:")
         item.menu?.update()
         if item.state != .on { send("SyncSeries:") }
+        // Travadas, as séries dos dois exames ficam na mesma escala em milímetros.
+        let settings = NSSelectorFromString("propagateSettings")
+        if let front = shown.first?.window.windowController, front.responds(to: settings) { front.perform(settings) }
     }
 
     func close(studies: Set<String>) {
-        pairTask?.cancel()
+        settling?.cancel()
         for study in studies {
             guard let first = shown.first(where: { $0.place.study == study })?.window else { continue }
             if let item = Self.menuItem("closeViewersOfThisStudy:") {
