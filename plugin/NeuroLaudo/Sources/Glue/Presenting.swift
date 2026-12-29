@@ -158,6 +158,8 @@ struct ShownPair {
     /// As séries de `order` ocupam os lugares nessa ordem, da esquerda para a direita e de cima para baixo, e as outras vêm
     /// depois; com `order` vazio, cada janela fica no lugar em que está.
     func tile(focus: SeriesPlace?, order: [SeriesPlace])
+    /// As séries à mostra, na ordem de leitura das janelas.
+    var placesInReadingOrder: [SeriesPlace] { get }
     /// Guarda onde está cada janela de imagens, a série e o zoom dela.
     func keepLayout()
     /// Põe as janelas como em `keepLayout`. Falso se alguma janela apareceu depois ou se não há o que repor.
@@ -202,6 +204,9 @@ extension DeskManaging {
         self.order = order
     }
 
+    /// As janelas à mostra, para o teste dizer como estão.
+    var onScreen: [SeriesPlace] = []
+    var placesInReadingOrder: [SeriesPlace] { onScreen }
     /// A janela ativa e a ordem da última arrumação.
     var focus: SeriesPlace?
     var order: [SeriesPlace] = []

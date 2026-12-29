@@ -28,6 +28,7 @@ enum Palette {
     static let scales = "escalas-visuais"
     static let stenosis = "medida-nascet"
     static let closeOthers = "fechar-outros"
+    static let saveArrangement = "guardar-arrumacao"
 
     /// Na ordem do painel: primeiro o que se usa em todo exame.
     static let actions: [PaletteAction] = [
@@ -47,13 +48,14 @@ enum Palette {
         PaletteAction(id: "medida-corpo-caloso", key: "c", title: "Corpo caloso"),
         PaletteAction(id: "volumetria", key: "v", title: "Volumetria"),
         PaletteAction(id: "lesoes-flair", key: "l", title: "Lesões no FLAIR"),
+        PaletteAction(id: saveArrangement, key: "o", title: "Guardar a arrumação das janelas", short: "Guardar arrumação"),
         PaletteAction(id: "texto-laudo-clinica", key: "d", title: "Trocar DF Star / Sabin"),
     ]
 
     static func action(id: String) -> PaletteAction? { actions.first { $0.id == id } }
 
     /// As ações sobre o exame inteiro, e não sobre a janela: com o anterior ao lado, valem sempre para o exame atual.
-    static let aboutExam: Set<String> = [findings, nextSeries, technique, finish, closeOthers, "medida-aspects", scales]
+    static let aboutExam: Set<String> = [findings, nextSeries, technique, finish, closeOthers, "medida-aspects", scales, saveArrangement]
 }
 
 /// Uma tecla apertada sobre a imagem.

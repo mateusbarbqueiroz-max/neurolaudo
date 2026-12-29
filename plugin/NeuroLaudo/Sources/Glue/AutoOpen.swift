@@ -148,7 +148,7 @@ import IsiXPluginKit
     private func open(_ study: String) {
         settled.insert(study)
         do {
-            let opened = try quietly { try ProtocolCommands.openArrived(studyUID: study, context: context) }
+            let opened = try quietly { try ProtocolCommands.openArrived(studyUID: study, context: context, store: store) }
             guard !opened.opened.isEmpty else { return }
             PluginLog.note("exame recebido aberto: \(opened.opened.count) série(s)")
             didArrange?(study, opened)
@@ -185,7 +185,7 @@ import IsiXPluginKit
         let viewers = ((try? context.openViewers()) ?? []).filter { ReportCommands.study(of: $0) == study }
         guard viewers.count == 1 else { return }
         do {
-            let exam = try quietly { try ProtocolCommands.apply(context: context, studyUID: study, onlyRecognized: true, swap: swap) }
+            let exam = try quietly { try ProtocolCommands.apply(context: context, studyUID: study, onlyRecognized: true, store: store, swap: swap) }
             didArrange?(study, exam)
         } catch {
             PluginLog.note("exame aberto não foi arrumado: \(NeuroLaudoPlugin.describe(error))")

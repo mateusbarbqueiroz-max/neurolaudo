@@ -30,6 +30,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         static let comparePrior = Palette.comparePrior
         static let finish = Palette.finish
         static let closeOthers = Palette.closeOthers
+        static let saveArrangement = Palette.saveArrangement
         static let autoOpenToggle = "abrir-ao-chegar"
         static let digitsToggle = "numeros-tc"
         static let seriesNames = "nomes-series"
@@ -116,7 +117,11 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         let arranger = AutoOpen(store: store, context: context, timing: autoOpenTiming)
         arranger.now = { [weak self] in self?.now() ?? Date() }
         arranger.didArrange = { [weak self] study, exam in self?.arranged(study: study, exam: exam) }
-        arranger.swap = { [weak self] place, series in self?.desk?.swap(place, to: series) ?? false }
+        arranger.swap = { [weak self] place, series in
+            guard let self, self.desk?.swap(place, to: series) == true else { return false }
+            self.tracker.forget(series: place.series, study: place.study)
+            return true
+        }
         autoOpen = arranger
 
         try registerCommands(context)
@@ -225,6 +230,9 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         try add(Command.comparePrior, "Comparar com exame anterior", .database, needsViewer: false, to: context) { try $0.compare($1, $2) }
         try add(Command.finish, "Concluir o exame", .database, to: context) { try $0.finish($1, $2) }
         try add(Command.closeOthers, "Fechar janelas de outros pacientes", .database, to: context) { try $0.closeOthers($1, $2) }
+        try add(Command.saveArrangement, "Guardar a arrumação das janelas para este tipo de exame", .database, to: context) {
+            try $0.saveArrangement($1, $2)
+        }
         try add(Command.autoOpenToggle, "Arrumar o exame sozinho: ligar ou desligar", .database, needsViewer: false, to: context) {
             $0.toggleOption(Command.autoOpenToggle, window: $2)
         }

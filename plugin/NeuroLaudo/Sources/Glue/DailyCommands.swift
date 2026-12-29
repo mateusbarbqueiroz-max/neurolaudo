@@ -199,7 +199,8 @@ extension NeuroLaudoPlugin {
         pairShown = nil
         autoOpen.leaveAlone(study)
         let exam = try autoOpen.quietly {
-            try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study), swap: autoOpen.swap)
+            try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study),
+                                       store: settingsInUse, swap: autoOpen.swap)
         }
         var outcome = exam.outcome
         tile(study, focus: exam.focus)
@@ -210,8 +211,19 @@ extension NeuroLaudoPlugin {
 
     /// Janelas lado a lado, cada série do exame no lugar de sempre.
     private func tile(_ study: String, focus: String? = nil) {
-        let order = (try? context?.database()).flatMap { try? ProtocolCommands.order(of: study, database: $0) } ?? []
+        let order = (try? context?.database()).flatMap { try? ProtocolCommands.order(of: study, database: $0, store: settingsInUse) } ?? []
         desk?.tile(focus: focus.map { SeriesPlace(study: study, series: $0) }, order: order)
+    }
+
+    /// Os próximos exames deste tipo abrem com as séries que estão na tela, cada uma no lugar em que está.
+    func saveArrangement(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+        guard let context, let store = settingsInUse, let desk else { return }
+        guard pairShown == nil else { throw PluginFailure("Volte da comparação (U) antes de guardar a arrumação.") }
+        let database = try context.database(), study = try targetStudy(viewer, database)
+        let outcome = try ProtocolCommands.saveArrangement(of: study, onScreen: desk.placesInReadingOrder.filter { $0.study == study }.map(\.series),
+                                                           database: database, store: store)
+        tile(study)
+        presenter?.show(outcome, in: nil)
     }
 
     /// As séries sagitais do exame arrumado começam no corte do meio: o primeiro costuma ser só ar, e a leitura começa

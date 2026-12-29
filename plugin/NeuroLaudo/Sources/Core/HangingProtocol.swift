@@ -13,6 +13,12 @@ struct ProtocolSlot: Equatable, Sendable {
     var isOptional = false
     /// Prefere o corte grosso, de leitura, ao fino, que serve para reconstruir.
     var prefersThick = false
+
+    /// A preferência deste tipo de série nesta posição (0 é a maior); `nil` se a série não serve.
+    func kindIndex(of series: SeriesInfo) -> Int? {
+        if let plane, let other = series.plane, other != plane { return nil }
+        return kinds.firstIndex(of: SeriesClassifier.classify(series))
+    }
 }
 
 struct NeuroProtocol: Equatable, Sendable {
@@ -30,6 +36,8 @@ struct ProtocolSelection: Equatable, Sendable {
     var series: [SeriesInfo]
     /// Posições para as quais não houve série.
     var missing: [String]
+    /// O nome da posição de cada uma de `series`.
+    var labels: [String] = []
 }
 
 struct StudyInfo: Equatable, Sendable {
@@ -236,22 +244,23 @@ enum NeuroProtocols {
     static func select(_ proto: NeuroProtocol, from series: [SeriesInfo]) -> ProtocolSelection {
         var remaining = series.filter { $0.modality.uppercased() == proto.modality && $0.imageCount > 0 && !belongsElsewhere($0, proto) }
         var chosen: [SeriesInfo] = []
+        var labels: [String] = []
         var missing: [String] = []
         for slot in proto.slots {
             var best: (index: Int, rank: [Int])?
             for (i, s) in remaining.enumerated() {
-                guard let kindIndex = slot.kinds.firstIndex(of: SeriesClassifier.classify(s)) else { continue }
-                if let wanted = slot.plane, let plane = s.plane, plane != wanted { continue }
+                guard let kindIndex = slot.kindIndex(of: s) else { continue }
                 let r = rank(s, kindIndex: kindIndex, slot: slot)
                 if best == nil || best!.rank.lexicographicallyPrecedes(r) { best = (i, r) }
             }
             if let best {
                 chosen.append(remaining.remove(at: best.index))
+                labels.append(slot.label)
             } else if !slot.isOptional {
                 missing.append(slot.label)
             }
         }
-        return ProtocolSelection(series: chosen, missing: missing)
+        return ProtocolSelection(series: chosen, missing: missing, labels: labels)
     }
 
     /// Num exame de duas regiões, a série que se diz de outra delas.

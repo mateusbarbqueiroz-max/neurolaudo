@@ -19,6 +19,7 @@ enum HelpText {
           M   linha média                            I   índice de Evans
           C   índice do corpo caloso                 V   volumetria
           L   lesões no FLAIR                        D   trocar DF Star / Sabin
+          O   guardar a arrumação das janelas: os próximos exames deste tipo abrem igual
 
         Em qualquer janela do IsiX, inclusive o MPR e a lista de exames: ⌃⌥ e a mesma letra.
         Na TC: 1 encéfalo, 2 AVC, 3 subdural, 4 osso, 5 angio-TC, 6 partes moles.

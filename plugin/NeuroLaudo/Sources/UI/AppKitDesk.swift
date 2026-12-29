@@ -66,6 +66,12 @@ import AppKit
         }
     }
 
+    var placesInReadingOrder: [SeriesPlace] {
+        let windows = shown, screens = NSScreen.screens.sorted { $0.frame.minX < $1.frame.minX }
+        let frames = windows.map { item in (screen: screens.firstIndex { $0 === item.window.screen } ?? 0, frame: item.window.frame) }
+        return ScreenOrder.reading(frames).map { windows[$0].place }
+    }
+
     func window(number: Int) -> NSWindow? { NSApp.window(withWindowNumber: number) }
 
     var isDatabaseInFront: Bool {

@@ -65,11 +65,11 @@ struct ArrangedExam: Sendable {
     /// reconhecer o exame; senão, a primeira série de imagens, para que o exame
     /// abra de qualquer modo.
     @discardableResult
-    static func openArrived(studyUID: String, context: IsiXPluginContext) throws -> ArrangedExam {
+    static func openArrived(studyUID: String, context: IsiXPluginContext, store: SettingsStore? = nil) throws -> ArrangedExam {
         let database = try context.database()
         let before = openSeriesUIDs(context)
         let title = "Exame recebido"
-        let applied = try? apply(context: context, studyUID: studyUID, onlyRecognized: true)
+        let applied = try? apply(context: context, studyUID: studyUID, onlyRecognized: true, store: store)
         let now = openSeriesUIDs(context)
         let opened = now.subtracting(before)
         let series = try database.series(inStudy: studyUID)
@@ -95,10 +95,12 @@ struct ArrangedExam: Sendable {
     ///
     /// `onlyRecognized`: lança em vez de abrir séries que nenhum protocolo de neuro pediu.
     /// `seen`: séries que já passaram pela tela; fora do protocolo, essas não abrem de novo.
+    /// `store`: onde está a arrumação que o usuário guardou.
     /// `swap`: troca a série de uma janela. O IsiX abre um exame pela primeira série, que em geral é o localizador: a
     /// janela dele recebe a primeira série do protocolo, em vez de ocupar um lugar na tela.
     static func apply(context: IsiXPluginContext, studyUID: String, onlyRecognized: Bool = false,
-                      seen: Set<String> = [], swap: ((SeriesPlace, String) -> Bool)? = nil) throws -> ArrangedExam {
+                      seen: Set<String> = [], store: SettingsStore? = nil,
+                      swap: ((SeriesPlace, String) -> Bool)? = nil) throws -> ArrangedExam {
         let database = try context.database()
         let series = try HeaderReader.series(inStudy: studyUID, database: database)
         let description = try database.study(withInstanceUID: studyUID)?.studyDescription
@@ -108,11 +110,16 @@ struct ArrangedExam: Sendable {
         }
         let alreadyOpen = openSeriesUIDs(context)
         for proto in protocols {
-            let selection = NeuroProtocols.select(proto, from: series)
+            let selection = NeuroProtocols.select(proto, from: series).arranged(by: store?.arrangement(of: proto))
             let toOpen = selection.series.filter { !alreadyOpen.contains($0.uid) }
             guard let first = toOpen.first else { continue }
-            let scout = series.first { alreadyOpen.contains($0.uid) && ($0.imageCount <= 1 || SeriesClassifier.classify($0) == .localizer) }
-            let isSwapped = scout.map { swap?(SeriesPlace(study: studyUID, series: $0.uid), first.uid) ?? false } ?? false
+            let giver = series.first { one in
+                guard alreadyOpen.contains(one.uid) else { return false }
+                if one.imageCount <= 1 || SeriesClassifier.classify(one) == .localizer { return true }
+                // Nem o protocolo nem o usuário querem ver a série pela qual o IsiX abriu o exame.
+                return onlyRecognized && isFirst(one, of: series) && !selection.series.contains { $0.uid == one.uid }
+            }
+            let isSwapped = giver.map { swap?(SeriesPlace(study: studyUID, series: $0.uid), first.uid) ?? false } ?? false
             for item in toOpen.dropFirst(isSwapped ? 1 : 0) { try database.openViewer(forSeries: item.uid) }
             PluginLog.note("protocolo \(proto.id): \(toOpen.count) série(s) aberta(s), \(selection.missing.count) posição(ões) sem série")
             // Quem pede mais séries vai para a primeira das novas. Quem abre um exame começa na primeira janela ou, se escolheu
@@ -142,15 +149,53 @@ struct ArrangedExam: Sendable {
 
     /// A ordem das janelas de um exame: as séries do protocolo de cada região e depois as outras, pelo número. É a mesma seja
     /// qual for a série pela qual o exame abriu, para cada sequência ficar sempre no mesmo lugar.
-    static func order(of study: String, database: IsiXDatabase) throws -> [SeriesPlace] {
-        let series = try HeaderReader.series(inStudy: study, database: database)
-        let description = try database.study(withInstanceUID: study)?.studyDescription
+    static func order(of study: String, database: IsiXDatabase, store: SettingsStore?) throws -> [SeriesPlace] {
+        let (series, protocols) = try protocols(of: study, database: database)
         var order: [String] = []
-        for proto in NeuroProtocols.protocolsFor(study: description, series: series) {
-            order += NeuroProtocols.select(proto, from: series).series.map(\.uid).filter { !order.contains($0) }
+        for proto in protocols {
+            let factory = NeuroProtocols.select(proto, from: series)
+            for selection in [factory.arranged(by: store?.arrangement(of: proto)), factory] {
+                order += selection.series.map(\.uid).filter { !order.contains($0) }
+            }
         }
         order += unopened(series, open: Set(order)).map(\.uid)
         return order.map { SeriesPlace(study: study, series: $0) }
+    }
+
+    private static func protocols(of study: String, database: IsiXDatabase) throws -> ([SeriesInfo], [NeuroProtocol]) {
+        let series = try HeaderReader.series(inStudy: study, database: database)
+        let description = try database.study(withInstanceUID: study)?.studyDescription
+        return (series, NeuroProtocols.protocolsFor(study: description, series: series))
+    }
+
+    /// Guarda quais séries do exame estão na tela (`onScreen`, na ordem de leitura das janelas) para os próximos exames do mesmo
+    /// tipo. Se já é o que está guardado, volta à arrumação de fábrica.
+    static func saveArrangement(of study: String, onScreen: [String], database: IsiXDatabase, store: SettingsStore) throws -> MeasureOutcome {
+        let (series, protocols) = try protocols(of: study, database: database)
+        for proto in protocols {
+            let factory = NeuroProtocols.select(proto, from: series)
+            var labels: [String] = []
+            for uid in onScreen {
+                var label = factory.series.firstIndex { $0.uid == uid }.map { factory.labels[$0] }
+                if label == nil, let one = series.first(where: { $0.uid == uid }) {
+                    // Outra série do mesmo tipo, no lugar da que o protocolo escolheria.
+                    label = proto.slots.first { $0.kindIndex(of: one) != nil && !labels.contains($0.label) }?.label
+                }
+                if let label, !labels.contains(label) { labels.append(label) }
+            }
+            guard !labels.isEmpty else { continue }
+            let before = store.arrangement(of: proto)
+            let new = SavedArrangement.from(labels, available: factory.labels, before: before)
+            let isBack = new == before
+            store.set(isBack ? "" : new.text, forKey: SavedArrangement.key(proto.id))
+            PluginLog.note("arrumação de \(proto.id): \(isBack ? "de fábrica" : "\(labels.count) posição(ões) guardada(s)")")
+            let left = factory.labels.filter { !labels.contains($0) }
+            let text = isBack ? "De volta à arrumação de fábrica: \(factory.labels.joined(separator: ", "))."
+                : "Os próximos abrem assim: \(labels.joined(separator: ", "))." + (left.isEmpty ? "" : " K abre o resto: \(left.joined(separator: ", ")).")
+                    + "\nN O de novo volta à arrumação de fábrica."
+            return MeasureOutcome(title: proto.title.replacingOccurrences(of: "Protocolo: ", with: ""), text: text, copyText: "")
+        }
+        throw PluginFailure("Nenhuma janela mostra uma série do protocolo deste exame.")
     }
 
     /// As séries de imagem do exame que não estão em `open`, na ordem dos números. Localizadores, telas de dose e
@@ -166,5 +211,12 @@ struct ArrangedExam: Sendable {
     static func missed(_ series: [SeriesInfo], seen: Set<String>) -> [SeriesInfo] {
         let looks = Set(series.filter { seen.contains($0.uid) }.compactMap(SeriesLook.init))
         return unopened(series, open: seen).filter { one in SeriesLook(one).map { !looks.contains($0) } ?? true }
+    }
+}
+
+extension SettingsStore {
+    /// A arrumação que o usuário guardou para este protocolo.
+    func arrangement(of proto: NeuroProtocol) -> SavedArrangement? {
+        text(forKey: SavedArrangement.key(proto.id)).flatMap(SavedArrangement.init(text:))
     }
 }
