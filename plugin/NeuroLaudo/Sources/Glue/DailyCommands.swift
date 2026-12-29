@@ -12,6 +12,8 @@ extension NeuroLaudoPlugin {
     static let panelOpenKey = "NeuroLaudoPainelAberto"
     /// Opção que só existe no painel: fechar o paciente anterior quando se abre outro.
     static let closePreviousOption = "fechar-anterior"
+    static let fetchPriorKey = "NeuroLaudoTrazerAnterior"
+    static let fetchPriorOption = "trazer-anterior"
     /// Por quanto tempo o segundo X conclui o exame com séries por abrir.
     static let finishConfirmSeconds: TimeInterval = 20
     /// Ao rolar, de quanto em quanto tempo se pergunta ao IsiX qual é a janela da frente.
@@ -202,7 +204,9 @@ extension NeuroLaudoPlugin {
     /// Onde o exame anterior foi procurado.
     private func priorNote(_ study: String) -> String {
         if let remote = remotePrior(of: study) {
-            return "No PACS há um exame anterior mais recente,\(CompareCommand.dateText(remote.info.date)): U traz."
+            let date = CompareCommand.dateText(remote.info.date)
+            return isComing(remote) ? "Um exame anterior mais recente,\(date), está vindo do PACS: repita N T quando ele chegar."
+                : "No PACS há um exame anterior mais recente,\(date): U traz."
         }
         return priors?.isAnswered(study) == true ? "Exame anterior procurado neste Mac e no PACS." : "Exame anterior procurado só neste Mac, não no PACS."
     }
@@ -299,7 +303,9 @@ extension NeuroLaudoPlugin {
     private func comparisonNote(_ study: String) -> String {
         let sides = try? sides(of: study)
         if let remote = remotePrior(of: study), sides.map({ $0.current.uid == study }) ?? true {
-            return "Exame anterior\(CompareCommand.dateText(remote.info.date)) no PACS: U traz e compara."
+            let date = CompareCommand.dateText(remote.info.date)
+            guard isComing(remote) else { return "Exame anterior\(date) no PACS: U traz e compara." }
+            return "Exame anterior\(date) vindo do PACS: \(priors?.isQuiet(remote) == true ? "U compara" : "entra ao lado quando chegar")."
         }
         guard let sides else { return "" }
         return sides.current.uid == study ? "Exame anterior\(CompareCommand.dateText(sides.prior.date)): U compara."
@@ -311,13 +317,13 @@ extension NeuroLaudoPlugin {
         let asked = priors?.arrived(study)
         if let pair = pairShown {
             // Enquanto ele vinha, o usuário comparou com um mais antigo.
-            guard asked == pair.current.study else { return }
+            guard asked?.study == pair.current.study else { return }
             return tell(MeasureOutcome(title: "Chegou o exame anterior", text: "É mais recente que o da tela. U volta ao exame inteiro, e U de novo "
                 + "compara com ele.", copyText: ""), about: pair.current.study)
         }
         guard let viewer = frontExamViewer, let front = ReportCommands.study(of: viewer), let sides = try? sides(of: front),
               sides.current.uid == front, sides.prior.uid == study else { return }
-        if asked == front {
+        if let asked, asked.study == front, !asked.isQuiet {
             // U pediu este exame: ele entra ao lado da série que se lê agora.
             do { return try putSideBySide(viewer, sides, nil, isAsked: true) } catch {
                 PluginLog.note("exame anterior que chegou, sem comparação: \(Self.describe(error))")
@@ -367,9 +373,7 @@ extension NeuroLaudoPlugin {
         let found = try sides(of: study)
         // O último exame anterior só está no PACS: U o traz, e ele entra ao lado quando chegar.
         if found.map({ $0.current.uid == study }) ?? true, let remote = remotePrior(of: study) {
-            if priors?.isRequested(remote) != true, autoOpen?.isArriving(remote.info.uid) != true {
-                return fetch(remote, for: study, here: found?.prior)
-            }
+            if !isComing(remote) || priors?.isQuiet(remote) == true { return fetch(remote, for: study, here: found?.prior) }
             guard found != nil else {
                 throw PluginFailure("O exame anterior ainda está chegando do PACS. Ele entra ao lado quando terminar.")
             }
@@ -395,6 +399,9 @@ extension NeuroLaudoPlugin {
         return here != nil && autoOpen?.isArriving(remote.info.uid) != true ? nil : remote
     }
 
+    /// Já foi pedido ao PACS, por U ou pela opção do painel, ou está chegando.
+    private func isComing(_ remote: RemoteStudy) -> Bool { priors?.isRequested(remote) == true || autoOpen?.isArriving(remote.info.uid) == true }
+
     /// Pergunta ao PACS pelo exame anterior e, se ele existe, o traz.
     private func searchPrior(of study: String) throws {
         let isAsking = priors?.search(study) { [weak self] answer in
@@ -413,22 +420,30 @@ extension NeuroLaudoPlugin {
         presenter?.show(MeasureOutcome(title: "Exame anterior", text: text, style: .problem), in: nil)
     }
 
-    /// Pede ao PACS o exame anterior. `here`: um mais antigo, que já está neste Mac.
-    private func fetch(_ remote: RemoteStudy, for study: String, here: StudyInfo?) {
-        autoOpen?.expectAside(remote.info.uid)
-        priors?.requested(remote, for: study)
-        desk?.retrieve(remote.info.uid, from: remote.server)
+    /// Pede ao PACS o exame anterior, se ele já não está vindo. `here`: um mais antigo, que já está neste Mac. `isQuiet`: ninguém
+    /// apertou U; ele só fica à mão.
+    private func fetch(_ remote: RemoteStudy, for study: String, here: StudyInfo?, isQuiet: Bool = false) {
+        if !isComing(remote) {
+            autoOpen?.expectAside(remote.info.uid)
+            desk?.retrieve(remote.info.uid, from: remote.server)
+        }
+        priors?.requested(remote, for: study, isQuiet: isQuiet)
+        if isQuiet { return }
         let name = ExamName.text(description: remote.info.description, modalities: remote.info.modalities)
         var text = "\(name)\(CompareCommand.dateText(remote.info.date)), do PACS. Entra ao lado quando chegar; pode seguir lendo."
         if let here { text += " U de novo compara com o\(CompareCommand.dateText(here.date)), que já está neste Mac." }
         tell(MeasureOutcome(title: "Buscando o exame anterior", text: text, copyText: ""), about: study)
     }
 
-    /// O exame da tela veio do PACS agora: já pergunta pelo anterior dele, uma vez.
+    /// O exame da tela veio do PACS agora: já pergunta pelo anterior dele, uma vez. Com a opção do painel ligada, pergunta por
+    /// qualquer exame aberto e traz o que achar.
     private func searchPriorQuietly(_ study: String) {
-        guard pairShown == nil, received.contains(study), let priors, !priors.asked.contains(study), studiesOnScreen().contains(study) else { return }
+        let brings = settingsInUse?.bool(forKey: Self.fetchPriorKey) == true
+        guard pairShown == nil, brings || received.contains(study), let priors, !priors.asked.contains(study),
+              studiesOnScreen().contains(study) else { return }
         priors.search(study) { [weak self] answer in
-            guard let self, case .found = answer, self.pairShown == nil, ReportCommands.study(of: self.frontExamViewer) == study else { return }
+            guard let self, case .found(let remote) = answer, self.pairShown == nil, self.isInFront(study) else { return }
+            if brings { self.fetch(remote, for: study, here: nil, isQuiet: true) }
             if self.lastArranged?.study == study {
                 self.tellArranged()
             } else if self.autoOpen?.isEnabled != true || self.autoOpen?.isArriving(study) != true {
@@ -907,6 +922,12 @@ extension NeuroLaudoPlugin {
             store.set(isOn, forKey: Self.closePreviousKey)
             title = "Fechar o paciente anterior"
             text = isOn ? "Ligado: abrir um exame fecha as janelas dos outros pacientes." : "Desligado: J fecha os outros pacientes."
+        case Self.fetchPriorOption:
+            let isOn = !(store.bool(forKey: Self.fetchPriorKey) ?? false)
+            store.set(isOn, forKey: Self.fetchPriorKey)
+            title = "Trazer o exame anterior"
+            text = isOn ? "Ligado: ao abrir um exame, o anterior que só está no PACS já vem para este Mac. U compara quando ele chegar."
+                : "Desligado: o exame anterior só vem do PACS com U."
         default:
             return
         }
@@ -918,7 +939,9 @@ extension NeuroLaudoPlugin {
         [PanelOption(id: Command.autoOpenToggle, title: "Arrumar o exame sozinho", isOn: autoOpen?.isEnabled ?? false),
          PanelOption(id: Command.digitsToggle, title: "1 a 6: janelas de TC", isOn: router.plainDigits),
          PanelOption(id: Self.closePreviousOption, title: "Fechar o paciente anterior ao abrir outro",
-                     isOn: settingsInUse?.bool(forKey: Self.closePreviousKey) ?? false)]
+                     isOn: settingsInUse?.bool(forKey: Self.closePreviousKey) ?? false),
+         PanelOption(id: Self.fetchPriorOption, title: "Trazer sozinho o exame anterior do PACS",
+                     isOn: settingsInUse?.bool(forKey: Self.fetchPriorKey) ?? false)]
     }
 
     // MARK: painel
@@ -969,7 +992,10 @@ extension NeuroLaudoPlugin {
         if let lines = (try? techniqueLines(of: study, database: database)) ?? nil {
             state.lines.append(PanelLine(id: Self.techniqueLine, label: "Técnica", text: lines.technique[clinic] ?? ""))
             state.lines.append(PanelLine(id: Self.priorLine, label: "Exame anterior", text: lines.prior[clinic] ?? "",
-                                         warning: remotePrior(of: study).map { "No PACS há um\(CompareCommand.dateText($0.info.date)): U traz." }))
+                                         warning: remotePrior(of: study).map { remote in
+                                             let date = CompareCommand.dateText(remote.info.date)
+                                             return isComing(remote) ? "Vindo do PACS: o\(date)." : "No PACS há um\(date): U traz."
+                                         }))
         }
         if let book = reports.book(for: study) {
             state.lines += book.ordered.map { entry in

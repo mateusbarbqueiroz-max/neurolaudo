@@ -32,8 +32,17 @@ import IsiXPluginKit
     /// Exames sobre os quais se perguntou, e os que tiveram resposta.
     private(set) var asked: Set<String> = []
     private var answered: Set<String> = []
-    /// Exames pedidos ao PACS: para comparar com qual, e quando.
-    private var requested: [String: (study: String, at: Date)] = [:]
+    /// Exames pedidos ao PACS.
+    private var requested: [String: Request] = [:]
+
+    struct Request {
+        /// O exame com que ele vai ser comparado.
+        var study: String
+        var at: Date
+        /// Ninguém apertou U: ele vem para ficar à mão, sem mudar a tela.
+        var isQuiet: Bool
+    }
+
     /// Um pedido sem nenhuma imagem depois deste tempo pode ser repetido.
     static let patience: TimeInterval = 30
     /// Com uma resposta sem exame anterior, os outros servidores têm mais este tempo. Um servidor desligado demora a desistir.
@@ -136,13 +145,18 @@ import IsiXPluginKit
     // MARK: pedidos
 
     /// O exame anterior foi pedido ao PACS para comparar com `study`.
-    func requested(_ prior: RemoteStudy, for study: String) { requested[prior.info.uid] = (study, now()) }
+    func requested(_ prior: RemoteStudy, for study: String, isQuiet: Bool) {
+        requested[prior.info.uid] = Request(study: study, at: now(), isQuiet: isQuiet)
+    }
+
+    /// Vem do PACS sem o usuário ter pedido.
+    func isQuiet(_ prior: RemoteStudy) -> Bool { requested[prior.info.uid]?.isQuiet == true }
 
     /// Já foi pedido, e ainda é cedo para pedir de novo.
     func isRequested(_ prior: RemoteStudy) -> Bool {
         requested[prior.info.uid].map { now().timeIntervalSince($0.at) < Self.patience } ?? false
     }
 
-    /// Um exame terminou de chegar. Devolve o exame para o qual ele foi pedido.
-    func arrived(_ prior: String) -> String? { requested.removeValue(forKey: prior)?.study }
+    /// Um exame terminou de chegar. Devolve o pedido dele, se houve um.
+    func arrived(_ prior: String) -> Request? { requested.removeValue(forKey: prior) }
 }

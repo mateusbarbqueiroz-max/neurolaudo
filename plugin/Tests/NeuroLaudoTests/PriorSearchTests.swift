@@ -201,6 +201,47 @@ final class PriorSearchTests: XCTestCase {
         }
     }
 
+    /// Com a opção ligada, o exame anterior vem sem U e fica à mão: a tela não muda até o usuário pedir.
+    func testPriorComesByItselfWithTheOptionOn() async throws {
+        let h = try await MainActor.run { () -> Harness in
+            let h = try Harness()
+            load(h)
+            XCTAssertEqual(h.plugin.panelState().options.first { $0.id == NeuroLaudoPlugin.fetchPriorOption }?.isOn, false, "vem desligada")
+            h.plugin.toggleOption(NeuroLaudoPlugin.fetchPriorOption, window: nil)
+            return h
+        }
+        try await ask(h) { h in h.context.stubEmit(h.arrival([("hoje", "h-loc")]), kind: .imagesAdded) }
+        try await MainActor.run {
+            XCTAssertEqual(h.desk.requests.filter { $0 == .retrieve("antes", "PACS") }.count, 1)
+            XCTAssertTrue(h.presenter.shown.last?.text.contains("de 28/10/1970 vindo do PACS") == true, h.presenter.shown.last?.text ?? "")
+            arrive(h)
+            XCTAssertNil(h.plugin.pairShown, "ninguém apertou U")
+            XCTAssertEqual(h.presenter.shown.last?.title, "Chegou o exame anterior")
+            XCTAssertTrue(h.context.stubPress("u"))
+            XCTAssertEqual(h.plugin.pairShown?.prior.study, "antes")
+        }
+    }
+
+    /// U enquanto ele ainda vem sozinho: não pede outra vez, e ele entra ao lado quando chegar.
+    func testUWhileThePriorComesByItself() async throws {
+        let h = try await MainActor.run { () -> Harness in
+            let h = try Harness()
+            load(h)
+            h.settings.set(true, forKey: NeuroLaudoPlugin.fetchPriorKey)
+            return h
+        }
+        // Vale também para o exame aberto pela lista, que já estava neste Mac.
+        try await ask(h) { h in _ = try h.context.stubDatabase.openViewer(forSeries: "h-loc") }
+        try await MainActor.run {
+            XCTAssertEqual(h.desk.requests.filter { $0 == .retrieve("antes", "PACS") }.count, 1)
+            XCTAssertTrue(h.context.stubPress("u"))
+            XCTAssertEqual(h.presenter.shown.last?.title, "Buscando o exame anterior")
+            XCTAssertEqual(h.desk.requests.filter { $0 == .retrieve("antes", "PACS") }.count, 1)
+            arrive(h)
+            XCTAssertEqual(h.plugin.pairShown?.prior.study, "antes")
+        }
+    }
+
     /// Pedido há mais tempo do que a paciência, mas ainda chegando: U não pede de novo.
     func testSlowPriorIsNotAskedTwice() async throws {
         let h = try await MainActor.run { () -> Harness in
