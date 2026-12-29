@@ -155,6 +155,13 @@ struct ShownPair {
 }
 
 /// O que o complemento pede às janelas do IsiX e o kit não oferece. Usa os comandos de menu do próprio IsiX.
+/// A transferência de um exame do PACS para este computador.
+struct Transfer: Equatable, Sendable {
+    var isRunning: Bool
+    /// Quantas imagens o PACS disse que manda; zero se ele não disse.
+    var expected: Int
+}
+
 @MainActor protocol DeskManaging: AnyObject {
     /// Janela › Janelas do visualizador 2D lado a lado. A janela de `focus` fica ativa; sem ela, a que já estava na frente.
     /// As séries de `order` ocupam os lugares nessa ordem, da esquerda para a direita e de cima para baixo, e as outras vêm
@@ -176,6 +183,10 @@ struct ShownPair {
     func lockSeries()
     /// Fecha as janelas destes exames.
     func close(studies: Set<String>)
+    /// O que o IsiX sabe da transferência de um exame que vem do PACS; `nil` se nenhuma está em andamento.
+    func transfer(of study: String) -> Transfer?
+    /// Chama `handler` com o exame quando a transferência dele anda ou termina.
+    func watchTransfers(_ handler: (@MainActor @Sendable (String) -> Void)?)
     /// Volta ao programa que estava na frente antes do IsiX (o do laudo, em geral).
     func returnToPreviousApp()
     /// As letras que o usuário deu a ferramentas do IsiX.
@@ -219,6 +230,10 @@ extension DeskManaging {
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) { seriesKeys = handler }
     func lockSeries() { requests.append(.lock) }
     func close(studies: Set<String>) { requests.append(.close(studies)); onClose?(studies) }
+    var transfers: [String: Transfer] = [:]
+    var onTransfer: (@MainActor @Sendable (String) -> Void)?
+    func transfer(of study: String) -> Transfer? { transfers[study] }
+    func watchTransfers(_ handler: (@MainActor @Sendable (String) -> Void)?) { onTransfer = handler }
     func returnToPreviousApp() { requests.append(.previousApp) }
     func keysTakenByIsiX() -> Set<String> { takenKeys }
     func window(number: Int) -> NSWindow? { nil }
