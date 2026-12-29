@@ -29,6 +29,8 @@ import AppKit
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(appActivated(_:)),
                                                           name: NSWorkspace.didActivateApplicationNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(willQuit(_:)), name: NSApplication.willTerminateNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged(_:)),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
     @objc private func appActivated(_ note: Notification) {
@@ -47,10 +49,13 @@ import AppKit
     private static let reservedKey = "NeuroLaudoAreaDaTela"
     /// A área das imagens mudou depois de `keepLayout`: os lugares guardados não servem mais.
     private var isAreaNew = false
+    /// O lugar que o painel ocupa agora.
+    private var panelPlace: CGRect?
 
     /// Muda a área do menu Visualizador 2D › Área da tela. A escolha que o usuário fez ali fica guardada, também se o IsiX cair, e volta
     /// quando o painel sai ou o IsiX é encerrado.
     func makeRoom(beside panel: CGRect?) -> Bool {
+        panelPlace = panel
         let name = NSSelectorFromString("identifierForScreen:"), read = NSSelectorFromString("fractionsForScreen:"),
             write = NSSelectorFromString("setFractions:forScreen:")
         guard let area = NSClassFromString("HorosTilingArea") as? NSObject.Type,
@@ -78,6 +83,10 @@ import AppKit
     }
 
     @objc private func willQuit(_ note: Notification) { _ = makeRoom(beside: nil) }
+
+    /// O usuário escolheu outra área no menu, ou um monitor entrou ou saiu. O IsiX avisa antes de arrumar as janelas: o lugar do
+    /// painel é descontado da área nova a tempo.
+    @objc private func screensChanged(_ note: Notification) { _ = makeRoom(beside: panelPlace) }
 
     // MARK: transferências do PACS
 
