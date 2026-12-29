@@ -70,7 +70,9 @@ import AppKit
                                       panel: panel)
             reserved[id] = plan.reservation?.numbers
             guard !plan.area.isClose(to: current) else { continue }
-            _ = area.perform(write, with: plan.area.isWhole ? nil : plan.area.values.mapValues { NSNumber(value: $0) }, with: screen)
+            // Para a tela inteira, o IsiX não guarda nada.
+            let fractions: NSDictionary? = plan.area.isWhole ? nil : plan.area.values as NSDictionary
+            _ = area.perform(write, with: fractions, with: screen)
             isChanged = true
         }
         UserDefaults.standard.set(reserved.isEmpty ? nil : reserved, forKey: Self.reservedKey)

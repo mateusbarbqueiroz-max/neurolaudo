@@ -82,7 +82,15 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
   - o exame concluído fica como "ditado" na coluna Estado da lista do IsiX, e a lista fica pronta para o próximo (↓ e Enter;
     antes, Enter abria de novo o exame que acabou de ser concluído);
   - exame que chega devagar do PACS se arruma quando a transferência termina, sem mexer nas janelas de quem já lê;
-  - U traz do PACS o exame anterior que não está no Mac, e o aviso do exame diz que ele existe;
+  - U traz do PACS o exame anterior que não está no Mac, e o aviso do exame diz que ele existe; uma opção do painel (desligada
+    de fábrica) traz esse exame sozinha ao abrir o atual;
+  - só serve de anterior um exame da mesma parte do corpo, feito em outro dia: antes, um tórax podia aparecer como anterior de
+    um crânio, e a coluna cervical como anterior da lombar. Nos nomes da tabela TUSS que só listam opções ("RM - Coluna
+    cervical ou dorsal ou lombar"), a parte do corpo vem do nome das séries, também no PACS;
+  - concluir um exame deixa na tela, já arrumado, o outro exame que o paciente fez no mesmo dia;
+  - a volumetria (ou as lesões) que termina com outro paciente na frente diz de quem é e não abre o mapa por cima dele;
+  - os painéis das escalas e do ASPECTS fecham quando o exame deles sai da frente, e cada nota entra no texto na hora;
+  - o painel fixo não cobre mais as imagens: elas ficam ao lado dele;
   - o mesmo número de paciente só vale com o mesmo nascimento ou nome (clínicas diferentes repetem números);
   - os botões do painel ficam sempre no mesmo lugar, acima das frases, que mudam de tamanho a cada exame.
   Conferido em Linux (299 testes do complemento) e à mão dentro do IsiX no servidor. Em 15 exames seguidos só pelo teclado,
