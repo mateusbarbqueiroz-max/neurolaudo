@@ -709,6 +709,8 @@ extension NeuroLaudoPlugin {
         if let next = kept.first ?? studiesOnScreen().subtracting(closing).min() { tile(next) }
         PluginLog.note("exame concluído, \(today) hoje")
         desk?.returnToPreviousApp()
+        // Por trás do programa do laudo, enquanto o usuário cola o texto.
+        if let next = kept.first { autoOpen?.studyLeftAlone(next) }
     }
 
     /// Os outros exames deste paciente que estão na tela e ainda não foram concluídos.

@@ -101,6 +101,23 @@ final class DailyTests: XCTestCase {
         }
     }
 
+    /// Aberta por cima do encéfalo, a cervical mostra só a primeira série; sozinha na tela, é arrumada como qualquer exame.
+    func testTheExamThatStaysIsArranged() throws {
+        try onMain { h in
+        try addCervical(h, minutes: 30)
+        for (uid, name) in [("c-t1", "t1_tse_sag"), ("c-stir", "t2_tirm_sag"), ("c-ax", "t2_tse_tra")] {
+            h.context.stubDatabase.stubSeries.append(IsiXSeries(stubUID: uid, studyUID: "cervical", description: name, modality: "MR", imageCount: 15))
+        }
+        try open(h, "s1-t1", "s1-flair", "s1-dwi", "s1-adc")
+        h.settings.set(true, forKey: AutoOpen.settingsKey)
+        try open(h, "c-t2")
+        XCTAssertEqual(onScreen(h).count, 5, "ao lado do que se lê, o IsiX abre só a primeira série")
+        try h.context.stubRun(Command.finish, viewer: try viewer(h, "s1-t1"))
+        XCTAssertEqual(Set(onScreen(h)), ["c-t2", "c-t1", "c-stir", "c-ax"])
+        XCTAssertEqual(h.desk.requests.suffix(3), [.tile, .previousApp, .tile], "o usuário já está no programa do laudo")
+        }
+    }
+
     /// O outro exame do dia, já concluído e aberto de novo só para ver, sai junto.
     func testFinishClosesTheOtherExamOfTheDayIfItIsDone() throws {
         try onMain { h in

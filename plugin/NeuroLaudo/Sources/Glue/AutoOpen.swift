@@ -258,6 +258,12 @@ import IsiXPluginKit
         if isArriving(study) { dismissed.insert(study) }
     }
 
+    /// O outro exame do paciente saiu da tela, concluído: este é arrumado como se fosse aberto agora.
+    func studyLeftAlone(_ study: String) {
+        studyClosed(study)
+        studyOpened(study)
+    }
+
     private func arrange(_ study: String) {
         guard isEnabled, takeOver?(study) != true else { return }
         // Com mais de uma janela, o IsiX (ou o usuário) já escolheu como abrir.
