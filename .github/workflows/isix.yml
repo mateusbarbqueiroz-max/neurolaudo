@@ -15,7 +15,7 @@ on:
         type: choice
         options: [tudo, hematoma]
       maquina:
-        description: "tipo de Mac: xcode-27 ou macos-26 (o Intel é lento demais para os tempos deste teste)"
+        description: "tipo de Mac: xcode-27, macos-26 ou macos-26-intel (este abre na hora, mas o teste leva o triplo do tempo)"
         default: "xcode-27"
   schedule:
     - cron: "17 9 * * 1"
@@ -26,8 +26,9 @@ permissions:
 jobs:
   teste:
     runs-on: ${{ inputs.maquina || 'xcode-27' }}
-    timeout-minutes: 35
+    timeout-minutes: ${{ inputs.maquina == 'macos-26-intel' && 120 || 35 }}
     env:
+      ESPERA: ${{ inputs.maquina == 'macos-26-intel' && '3' || '1' }}   # ver mac/teste/ui.sh
       SAIDA: ${{ github.workspace }}/saida
     steps:
       - uses: actions/checkout@v4
@@ -38,14 +39,17 @@ jobs:
           sw_vers
           # Mouse, teclado, menus e capturas (mac/teste). Os menus são procurados em português e em inglês.
           swiftc -O -o "$RUNNER_TEMP/rato" mac/teste/rato.swift && "$RUNNER_TEMP/rato" telas
+          # As linhas desenhadas com o mouse contam com a tela de 1024 x 768 do servidor de sempre.
+          [ "$(uname -m)" = arm64 ] || "$RUNNER_TEMP/rato" resolucao 1024x768 || true
 
-      - name: Baixar o IsiX publicado (Apple Silicon)
+      - name: Baixar o IsiX publicado
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           REPO=ThalesMMS/IsiX-DICOM-Viewer-macOS
           gh api "repos/$REPO/releases/latest" --jq '.tag_name' | tee "$SAIDA/isix-versao.txt"
-          NOME="$(gh api "repos/$REPO/releases/latest" --jq '[.assets[].name | select(test("apple.?silicon|arm64"; "i")) | select(endswith(".zip")) | select(test("dsym|sdk|symbols"; "i") | not)] | first')"
+          [ "$(uname -m)" = arm64 ] && CHIP="apple.?silicon|arm64" || CHIP="intel|x86_64"
+          NOME="$(gh api "repos/$REPO/releases/latest" --jq '[.assets[].name | select(test("'"$CHIP"'"; "i")) | select(endswith(".zip")) | select(test("dsym|sdk|symbols"; "i") | not)] | first')"
           echo "Arquivo escolhido: $NOME"
           mkdir -p "$RUNNER_TEMP/isix"
           gh release download --repo "$REPO" --pattern "$NOME" --dir "$RUNNER_TEMP/isix"
@@ -131,6 +135,7 @@ jobs:
           source mac/teste/ui.sh
           RAIZ="$RUNNER_TEMP/banco"
           mkdir -p "$RAIZ"
+          sem_icones
           EXE="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
           # Sem -hideListenerError YES: ele põe o IsiX em modo servidor, que esconde a lista de exames, e o usuário não usa assim.
           "$EXE" -moveToApplicationsFolderAlertSuppress YES \
@@ -159,6 +164,8 @@ jobs:
           # Uma captura de tela por segundo daqui até o fim do teste, para o vídeo do usuário (só o fantoma).
           # A gravação de vídeo do macOS (screencapture -V) deixa de fora as janelas de imagem do IsiX.
           mkdir -p "$RUNNER_TEMP/quadros"
+          # No Mac Intel, bem mais lento, o teste fica sem vídeo.
+          [ "$ESPERA" = 1 ] || touch "$RUNNER_TEMP/parar-video"
           nohup bash -c 'n=0; while [ ! -f "$0/parar-video" ] && [ $n -lt 1200 ]; do n=$((n+1)); screencapture -x -t jpg "$0/quadros/$(printf %05d $n).jpg"; sleep 1; done' "$RUNNER_TEMP" > /dev/null 2>&1 &
           sleep 2
           open -a "$APP" "$RUNNER_TEMP/fantoma" || echo "open falhou"
@@ -309,7 +316,7 @@ jobs:
         if: inputs.etapa != 'hematoma'
         run: |
           source mac/teste/ui.sh
-          REGISTRO() { log show --last 6m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep "volumetria" || true; }
+          REGISTRO() { registro 6m | grep "volumetria" || true; }
           fechar_tudo
           sleep 3
           open -a "$APP" "$RUNNER_TEMP/t1" || echo "open falhou"
@@ -432,7 +439,7 @@ jobs:
         if: inputs.etapa != 'hematoma'
         run: |
           source mac/teste/ui.sh
-          REGISTRO() { log show --last 5m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep "lesões" || true; }
+          REGISTRO() { registro 5m | grep "lesões" || true; }
           fechar_tudo
           sleep 3
           open -a "$APP" "$RUNNER_TEMP/flair" || echo "open falhou"
@@ -553,8 +560,9 @@ jobs:
       - name: Registros
         if: always()
         run: |
-          log show --last 30m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' > "$SAIDA/registro-neurolaudo.txt" 2>&1 || true
-          log show --last 30m --style compact --predicate 'process == "IsiX DICOM Viewer"' 2>/dev/null | grep -iE "plugin|neurolaudo|horos URL|exception|xmlrpc|retrieve|link scheme|listener" | tail -150 > "$SAIDA/registro-isix.txt" || true
+          source mac/teste/ui.sh
+          log show --last "$(prazo 30m)" --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' > "$SAIDA/registro-neurolaudo.txt" 2>&1 || true
+          log show --last "$(prazo 30m)" --style compact --predicate 'process == "IsiX DICOM Viewer"' 2>/dev/null | grep -iE "plugin|neurolaudo|horos URL|exception|xmlrpc|retrieve|link scheme|listener" | tail -150 > "$SAIDA/registro-isix.txt" || true
           echo "--- NeuroLaudo:"; tail -40 "$SAIDA/registro-neurolaudo.txt"
           echo "--- saída do IsiX (fim):"; tail -30 "$SAIDA/isix-saida.txt" || true
           echo "--- porta de comandos:"; grep -i "XML-RPC interface" "$SAIDA/isix-saida.txt" || echo "linha não encontrada"

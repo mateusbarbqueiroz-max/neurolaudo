@@ -55,6 +55,7 @@ Scheltens, volumetria e lesões no FLAIR já tinham sido aprovadas.
 | Sem exame anterior no Mac | Imagens DICOM de exames anteriores indisponíveis. | Exame comparativo: Não disponível. |
 
 O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fica "___ T" para preencher.
+
 ## Do Claude
 
 | Pendência | Depende de |

@@ -13,7 +13,10 @@ sem_icones() {
 }
 foto() { screencapture -x -t jpg "${1:-tela}.jpg" || echo "captura falhou"; }
 teclar() { local com=""; [ -n "${2:-}" ] && com=" using {$2}"; /usr/bin/osascript -e "tell application \"System Events\" to keystroke \"$1\"$com" 2>&1 || true; }
-registro() { log show --last "${1:-1m}" --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep -v "^Timestamp" | sed 's/^.*isixplugin[^ ]* *//' || true; }
+# ESPERA=3 (o teste completo no Mac Intel virtual, bem mais lento): as esperas e os trechos do registro ficam três vezes maiores.
+[ "${ESPERA:-1}" = 1 ] || sleep() { command sleep "$(awk "BEGIN { print $1 * $ESPERA }")"; }
+prazo() { local n="${1%m}"; [ "$n" = "$1" ] || n=$((n * 60)); echo $((n * ${ESPERA:-1})); }
+registro() { log show --last "$(prazo "${1:-1m}")" --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep -v "^Timestamp" | sed 's/^.*isixplugin[^ ]* *//' || true; }
 
 # Conferências do teste automático: cada uma vira uma linha de conferencias.txt, e o último passo do teste falha se alguma
 # não passou. conferir "o que se espera" COMANDO…; os comandos: copiado PADRÃO, anotado TEMPO TEXTO, sem_anotar TEMPO TEXTO.
