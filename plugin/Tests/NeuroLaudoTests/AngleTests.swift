@@ -411,13 +411,13 @@ final class AngleTests: XCTestCase {
         }
     }
 
-    func testTheHintInTheMPRTellsHowToHideTheAxes() throws {
+    func testTheHintInTheMPRTellsHowToDrawWithoutTheAxes() throws {
         try onMain { h in
         let sagittal = h.addViewer(series: "t1"), coronal = h.addCoronal()
         openMPR(h, sagittal, coronal: [], like: coronal)
-        XCTAssertFalse(try h.problem(NeuroLaudoPlugin.Command.measure, viewer: sagittal).contains("barra de espaço"))
+        XCTAssertFalse(try h.problem(NeuroLaudoPlugin.Command.measure, viewer: sagittal).contains("eixos"))
         h.desk.isReconstructionInFront = true
-        XCTAssertTrue(try h.problem(NeuroLaudoPlugin.Command.measure, viewer: sagittal).contains("barra de espaço"))
+        XCTAssertTrue(try h.problem(NeuroLaudoPlugin.Command.measure, viewer: sagittal).contains("dois cliques no plano"))
         }
     }
 

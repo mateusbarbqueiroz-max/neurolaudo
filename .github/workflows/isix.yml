@@ -199,7 +199,7 @@ jobs:
           outros "NeuroLaudo: autoteste"
           sleep 8
           registro 2m | grep "autoteste" || echo "sem linhas de autoteste no registro"
-          conferir "autoteste das medidas" anotado 2m "autoteste: 7 de 7"
+          conferir "autoteste das medidas" anotado 2m "autoteste: 8 de 8"
 
       - name: Volume de hematoma em duas janelas (axial e coronal)
         run: |
@@ -252,6 +252,19 @@ jobs:
           # As linhas ficam em frações da tela: os números são os da tela de 1024 x 768; o Mac Intel só tem 1920 x 1080.
           MEDIDAS="11,[0-9] x 5,[0-9] x "; [ "$ESPERA" = 1 ] || MEDIDAS="[0-9]*,[0-9] x [0-9]*,[0-9] x [0-9]*,[0-9] cm"
           conferir "hematoma no MPR" copiado "medindo $MEDIDAS"
+          # Ângulo caloso no coronal: dois cliques o ampliam, sem as linhas dos eixos, que prendem o clique do vértice.
+          teclar w
+          rato duplo 0.87,0.93
+          sleep 2
+          teclar a
+          sleep 1
+          for p in 0.458,0.43 0.5,0.54 0.542,0.43; do rato clique $p || true; sleep 1; done
+          printf "" | pbcopy
+          teclar g "control down, option down"
+          sleep 2
+          screencapture -x "$SAIDA/3f2-mpr-angulo.png" || echo "captura falhou"
+          pbpaste | tee "$SAIDA/angulo-mpr.txt"; echo
+          conferir "ângulo caloso no MPR" copiado "ngulo caloso de .*reduzido, abaixo de 90"
           # Ao fechar, o IsiX guarda as linhas em uma série do exame ("OsiriX ROI SR"): não é um exame chegando.
           fechar_tudo
           sleep 20

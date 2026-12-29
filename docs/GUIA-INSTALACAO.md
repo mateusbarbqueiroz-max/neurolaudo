@@ -265,8 +265,8 @@ por **MinIP** (projeção de intensidade mínima), em que as veias e as micro-he
 ### As medidas
 
 **G reconhece a medida** pelas linhas desenhadas: tamanho de lesão, índice de Evans, desvio da linha
-média (uma linha na linha média e um ponto no septo pelúcido) ou índice do corpo caloso. Se houver
-linhas a mais, selecione as que valem. Hematoma e estenose têm tecla própria.
+média (uma linha na linha média e um ponto no septo pelúcido), índice do corpo caloso, ângulo caloso ou
+Cobb. Se houver linhas a mais, selecione as que valem. Hematoma e estenose têm tecla própria.
 
 **Lesão.** Uma ou duas linhas no maior corte dão "Lesão: medindo 2,6 x 2,0 cm."; mais uma em outro
 plano dá as três medidas e o volume.
@@ -286,6 +286,24 @@ sem porcentagem.
 
 **Índice do corpo caloso (N C).** No sagital médio, quatro linhas: o maior diâmetro anteroposterior e as
 espessuras do joelho, do corpo e do esplênio. A soma das três dividida pelo diâmetro (Figueira et al., 2007).
+
+**Ângulo caloso (G ou N C).** No coronal perpendicular à linha CA-CP, na altura da comissura posterior, com a
+ferramenta **Ângulo** do IsiX (tecla **A**): três cliques, com o vértice, na linha média, no segundo. A frase diz se
+está reduzido (abaixo de 90°; Ishii et al., 2008). Num T1 3D, faça esse coronal no MPR:
+
+1. No sagital do MPR, gire o eixo até o coronal ficar perpendicular à linha CA-CP e arraste-o até a comissura posterior.
+2. Dê **dois cliques no coronal**: ele ocupa a janela toda e as linhas dos eixos somem. É preciso, porque um clique em
+   cima de um eixo gira o eixo em vez de marcar o ponto, e o vértice cai justo ali. (A barra de espaço também as esconde.)
+3. Tecla **A**, três cliques e **⌃⌥G**.
+
+Se o coronal estiver inclinado mais de 20° em relação ao da mesa, aparece um aviso: pode ser o coronal do hipocampo.
+
+**Cobb (G).** Na coluna, no coronal ou no sagital, uma linha em cada platô (tecla **L**), ou a ferramenta **Ângulo de
+Cobb** do IsiX, que fica na seta ao lado das ferramentas, na barra: quatro cliques, dois em cada platô. Fica copiado só
+o número; a frase entra no texto do exame, e a segunda curva vira "Curvatura 2". Na RM e na TC, um aviso lembra que o
+exame é feito deitado e que, em pé, a curvatura costuma ser maior.
+
+**Outros ângulos** (clivo-axial, lombossacro): ferramenta **Ângulo** e **G**. Sai só o número, copiado, sem frase.
 
 **ASPECTS (N A) e escalas visuais (N E: Fazekas, GCA, MTA, Koedam).** Você dá as notas, com o mouse ou o
 teclado; o NeuroLaudo não mede nada, só escreve a frase. Cada nota entra na hora no texto do exame, e o painel

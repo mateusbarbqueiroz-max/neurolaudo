@@ -94,7 +94,7 @@ Compilada com Swift 6.4.2. Resumo do que importa para a neuro:
   `windowLevel()`, `setWindowLevel(_:)`, `rois()`, `addROI(_:)`, `updateROI(_:_:)`,
   `removeROI(_:)`, `statistics(of:)`, `setCurrentSlice(_:)`, `addOverlay(_:)`.
 - ROIs que se pode criar: ponto, linha, retângulo, oval, polígono, polilinha,
-  pincel (máscara). Texto e ângulo só se leem.
+  pincel (máscara) e ângulo de três pontos. Texto e ângulo de Cobb só se leem.
 - Banco (`IsiXDatabase`): `studies(matching:)`, `series(inStudy:)`,
   `images(inSeries:)`, **`openViewer(forSeries:)`**, `importFiles(at:)`,
   `writeDerivedSeries(_:)`.
@@ -416,3 +416,18 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - O IsiX tem uma busca própria de exames comparativos, o "PACS On-Demand" (preferência
   `searchForComparativeStudiesOnDICOMNodes`, desligada de fábrica; servidores em `comparativeSearchDICOMNodes`): lista os
   exames do paciente que estão no PACS no painel de histórico e na coluna de miniaturas. O kit não a alcança.
+
+## Ferramentas de ângulo (29/12/2026, IsiX 6.2.2 em português)
+
+Lido no código e visto no servidor Mac, com o mouse:
+
+- **Ângulo** (tecla A): três cliques, vértice no segundo. No kit é `.angle`, com três pontos. A tecla vale também no MPR.
+- **Ângulo de Cobb**: na seta ao lado das ferramentas, sem tecla de fábrica. Quatro cliques, dois por linha. No kit é `.other`, com
+  quatro pontos: só o nome da marca ("Ângulo de Cobb 1"; "Cobb" em todas as línguas) diz qual é a ferramenta.
+- O IsiX mostra o ângulo e o que falta para 360° (Ângulo) ou para 180° (Cobb). O complemento mede a abertura do V.
+- **No MPR, um clique a menos de 10 pontos da linha de um eixo gira o eixo e não marca o ponto.** No ângulo caloso, é o clique do
+  vértice, na linha média. Dois cliques no plano (sem ferramenta de desenho na mão) o ampliam sem os eixos; a barra de espaço
+  esconde os da vista em que se clicou por último.
+- O complemento não pode mudar o nome das marcas do MPR, mas cada uma tem um identificador fixo: ele guarda o nome que deu e não mede
+  a mesma marca duas vezes. A janela de MPR não aparece no kit como "a da frente"; `AppKitDesk` olha a ordem das janelas.
+- Com o painel fixo aberto, a barra de ferramentas encolhe e os botões mudam de lugar (atenção nos testes com o mouse).

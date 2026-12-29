@@ -19,7 +19,7 @@ preferências do IsiX, vale a sua escolha, e o comando continua no N e no ⌃⌥
 | --- | --- |
 | **N T** | Copia a linha da técnica e a do exame anterior, no formato da clínica. |
 | **U** | Exame anterior ao lado, na mesma sequência, no mesmo corte e no mesmo zoom, rolando junto. ⌘→ e ⌘← trocam a sequência nos dois. U de novo volta às janelas de antes. Se o anterior só está no PACS, U o traz, e ele entra ao lado quando chega; o que vem pelo botão do PACS também entra sozinho. |
-| **G** | Mede: reconhece a medida pelas linhas desenhadas e copia o resultado. Com o anterior ao lado e a lesão medida nos dois, escreve a comparação. |
+| **G** | Mede: reconhece a medida pelas linhas ou pelo ângulo desenhado e copia o resultado. Com o anterior ao lado e a lesão medida nos dois, escreve a comparação. |
 | **K** | Abre as séries que ainda não passaram pela tela, na ordem do protocolo; repetido, traz as que nenhum protocolo pede. |
 | **F** | Copia todas as frases do exame, na ordem do laudo. |
 | **N X** | Conclui: avisa uma vez se ficou série sem abrir, copia as frases que ainda não foram copiadas, fecha o exame e os anteriores dele, marca "ditado" na lista do IsiX, conta o exame do dia e volta ao programa do laudo. Outro exame do mesmo dia do paciente, ainda sem laudo, continua na tela. |
@@ -37,7 +37,7 @@ preferências do IsiX, vale a sua escolha, e o comando continua no N e no ⌃⌥
 | **N S** | Estenose carotídea (NASCET) |
 | **N M** | Desvio da linha média |
 | **N I** | Índice de Evans |
-| **N C** | Índice do corpo caloso |
+| **N C** | Corpo caloso: índice ou ângulo |
 | **N V** | Volumetria (uso em pesquisa, não validado para diagnóstico) |
 | **N L** | Lesões no FLAIR (uso em pesquisa, não validado para diagnóstico) |
 | **N D** | Troca entre DF Star e Sabin |
@@ -71,7 +71,15 @@ Com a ferramenta de comprimento do IsiX (tecla **L**):
 - **Índice de Evans (G):** a largura dos cornos frontais e o diâmetro interno do crânio.
 - **Linha média (G):** uma linha na linha média e um ponto no septo pelúcido.
 - **Corpo caloso (G):** o diâmetro anteroposterior e as espessuras do joelho, do corpo e do esplênio, no sagital médio.
+- **Cobb (G):** na coluna, uma linha em cada platô.
 - **Hematoma (N H):** dois eixos em um corte e o terceiro em outro plano.
 - **Estenose (N S):** a menor luz e o calibre distal da carótida interna.
+
+Com as ferramentas de ângulo do IsiX:
+
+- **Ângulo caloso (G):** ferramenta **Ângulo** (tecla **A**), no coronal: três cliques, com o vértice no segundo. No MPR, dê antes
+  dois cliques no coronal: ele ocupa a janela, sem as linhas dos eixos, que prendem o clique.
+- **Cobb (G):** ferramenta **Ângulo de Cobb**, na seta ao lado das ferramentas da barra: quatro cliques, dois em cada platô.
+- **Outro ângulo (G):** sai só o número.
 
 Se houver linhas a mais no corte, selecione as que valem.

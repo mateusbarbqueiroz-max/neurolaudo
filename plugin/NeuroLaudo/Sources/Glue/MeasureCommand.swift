@@ -63,7 +63,7 @@ import IsiXPluginKit
         throw PluginFailure("Desenhe a medida (tecla L e arraste) e aperte G de novo. Uma linha ou duas: tamanho de lesão. " + (isSpine(scene)
             ? "Uma linha em cada platô, no coronal ou no sagital, ou a ferramenta Ângulo de Cobb: Cobb."
             : "Linha média e um ponto no septo: desvio. Cornos frontais e crânio: Evans. Ferramenta Ângulo (tecla A) no coronal: ângulo caloso.")
-            + (scene.isReconstructionInFront ? " No MPR, a barra de espaço esconde os eixos, que prendem o clique." : ""))
+            + (scene.isReconstructionInFront ? " No MPR, os eixos prendem o clique: dê antes dois cliques no plano, que o ampliam sem eles." : ""))
     }
 
     /// Um ângulo em que faltou um clique. No MPR, o clique perto da linha de um eixo gira o eixo em vez de marcar o ponto: no ângulo

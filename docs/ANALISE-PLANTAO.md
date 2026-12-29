@@ -91,9 +91,9 @@ e testa cada servidor com um comando só; com a palavra `copiar`, deixa o IsiX i
 
 ## Ideias que ficaram para você escolher
 
-Não fiz porque dependem da sua rotina ou mudam o laudo:
+A primeira, os **ângulos por G** (caloso e Cobb), está pronta desde 29/12: guia, Passo 7, "As medidas". Não fiz as outras
+porque dependem da sua rotina ou mudam o laudo:
 
-1. **Ângulos por G**: ângulo caloso na RM de encéfalo e Cobb na coluna.
-2. **Descida das tonsilas** em relação à linha de McRae, com duas marcas.
-3. **ADC ou densidade média** de uma área desenhada, com o lado oposto para comparar.
-4. **Nível das vértebras** escrito no corte axial da coluna, a partir de uma marca no sagital.
+1. **Descida das tonsilas** em relação à linha de McRae, com duas marcas.
+2. **ADC ou densidade média** de uma área desenhada, com o lado oposto para comparar.
+3. **Nível das vértebras** escrito no corte axial da coluna, a partir de uma marca no sagital.
