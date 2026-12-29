@@ -24,18 +24,23 @@ struct ArrangedExam: Sendable {
     var opened: [String] = []
     /// O que o protocolo pede e o exame não tem.
     var missing: [String] = []
+    /// As séries que o IsiX não conseguiu abrir.
+    var unopened: [String] = []
     /// A resposta a quem pediu para abrir, quando não é a lista das séries.
     var text: String?
     /// A série cuja janela deve ficar ativa.
     var focus: String?
 
     var outcome: MeasureOutcome {
-        var said = text ?? "Séries abertas: " + opened.joined(separator: "; ") + "."
-        if !missing.isEmpty { said += " " + missingText }
-        return MeasureOutcome(title: title, text: said, copyText: "")
+        let said = [text ?? "Séries abertas: " + opened.joined(separator: "; ") + ".", missingText].filter { !$0.isEmpty }
+        return MeasureOutcome(title: title, text: said.joined(separator: " "), copyText: "")
     }
 
-    var missingText: String { missing.isEmpty ? "" : "Não encontrei: " + missing.joined(separator: ", ") + "." }
+    /// O que falta na tela, por não existir no exame ou por não ter aberto.
+    var missingText: String {
+        [missing.isEmpty ? "" : "Não encontrei: " + missing.joined(separator: ", ") + ".",
+         unopened.isEmpty ? "" : "O IsiX não abriu: " + unopened.joined(separator: "; ") + "."].filter { !$0.isEmpty }.joined(separator: " ")
+    }
 }
 
 @MainActor enum ProtocolCommands {
@@ -76,7 +81,7 @@ struct ArrangedExam: Sendable {
         // Se o protocolo abriu alguma série, mesmo falhando depois em outra, o exame já está aberto.
         if applied != nil || !opened.isEmpty {
             return ArrangedExam(title: title, opened: series.filter { opened.contains($0.seriesInstanceUID) }.map { $0.seriesDescription ?? "" },
-                                missing: applied?.missing ?? [], focus: applied?.focus)
+                                missing: applied?.missing ?? [], unopened: applied?.unopened ?? [], focus: applied?.focus)
         }
         if series.contains(where: { now.contains($0.seriesInstanceUID) }) { return ArrangedExam(title: title) }
         let candidates = series
@@ -120,13 +125,15 @@ struct ArrangedExam: Sendable {
                 return onlyRecognized && isFirst(one, of: series) && !selection.series.contains { $0.uid == one.uid }
             }
             let isSwapped = giver.map { swap?(SeriesPlace(study: studyUID, series: $0.uid), first.uid) ?? false } ?? false
-            for item in toOpen.dropFirst(isSwapped ? 1 : 0) { try database.openViewer(forSeries: item.uid) }
-            PluginLog.note("protocolo \(proto.id): \(toOpen.count) série(s) aberta(s), \(selection.missing.count) posição(ões) sem série")
+            let unopened = try open(toOpen.dropFirst(isSwapped ? 1 : 0), database, isFirstOpen: isSwapped)
+            let opened = toOpen.filter { item in !unopened.contains { $0.uid == item.uid } }
+            PluginLog.note("protocolo \(proto.id): \(opened.count) série(s) aberta(s), \(selection.missing.count) posição(ões) sem série")
             // Quem pede mais séries vai para a primeira das novas. Quem abre um exame começa na primeira janela ou, se escolheu
             // por qual série abrir, continua nela.
             let started = onlyRecognized && !isSwapped ? series.first { alreadyOpen.contains($0.uid) } : nil
             let focus = started.map { isFirst($0, of: series) ? selection.series[0].uid : $0.uid } ?? first.uid
-            return ArrangedExam(title: proto.title, opened: toOpen.map(\.description), missing: selection.missing, focus: focus)
+            return ArrangedExam(title: proto.title, opened: opened.map(\.description), missing: selection.missing,
+                                unopened: unopened.map(\.description), focus: focus)
         }
         if onlyRecognized { throw PluginFailure("As séries do protocolo já estão abertas.") }
         // Nada do protocolo por abrir (ou exame de outra região): as séries que faltam ver.
@@ -134,11 +141,28 @@ struct ArrangedExam: Sendable {
         let title = protocols.first?.title ?? "Séries do exame"
         guard !rest.isEmpty else { return ArrangedExam(title: title, text: "Todas as séries deste exame já foram abertas.") }
         let next = Array(rest.prefix(extraSeriesAtOnce))
-        for item in next { try database.openViewer(forSeries: item.uid) }
-        PluginLog.note("protocolo: \(next.count) série(s) fora do protocolo aberta(s), \(rest.count - next.count) por abrir")
+        let unopened = try open(next[...], database), opened = next.filter { item in !unopened.contains { $0.uid == item.uid } }
+        PluginLog.note("protocolo: \(opened.count) série(s) fora do protocolo aberta(s), \(rest.count - next.count) por abrir")
         let more = rest.count > next.count ? " Repita o comando para as \(rest.count - next.count) restantes." : ""
-        return ArrangedExam(title: title, opened: next.map(\.description),
-                            text: "Outras séries abertas: " + next.map(\.description).joined(separator: "; ") + "." + more, focus: next.first?.uid)
+        return ArrangedExam(title: title, opened: opened.map(\.description), unopened: unopened.map(\.description),
+                            text: "Outras séries abertas: " + opened.map(\.description).joined(separator: "; ") + "." + more, focus: opened.first?.uid)
+    }
+
+    /// Abre estas séries e devolve as que o IsiX não abriu: uma série com defeito não impede as outras. Se nenhuma abre, e
+    /// nenhuma outra do pedido está aberta (`isFirstOpen`), vale o erro dele.
+    private static func open(_ series: ArraySlice<SeriesInfo>, _ database: IsiXDatabase, isFirstOpen: Bool = false) throws -> [SeriesInfo] {
+        var unopened: [SeriesInfo] = [], problem: Error?
+        for item in series {
+            do {
+                try database.openViewer(forSeries: item.uid)
+            } catch {
+                unopened.append(item)
+                problem = error
+                PluginLog.note("série que não abriu: \(NeuroLaudoPlugin.describe(error))")
+            }
+        }
+        if let problem, unopened.count == series.count, !isFirstOpen { throw problem }
+        return unopened
     }
 
     /// É por esta série que o IsiX abre o exame quando ninguém escolhe outra: a de menor número, fora os localizadores.

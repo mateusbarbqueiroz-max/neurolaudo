@@ -33,8 +33,9 @@ final class ReturnTests: XCTestCase {
         }
     }
 
-    /// O que o link faz no IsiX: fecha todas as janelas e abre a primeira série do exame.
-    @MainActor private func link(_ h: Harness, _ series: String) throws {
+    /// O usuário vai até o PACS e clica no exame: o IsiX fecha todas as janelas e abre a primeira série dele.
+    @MainActor private func link(_ h: Harness, _ series: String, after seconds: TimeInterval = 2) throws {
+        h.advance(seconds)
         for viewer in h.context.stubViewers { h.context.stubClose(viewer) }
         h.advance(1)
         _ = try h.context.stubDatabase.openViewer(forSeries: series)
@@ -159,6 +160,32 @@ final class ReturnTests: XCTestCase {
         h.context.stubEmit(h.arrival([("antes", "a-flair")]), kind: .imagesAdded)
         try press(h, "u")
         XCTAssertEqual(h.plugin.pairShown?.prior, SeriesPlace(study: "antes", series: "a-flair"))
+        }
+    }
+
+    /// Ao fechar tudo para abrir o link, o IsiX esconde as janelas uma a uma, e outra passa pela frente por um instante.
+    func testWindowThatPassesInFrontWhileIsiXClosesIsNotTheOneBeingRead() throws {
+        try onMain { h in
+        load(h)
+        try link(h, "h-loc")
+        try scroll(h, "h-flair", to: 9)
+        try scroll(h, "h-dwi", to: 12)
+        h.advance(1.5)
+        let passing = try front(h, "h-flair")
+        h.context.stubEmit(.sliceChanged(passing.id, try passing.currentPosition()), kind: .sliceChanged)
+        try link(h, "a-loc", after: 0.2)
+        XCTAssertEqual(h.plugin.pairShown?.current, SeriesPlace(study: "hoje", series: "h-dwi"))
+        }
+    }
+
+    /// U antes de o exame ser arrumado: a arrumação, que vem logo depois, não abre as outras séries por cima do par.
+    func testPairMadeBeforeTheArrangementStays() throws {
+        try onMain { h in
+        load(h, auto: false)
+        try link(h, "h-flair")
+        XCTAssertFalse(h.plugin.joinReplaced("hoje"))
+        try press(h, "u")
+        XCTAssertTrue(h.plugin.joinReplaced("hoje"))
         }
     }
 

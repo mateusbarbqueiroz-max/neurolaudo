@@ -103,11 +103,12 @@ import IsiXPluginKit
         }
     }
 
-    /// Abre janelas a pedido de um comando do complemento, sem que elas contem como «o usuário abriu um exame».
+    /// Abre janelas a pedido de um comando do complemento, sem que elas contem como «o usuário abriu um exame» e sem que o
+    /// IsiX as arrume a cada uma: quem chama arruma no fim.
     func quietly<T>(_ body: () throws -> T) rethrows -> T {
         quietDepth += 1
         defer { quietDepth -= 1 }
-        return try body()
+        return try QuickWindows.without([QuickWindows.tiling], body)
     }
 
     // MARK: chegada
