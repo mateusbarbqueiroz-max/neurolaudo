@@ -36,10 +36,10 @@ extension StudyInfo {
         return Set(viewers.compactMap { try? $0.series().seriesInstanceUID })
     }
 
-    /// Abre as séries do protocolo, na ordem. `proto` nulo escolhe pelo tipo do exame.
-    static func apply(_ proto: NeuroProtocol?, context: IsiXPluginContext, viewer: IsiXViewer?) throws -> MeasureOutcome {
+    /// Abre as séries do exame do comando, na ordem do protocolo da região dele.
+    static func apply(context: IsiXPluginContext, viewer: IsiXViewer?) throws -> MeasureOutcome {
         let studyUID = try targetStudyUID(viewer: viewer, database: try context.database())
-        return try apply(proto, context: context, studyUID: studyUID)
+        return try apply(context: context, studyUID: studyUID)
     }
 
     /// Modalidades que não são imagem para ler: laudos estruturados, marcações, registros.
@@ -52,7 +52,7 @@ extension StudyInfo {
     static func openArrived(studyUID: String, context: IsiXPluginContext) throws -> [String] {
         let database = try context.database()
         let before = openSeriesUIDs(context)
-        let protocolWorked = (try? apply(nil, context: context, studyUID: studyUID)) != nil
+        let protocolWorked = (try? apply(context: context, studyUID: studyUID, onlyRecognized: true)) != nil
         let now = openSeriesUIDs(context)
         let opened = now.subtracting(before)
         let series = try database.series(inStudy: studyUID)
@@ -69,36 +69,50 @@ extension StudyInfo {
         return [first.seriesDescription ?? ""]
     }
 
-    /// Abre as séries do protocolo de um estudo, na ordem.
-    static func apply(_ proto: NeuroProtocol?, context: IsiXPluginContext, studyUID: String) throws -> MeasureOutcome {
+    /// Quantas séries sem posição no protocolo abrem de cada vez.
+    static let extraSeriesAtOnce = 4
+
+    /// Abre as séries de um exame, na ordem do protocolo da região dele. Chamado de novo com tudo aberto, passa à
+    /// próxima região do exame e, depois, às séries que nenhum protocolo pediu.
+    ///
+    /// `onlyRecognized`: lança em vez de abrir séries de um exame que não é de neuro.
+    static func apply(context: IsiXPluginContext, studyUID: String, onlyRecognized: Bool = false) throws -> MeasureOutcome {
         let database = try context.database()
-        let series = try database.series(inStudy: studyUID).map(SeriesInfo.init)
-        let chosen: NeuroProtocol
-        if let proto {
-            chosen = proto
-        } else if let guessed = NeuroProtocols.protocolFor(modalities: series.map(\.modality)) {
-            chosen = guessed
-        } else {
-            throw PluginFailure("Este exame não é de RM nem de TC; não há protocolo de neuro para ele.")
-        }
-        let selection = NeuroProtocols.select(chosen, from: series)
-        guard !selection.series.isEmpty else {
-            throw PluginFailure("Não reconheci nenhuma série deste exame para o \(chosen.title). "
-                + "Os nomes das séries deste serviço podem precisar ser ensinados ao NeuroLaudo.")
+        let series = try HeaderReader.series(inStudy: studyUID, database: database)
+        let description = try database.study(withInstanceUID: studyUID)?.studyDescription
+        let protocols = NeuroProtocols.protocolsFor(study: description, series: series)
+        if protocols.isEmpty, onlyRecognized {
+            throw PluginFailure("Não reconheci este exame como um dos de neuro.")
         }
         let alreadyOpen = openSeriesUIDs(context)
-        var opened: [String] = []
-        for item in selection.series where !alreadyOpen.contains(item.uid) {
-            try database.openViewer(forSeries: item.uid)
-            opened.append(item.description)
+        for proto in protocols {
+            let selection = NeuroProtocols.select(proto, from: series)
+            let toOpen = selection.series.filter { !alreadyOpen.contains($0.uid) }
+            guard !toOpen.isEmpty else { continue }
+            for item in toOpen { try database.openViewer(forSeries: item.uid) }
+            var text = "Séries abertas: " + toOpen.map(\.description).joined(separator: "; ") + "."
+            if !selection.missing.isEmpty { text += " Não encontrei: " + selection.missing.joined(separator: ", ") + "." }
+            PluginLog.note("protocolo \(proto.id): \(toOpen.count) série(s) aberta(s), \(selection.missing.count) posição(ões) sem série")
+            return MeasureOutcome(title: proto.title, text: text)
         }
-        var text = opened.isEmpty ? "As séries do protocolo já estavam abertas."
-            : "Séries abertas: " + opened.joined(separator: "; ") + "."
-        if !selection.missing.isEmpty {
-            text += " Não encontrei: " + selection.missing.joined(separator: ", ") + "."
-        }
-        PluginLog.note("protocolo: \(opened.count) série(s) aberta(s), \(selection.missing.count) posição(ões) sem série")
-        return MeasureOutcome(title: chosen.title, text: text)
+        // Nada do protocolo por abrir (ou exame de outra região): as séries que faltam ver.
+        let rest = unopened(series, open: alreadyOpen)
+        let title = protocols.first?.title ?? "Séries do exame"
+        guard !rest.isEmpty else { return MeasureOutcome(title: title, text: "Todas as séries deste exame já estão abertas.") }
+        let next = Array(rest.prefix(extraSeriesAtOnce))
+        for item in next { try database.openViewer(forSeries: item.uid) }
+        PluginLog.note("protocolo: \(next.count) série(s) fora do protocolo aberta(s), \(rest.count - next.count) por abrir")
+        let more = rest.count > next.count ? " Repita o comando para as \(rest.count - next.count) restantes." : ""
+        return MeasureOutcome(title: title, text: "Outras séries abertas: " + next.map(\.description).joined(separator: "; ") + "." + more)
+    }
+
+    /// As séries de imagem do exame que não estão abertas, na ordem dos números. Localizadores, telas de dose e
+    /// capturas ficam de fora.
+    static func unopened(_ series: [SeriesInfo], open: Set<String>) -> [SeriesInfo] {
+        series
+            .filter { $0.imageCount > 1 && ["MR", "CT"].contains($0.modality.uppercased()) && !open.contains($0.uid)
+                && SeriesClassifier.classify($0) != .localizer }
+            .sorted { ($0.seriesNumber ?? Int.max) < ($1.seriesNumber ?? Int.max) }
     }
 
     /// Abre, ao lado, a série equivalente do exame anterior do mesmo paciente.

@@ -448,7 +448,7 @@ final class GlueTests: XCTestCase {
         try h.context.stubRun(NeuroLaudoPlugin.Command.protocolAuto)
         XCTAssertEqual(h.context.stubDatabase.stubOpened, ["s1-flair", "s1-dwi", "s1-adc", "s1-t1"])
         let outcome = try XCTUnwrap(h.presenter.shown.last)
-        XCTAssertTrue(outcome.text.contains("Não encontrei: SWI ou T2*, T1 pós-contraste."), outcome.text)
+        XCTAssertTrue(outcome.text.contains("Não encontrei: SWI ou T2*, T2."), outcome.text)
         }
     }
 

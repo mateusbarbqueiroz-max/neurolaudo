@@ -93,7 +93,7 @@ final class ProtocolTests: XCTestCase {
             s("t1gd", "t1_mprage_sag_p2_iso +C", images: 176),
         ]
         let selection = NeuroProtocols.select(NeuroProtocols.mrBrain, from: series)
-        XCTAssertEqual(selection.series.map(\.uid), ["flair", "dwi", "adc", "t1", "t1gd"])
+        XCTAssertEqual(selection.series.map(\.uid), ["flair", "dwi", "adc", "t2", "t1", "t1gd"])
         XCTAssertEqual(selection.missing, ["SWI ou T2*"])
     }
 
@@ -119,13 +119,15 @@ final class ProtocolTests: XCTestCase {
         ]
         let selection = NeuroProtocols.select(NeuroProtocols.ctHead, from: series)
         XCTAssertEqual(selection.series.map(\.uid), ["par", "osso"])
-        XCTAssertEqual(selection.missing, ["angio-TC"])
+        // Nem toda TC de crânio tem angio: a falta dela não é avisada.
+        XCTAssertEqual(selection.missing, [])
     }
 
-    func testProtocolForModalities() {
-        XCTAssertEqual(NeuroProtocols.protocolFor(modalities: ["SR", "mr"])?.id, NeuroProtocols.mrBrain.id)
-        XCTAssertEqual(NeuroProtocols.protocolFor(modalities: ["CT"])?.id, NeuroProtocols.ctHead.id)
-        XCTAssertNil(NeuroProtocols.protocolFor(modalities: ["US"]))
+    func testProtocolFollowsTheMainModality() {
+        let mixed = [s("sr", "laudo", "SR"), s("f", "AX FLAIR", "mr")]
+        XCTAssertEqual(NeuroProtocols.protocolFor(study: "RM ENCEFALO", series: mixed)?.id, NeuroProtocols.mrBrain.id)
+        XCTAssertEqual(NeuroProtocols.protocolFor(study: "TC CRANIO", series: [s("a", "AX", "CT")])?.id, NeuroProtocols.ctHead.id)
+        XCTAssertNil(NeuroProtocols.protocolFor(study: "US CRANIO", series: [s("a", "AX", "US")]))
     }
 
     func testPreviousStudy() {

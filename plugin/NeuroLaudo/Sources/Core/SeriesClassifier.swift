@@ -5,14 +5,21 @@
 import Foundation
 
 enum SequenceKind: String, CaseIterable, Sendable {
-    case flair, t2, dwi, adc, swi, t2Star, t1, t1Contrast, mra, perfusion
-    case ctBrain, ctBone, cta
+    case flair, t2, stir, cisternography, dwi, adc, swi, t2Star, t1, t1Contrast, mra, perfusion
+    /// T1 dinâmico depois do contraste (hipófise).
+    case dynamic
+    /// TC sem contraste (parênquima ou partes moles), com contraste, osso e angio-TC.
+    case ctBrain, ctContrast, ctBone, cta
+    /// Projeção (MIP) de uma angio-RM ou angio-TC.
+    case mip
     case localizer, other
 
     var label: String {
         switch self {
         case .flair: return "FLAIR"
         case .t2: return "T2"
+        case .stir: return "STIR ou T2 com supressão de gordura"
+        case .cisternography: return "T2 3D de alta resolução (CISS, FIESTA)"
         case .dwi: return "difusão"
         case .adc: return "ADC"
         case .swi: return "SWI"
@@ -22,8 +29,11 @@ enum SequenceKind: String, CaseIterable, Sendable {
         case .mra: return "angio-RM"
         case .perfusion: return "perfusão"
         case .ctBrain: return "TC parênquima"
+        case .ctContrast: return "TC com contraste"
         case .ctBone: return "TC osso"
+        case .dynamic: return "T1 dinâmico"
         case .cta: return "angio-TC"
+        case .mip: return "MIP"
         case .localizer: return "localizador"
         case .other: return "outra"
         }
@@ -36,6 +46,11 @@ struct SeriesInfo: Equatable, Sendable {
     var modality: String
     var imageCount: Int
     var seriesNumber: Int?
+    /// O cabeçalho de uma imagem da série, se deu para ler.
+    var header: DicomHeader? = nil
+
+    /// O plano da série: o do cabeçalho ou, sem ele, o do nome.
+    var plane: ImagePlane? { header?.plane ?? SeriesClassifier.plane(description) }
 }
 
 enum SeriesClassifier {
@@ -91,10 +106,11 @@ enum SeriesClassifier {
         }
 
         if mod == "CT" {
+            if hasToken(t, ["MIP", "MIPS", "VRT"]) { return .mip }
             if contains(text, ["ANGIO", "CTA", "ARTERIAL", "VENOSA", "VENOGRAFIA"]) { return .cta }
             if contains(text, ["OSSO", "OSSEA", "BONE"]) { return .ctBone }
             if contains(text, ["DOSE", "PROTOCOL", "SCREEN"]) { return .other }
-            return .ctBrain
+            return hasContrastMark(text) ? .ctContrast : .ctBrain
         }
 
         guard mod == "MR" else { return .other }
@@ -114,27 +130,99 @@ enum SeriesClassifier {
         if hasToken(t, ["SWI", "SWAN", "SWIP", "SUSCEPTIBILIDADE", "SUSCEPTIBILITY", "MINIP"]) || contains(text, ["VEN BOLD"]) {
             return .swi
         }
-        if contains(text, ["T2*", "T2 STAR", "T2 ESTRELA"]) || hasToken(t, ["HEMO", "MEDIC"])
+        if contains(text, ["T2*", "T2 STAR", "T2 ESTRELA"]) || hasToken(t, ["HEMO", "MEDIC", "MERGE"])
             || (hasToken(t, ["GRE", "FFE"]) && !isT1) {
             return .t2Star
         }
+        // A imagem fonte e a projeção (MIP) da angio-RM ocupam posições diferentes no protocolo.
+        if hasToken(t, ["MIP", "MIPS"]) { return .mip }
         if hasToken(t, ["TOF", "MRA", "ARM", "ANGIO", "ANGIORM", "VENOGRAFIA", "MRV"]) { return .mra }
 
         // "T1 FLAIR" é uma sequência ponderada em T1.
-        if hasToken(t, ["FLAIR", "TIRM"]) || contains(text, ["DARK FLUID"]) {
+        if hasToken(t, ["FLAIR"]) || contains(text, ["DARK FLUID"]) {
             return isT1 ? (hasContrastMark(text) ? .t1Contrast : .t1) : .flair
         }
+        if hasToken(t, ["STIR", "TIRM"]) { return .stir }
+        if isT1, hasToken(t, ["DIN", "DINAMICO", "DINAMICA", "DYN", "DYNAMIC"]) { return .dynamic }
         if isT1 { return hasContrastMark(text) ? .t1Contrast : .t1 }
-        if hasToken(t, ["T2", "T2W", "T2WI"]) { return .t2 }
+        if hasToken(t, ["CISS", "FIESTA", "DRIVE", "BFFE"]) { return .cisternography }
+        if hasToken(t, ["T2", "T2W", "T2WI"]) { return hasFatSuppression(t) ? .stir : .t2 }
         return .other
     }
 
+    /// Marcas de supressão de gordura no nome da série.
+    private static func hasFatSuppression(_ tokens: [String]) -> Bool {
+        hasToken(tokens, ["FS", "FATSAT", "SPAIR", "SPIR", "IDEAL", "DIXON"]) || contains(tokens.joined(separator: " "), ["FAT SAT"])
+    }
+
+    /// O tipo da série: o do nome, completado pelo cabeçalho quando o nome não diz.
     static func classify(_ series: SeriesInfo) -> SequenceKind {
-        classify(description: series.description, modality: series.modality)
+        let byName = classify(description: series.description, modality: series.modality)
+        guard let header = series.header else { return byName }
+        switch series.modality.uppercased() {
+        case "MR":
+            // TIRM serve para FLAIR e para STIR: o tempo de inversão separa os dois.
+            if byName == .stir, let inversion = header.inversionTimeMS, inversion > 1000 { return .flair }
+            let kind = byName == .other ? byTimes(header) : byName
+            return kind == .t1 && usesContrast(header) ? .t1Contrast : kind
+        case "CT":
+            guard byName == .ctBrain || byName == .ctContrast else { return byName }
+            if header.imageType.contains("LOCALIZER") { return .localizer }
+            if isBoneKernel(header.kernel) { return .ctBone }
+            return usesContrast(header) ? .ctContrast : byName
+        default:
+            return byName
+        }
+    }
+
+    /// Uma série de RM de nome desconhecido, pelos tempos da sequência. Só os casos claros.
+    private static func byTimes(_ header: DicomHeader) -> SequenceKind {
+        guard let tr = header.repetitionTimeMS, let te = header.echoTimeMS else { return .other }
+        // Difusão, SWI e mapas têm tempos parecidos com os de T2: o tipo da imagem os denuncia.
+        let marks = Set(header.imageType.map { $0.uppercased() })
+        guard marks.isDisjoint(with: ["DIFFUSION", "ADC", "TRACEW", "SWI", "MNIP", "MIP", "PROJECTION IMAGE", "DERIVED"]) else { return .other }
+        if let ti = header.inversionTimeMS, tr > 2500 {
+            if ti >= 1500, te >= 70 { return .flair }
+            if ti >= 80, ti <= 300 { return .stir }
+        }
+        if header.inversionTimeMS == nil || header.inversionTimeMS == 0 {
+            if tr >= 2000, te >= 70 { return .t2 }
+            if tr >= 250, tr <= 1000, te <= 30 { return .t1 }
+        }
+        return .other
+    }
+
+    /// O cabeçalho diz que houve contraste. Alguns aparelhos escrevem "NO" ou "NONE" no campo.
+    static func usesContrast(_ header: DicomHeader) -> Bool {
+        guard let agent = header.contrastAgent else { return false }
+        return !["", "NO", "NONE", "N", "NAO", "SEM", "0", "WITHOUT", "SEM CONTRASTE"].contains(normalize(agent))
+    }
+
+    /// Filtro duro (de osso) da tomografia, pelos nomes de cada fabricante.
+    static func isBoneKernel(_ kernel: String?) -> Bool {
+        guard let kernel else { return false }
+        let name = normalize(kernel).replacingOccurrences(of: " ", with: "")
+        // GE.
+        if ["BONE", "BONEPLUS", "EDGE", "ULTRA", "HDBONE", "HDBONEPLUS"].contains(name) { return true }
+        // Philips.
+        if ["D", "E", "YC", "YD", "YE"].contains(name) { return true }
+        let digits = Int(name.drop { !$0.isNumber }.prefix { $0.isNumber }) ?? 0
+        // Canon e Toshiba: FC30 a FC35 e FC80 a FC86.
+        if name.hasPrefix("FC") { return (30...35).contains(digits) || (80...86).contains(digits) }
+        // Siemens: B, H, Br, Hr, Hc... seguido do número; de 59 para cima é duro.
+        let letters = name.prefix { $0.isLetter }
+        return ["B", "H", "U", "BR", "BL", "HR", "HC", "UR", "BF", "HF"].contains(String(letters)) && digits >= 59
+    }
+
+    /// O plano dito no nome da série.
+    static func plane(_ description: String) -> ImagePlane? {
+        let t = tokens(normalize(description))
+        if hasToken(t, ["AX", "AXI", "AXIAL", "TRA", "TRANS", "TRANSVERSAL", "TRANSVERSE"]) { return .axial }
+        if hasToken(t, ["COR", "CORONAL", "CORO"]) { return .coronal }
+        if hasToken(t, ["SAG", "SAGITAL", "SAGITTAL"]) { return .sagittal }
+        return nil
     }
 
     /// Série adquirida no plano axial, a julgar pelo nome.
-    static func looksAxial(_ description: String) -> Bool {
-        hasToken(tokens(normalize(description)), ["AX", "AXI", "AXIAL", "TRA", "TRANS", "TRANSVERSAL", "TRANSVERSE"])
-    }
+    static func looksAxial(_ description: String) -> Bool { plane(description) == .axial }
 }

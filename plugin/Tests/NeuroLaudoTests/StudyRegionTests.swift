@@ -1,0 +1,127 @@
+import XCTest
+@testable import NeuroLaudo
+
+final class StudyRegionTests: XCTestCase {
+    private func regions(_ description: String) -> [StudyRegion] { StudyRegion.found(in: description) }
+
+    func testSingleRegions() {
+        XCTAssertEqual(regions("RM ENCEFALO"), [.brain])
+        XCTAssertEqual(regions("TC CRÂNIO SEM CONTRASTE"), [.brain])
+        XCTAssertEqual(regions("TOMOGRAFIA COMPUTADORIZADA CRANIOENCEFÁLICA"), [.brain])
+        XCTAssertEqual(regions("MRI BRAIN W/WO"), [.brain])
+        XCTAssertEqual(regions("RM COLUNA LOMBAR"), [.spine])
+        XCTAssertEqual(regions("RESSONÂNCIA MAGNÉTICA DA COLUNA LOMBOSSACRA"), [.spine])
+        XCTAssertEqual(regions("RM CERVICAL"), [.spine])
+        XCTAssertEqual(regions("TC COLUNA LOMBO-SACRA"), [.spine])
+        XCTAssertEqual(regions("RM SELA TÚRCICA / HIPÓFISE"), [.sella])
+        XCTAssertEqual(regions("TC SEIOS DA FACE"), [.face])
+        XCTAssertEqual(regions("TC MASTOIDES/OSSOS TEMPORAIS/ORELHAS"), [.ears])
+        XCTAssertEqual(regions("RM DOS OUVIDOS"), [.ears])
+        XCTAssertEqual(regions("RM ÓRBITAS"), [.orbits])
+        XCTAssertEqual(regions("TC DE PESCOÇO COM CONTRASTE"), [.neck])
+        XCTAssertEqual(regions("RM JOELHO DIREITO"), [])
+        XCTAssertEqual(regions(""), [])
+    }
+
+    /// Numa angio, "cerebral", "cervical" e "do crânio" dizem o território, não outro exame.
+    func testAngio() {
+        XCTAssertEqual(regions("ANGIO RM ARTERIAL CEREBRAL"), [.vessels])
+        XCTAssertEqual(regions("ANGIORRESSONÂNCIA MAGNÉTICA VENOSA DO CRÂNIO"), [.vessels])
+        XCTAssertEqual(regions("ANGIO TC ARTERIAL CERVICAL E INTRACRANIANA"), [.vessels])
+        XCTAssertEqual(regions("ANGIO-TC DE CRANIO E PESCOCO"), [.vessels])
+        XCTAssertEqual(regions("ANGIO-RM ARTERIAL E VENOSA DE CRANIO"), [.vessels])
+    }
+
+    func testCombinedExams() {
+        XCTAssertEqual(regions("TC DE CRANIO + ANGIO TC DE CRANIO E PESCOCO"), [.brain, .vessels])
+        XCTAssertEqual(regions("ANGIO RM ARTERIAL E RM DE ENCEFALO"), [.vessels, .brain])
+        XCTAssertEqual(regions("RM ENCEFALO E COLUNA CERVICAL"), [.brain, .spine])
+        XCTAssertEqual(regions("RM ENCÉFALO, ÓRBITAS, COLUNA CERVICAL, TORÁCICA E LOMBOSSACRA"), [.brain, .orbits, .spine])
+        XCTAssertEqual(regions("RM FACE E PESCOCO"), [.face, .neck])
+    }
+
+    /// "Temporal" sozinho é o lobo, não o osso.
+    func testTemporalLobeIsNotTemporalBone() {
+        XCTAssertEqual(regions("RM ENCEFALO EPILEPSIA TEMPORAL"), [.brain])
+        XCTAssertEqual(regions("TC OSSO TEMPORAL"), [.ears])
+    }
+
+    private func s(_ description: String, _ modality: String = "MR", body: String? = nil) -> SeriesInfo {
+        var header = DicomHeader()
+        header.bodyPart = body
+        return SeriesInfo(uid: description, description: description, modality: modality, imageCount: 20, seriesNumber: nil, header: header)
+    }
+
+    /// Sem nome de exame que ajude: vale a parte do corpo do cabeçalho e, por fim, as sequências.
+    func testFallbacks() {
+        XCTAssertEqual(StudyRegion.regions(study: "RM 3T", series: [s("SAG T2", body: "LSPINE"), s("SAG T1", body: "LSPINE")]), [.spine])
+        XCTAssertEqual(StudyRegion.regions(study: nil, series: [s("AX", body: "HEAD")]), [.brain])
+        XCTAssertEqual(StudyRegion.regions(study: "", series: [s("AX FLAIR"), s("AX DWI"), s("SAG T1")]), [.brain])
+        XCTAssertEqual(StudyRegion.regions(study: "", series: [s("SAG T2"), s("SAG STIR"), s("AX T2")]), [.spine])
+        XCTAssertEqual(StudyRegion.regions(study: "", series: [s("CRANIO 5.0", "CT")]), [.brain])
+        XCTAssertEqual(StudyRegion.regions(study: "", series: [s("AX 1.0", "CT")]), [])
+        // O nome do exame ganha da parte do corpo, que muitos aparelhos deixam errada.
+        XCTAssertEqual(StudyRegion.regions(study: "RM COLUNA CERVICAL", series: [s("SAG T2", body: "HEAD")]), [.spine])
+    }
+}
+
+final class HeaderClassificationTests: XCTestCase {
+    private func kind(_ description: String, _ modality: String = "MR", _ edit: (inout DicomHeader) -> Void) -> SequenceKind {
+        var header = DicomHeader()
+        edit(&header)
+        return SeriesClassifier.classify(SeriesInfo(uid: "x", description: description, modality: modality, imageCount: 20,
+                                                    seriesNumber: nil, header: header))
+    }
+
+    func testNames() {
+        func name(_ d: String, _ m: String = "MR") -> SequenceKind { SeriesClassifier.classify(description: d, modality: m) }
+        XCTAssertEqual(name("t2_tirm_sag"), .stir)
+        XCTAssertEqual(name("Sag STIR"), .stir)
+        XCTAssertEqual(name("AX T2 FS"), .stir)
+        XCTAssertEqual(name("Ax T2 FLAIR FS"), .flair)
+        XCTAssertEqual(name("AX T2 CISS 3D"), .cisternography)
+        XCTAssertEqual(name("TOF_3D_multi-slab_MIP_COR"), .mip)
+        XCTAssertEqual(name("MIP AX 10mm", "CT"), .mip)
+        XCTAssertEqual(name("t2_tse_sag"), .t2)
+    }
+
+    func testMRWithUnknownName() {
+        XCTAssertEqual(kind("AXIAL 1") { $0.repetitionTimeMS = 9000; $0.echoTimeMS = 85; $0.inversionTimeMS = 2500 }, .flair)
+        XCTAssertEqual(kind("SAGITAL") { $0.repetitionTimeMS = 4000; $0.echoTimeMS = 60; $0.inversionTimeMS = 160 }, .stir)
+        XCTAssertEqual(kind("AXIAL 2") { $0.repetitionTimeMS = 4500; $0.echoTimeMS = 100 }, .t2)
+        XCTAssertEqual(kind("AXIAL 3") { $0.repetitionTimeMS = 500; $0.echoTimeMS = 10 }, .t1)
+        XCTAssertEqual(kind("AXIAL 4") { $0.repetitionTimeMS = 500; $0.echoTimeMS = 10; $0.contrastAgent = "GADOLINIO" }, .t1Contrast)
+        XCTAssertEqual(kind("AXIAL 5") { $0.repetitionTimeMS = 5000; $0.echoTimeMS = 90; $0.imageType = ["ORIGINAL", "PRIMARY", "DIFFUSION"] }, .other)
+        XCTAssertEqual(kind("AXIAL 6") { _ in }, .other)
+    }
+
+    func testTirmIsDecidedByInversionTime() {
+        XCTAssertEqual(kind("t2_tirm_tra") { $0.inversionTimeMS = 2500 }, .flair)
+        XCTAssertEqual(kind("t2_tirm_tra") { $0.inversionTimeMS = 150 }, .stir)
+    }
+
+    func testContrastFromHeader() {
+        XCTAssertEqual(kind("t1_mprage_sag") { $0.contrastAgent = "Gadovist" }, .t1Contrast)
+        XCTAssertEqual(kind("t1_mprage_sag") { $0.contrastAgent = "NONE" }, .t1)
+        XCTAssertEqual(kind("t2_tse_tra") { $0.contrastAgent = "Gadovist" }, .t2)
+    }
+
+    func testCTKernels() {
+        for bone in ["H60s", "B70f", "Hr64h", "BONEPLUS", "FC30", "YD"] {
+            XCTAssertEqual(kind("Cranio 1.0", "CT") { $0.kernel = bone }, .ctBone, bone)
+        }
+        for soft in ["H31s", "Br40f", "STANDARD", "SOFT", "FC21", "UB", "LUNG"] {
+            XCTAssertEqual(kind("Cranio 1.0", "CT") { $0.kernel = soft }, .ctBrain, soft)
+        }
+        XCTAssertEqual(kind("Cranio", "CT") { $0.imageType = ["ORIGINAL", "PRIMARY", "LOCALIZER"] }, .localizer)
+    }
+
+    func testPlane() {
+        var s = SeriesInfo(uid: "x", description: "t2_tse_sag", modality: "MR", imageCount: 1, seriesNumber: nil)
+        XCTAssertEqual(s.plane, .sagittal)
+        s.header = DicomHeader()
+        XCTAssertEqual(s.plane, .sagittal)
+        s.header?.orientation = [1, 0, 0, 0, 1, 0]
+        XCTAssertEqual(s.plane, .axial, "o cabeçalho ganha do nome")
+    }
+}

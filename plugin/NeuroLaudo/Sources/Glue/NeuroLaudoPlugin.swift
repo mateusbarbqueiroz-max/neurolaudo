@@ -350,7 +350,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
                                          requirement: .none)) { [weak self] invocation in
             guard let self, let context = self.context else { return }
             let viewer = invocation.viewer ?? (try? context.frontmostViewer())
-            let outcome = try ProtocolCommands.apply(nil, context: context, viewer: viewer)
+            let outcome = try ProtocolCommands.apply(context: context, viewer: viewer)
             // Só interrompe o usuário se faltou alguma série do protocolo.
             if outcome.text.contains("Não encontrei") {
                 self.presenter?.show(outcome, in: invocation.parentWindow)

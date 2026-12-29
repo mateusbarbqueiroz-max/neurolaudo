@@ -750,6 +750,7 @@ public struct IsiXStudyQuery: Hashable, Sendable {
     public var stubUnopenable: Set<String> = []
     /// Os pedidos feitos a `writeDerivedSeries`, com os arquivos devolvidos.
     public var stubWritten: [(request: IsiXDerivedSeriesRequest, files: [URL])] = []
+    private var stubImageStore: [String: [IsiXDatabaseImage]] = [:]
     weak var stubContext: IsiXPluginContext?
 
     public init(stub: Void = ()) {}
@@ -775,6 +776,16 @@ public struct IsiXStudyQuery: Hashable, Sendable {
 
     public func series(inStudy studyInstanceUID: String) throws -> [IsiXSeries] {
         stubSeries.filter { $0.studyInstanceUID == studyInstanceUID }
+    }
+
+    /// As imagens de cada série (só do stub); sem elas, a série não tem arquivo para ler.
+    public var stubImages: [String: [IsiXDatabaseImage]] {
+        get { stubImageStore }
+        set { stubImageStore = newValue }
+    }
+
+    public func images(inSeries seriesInstanceUID: String) throws -> [IsiXDatabaseImage] {
+        stubImageStore[seriesInstanceUID] ?? []
     }
 
     public func series(withInstanceUID uid: String) throws -> IsiXSeries? {

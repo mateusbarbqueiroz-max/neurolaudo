@@ -49,6 +49,8 @@ enum EngineAnalysis: Sendable, Equatable {
             return []
         case (.lesions, .t2):
             return ["A série parece ser T2 sem supressão do líquor (\"\(description)\"). A referência é de FLAIR."]
+        case (.lesions, .stir) where SeriesClassifier.tokens(SeriesClassifier.normalize(description)).contains("TIRM"):
+            return ["O nome \"\(description)\" serve para FLAIR e para STIR. A referência é de FLAIR: confira a série."]
         case (.lesions, .other):
             return ["Não reconheci a série \"\(description)\" como FLAIR. A referência é de FLAIR 3D de cerca de 1 mm."]
         case (.lesions, _):
