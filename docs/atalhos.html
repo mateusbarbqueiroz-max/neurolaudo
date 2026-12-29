@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Teclas do NeuroLaudo</title>
+<style>
+  @page { size: A4 portrait; margin: 13mm 15mm 11mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 10.2pt/1.36 "Inter", "Helvetica Neue", Arial, sans-serif; color: #14181d; }
+  header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.6pt solid #14181d; padding-bottom: 5pt; }
+  h1 { font-size: 19pt; line-height: 1.1; margin: 0; letter-spacing: -.01em; }
+  header p { margin: 0; color: #4a535d; }
+  h2 { font-size: 11.6pt; margin: 13pt 0 5pt; }
+  h2 span { font-weight: 400; color: #4a535d; font-size: 10.2pt; }
+  kbd { display: inline-block; min-width: 17pt; padding: 1.4pt 4pt; border: .9pt solid #14181d; border-radius: 3.2pt; font: 600 10.4pt/1.25 "Inter", Arial, sans-serif; text-align: center; background: #fff; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 3.4pt 0; border-bottom: .5pt solid #cfd5db; vertical-align: top; }
+  td.k { width: 47pt; white-space: nowrap; }
+  td b { font-weight: 600; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20pt; }
+  .six { display: grid; grid-template-columns: repeat(6, 1fr); column-gap: 8pt; }
+  .six div { border-bottom: .5pt solid #cfd5db; padding-bottom: 4pt; }
+  .six kbd { margin-bottom: 2.5pt; }
+  .six small { display: block; color: #4a535d; font-size: 8.8pt; }
+  ol, ul { margin: 0; padding-left: 14pt; }
+  li { margin: 2pt 0; }
+  footer { margin-top: 11pt; border-top: .8pt solid #14181d; padding-top: 5pt; color: #4a535d; font-size: 8.8pt; }
+</style>
+</head>
+<body>
+<header><h1>Teclas do NeuroLaudo</h1><p>sobre a imagem, no IsiX</p></header>
+
+<h2>Em todo exame</h2>
+<table>
+  <tr><td class="k"><kbd>N</kbd> <kbd>T</kbd></td><td><b>Técnica e exame anterior.</b> Copia as duas linhas do cabeçalho do laudo.</td></tr>
+  <tr><td class="k"><kbd>U</kbd></td><td><b>Comparar.</b> Exame anterior ao lado, na mesma sequência e no mesmo corte, rolando junto. ⌘→ troca a sequência nos dois. U de novo volta.</td></tr>
+  <tr><td class="k"><kbd>G</kbd></td><td><b>Medir.</b> Desenhe com a ferramenta de comprimento (tecla L) e aperte G: reconhece a medida e copia o resultado.</td></tr>
+  <tr><td class="k"><kbd>K</kbd></td><td><b>Séries que faltam.</b> Abre as que ainda não passaram pela tela.</td></tr>
+  <tr><td class="k"><kbd>F</kbd></td><td><b>Copiar as frases.</b> Todas as do exame, na ordem do laudo.</td></tr>
+  <tr><td class="k"><kbd>N</kbd> <kbd>X</kbd></td><td><b>Concluir.</b> Avisa se ficou série sem abrir, copia as frases que faltam copiar, fecha o paciente e volta ao programa do laudo.</td></tr>
+  <tr><td class="k"><kbd>J</kbd></td><td><b>Fechar outros pacientes.</b></td></tr>
+  <tr><td class="k"><kbd>N</kbd> <kbd>N</kbd></td><td><b>Painel fixo</b> com as frases, a técnica e todos os comandos por clique. Só <kbd>N</kbd> mostra as letras.</td></tr>
+</table>
+
+<h2>Quando o caso pede</h2>
+<div class="two">
+  <table>
+    <tr><td class="k"><kbd>N</kbd> <kbd>A</kbd></td><td>ASPECTS</td></tr>
+    <tr><td class="k"><kbd>N</kbd> <kbd>E</kbd></td><td>Escalas: Fazekas, GCA, MTA, Koedam</td></tr>
+    <tr><td class="k"><kbd>N</kbd> <kbd>H</kbd></td><td>Volume de hematoma (A x B x C x 0,52)</td></tr>
+    <tr><td class="k"><kbd>N</kbd> <kbd>S</kbd></td><td>Estenose carotídea (NASCET)</td></tr>
+    <tr><td class="k"><kbd>N</kbd> <kbd>M</kbd></td><td>Desvio da linha média</td></tr>
+  </table>
+  <table>
+    <tr><td class="k"><kbd>N</kbd> <kbd>I</kbd></td><td>Índice de Evans</td></tr>
+    <tr><td class="k"><kbd>N</kbd> <kbd>C</kbd></td><td>Índice do corpo caloso</td></tr>
+    <tr><td class="k"><kbd>N</kbd> <kbd>V</kbd></td><td>Volumetria (pesquisa)</td></tr>
+    <tr><td class="k"><kbd>N</kbd> <kbd>L</kbd></td><td>Lesões no FLAIR (pesquisa)</td></tr>
+    <tr><td class="k"><kbd>N</kbd> <kbd>D</kbd></td><td>Trocar DF Star / Sabin</td></tr>
+  </table>
+</div>
+<table>
+  <tr><td class="k"><kbd>N</kbd> <kbd>O</kbd></td><td>Guardar a arrumação das janelas: os próximos exames do mesmo tipo abrem igual. De novo, volta à de fábrica.</td></tr>
+</table>
+
+<h2>Janelas de TC <span>(largura / centro)</span></h2>
+<div class="six">
+  <div><kbd>1</kbd><br>encéfalo<small>80 / 40</small></div>
+  <div><kbd>2</kbd><br>AVC<small>40 / 40</small></div>
+  <div><kbd>3</kbd><br>subdural<small>215 / 75</small></div>
+  <div><kbd>4</kbd><br>osso<small>2800 / 600</small></div>
+  <div><kbd>5</kbd><br>angio-TC<small>700 / 200</small></div>
+  <div><kbd>6</kbd><br>partes moles<small>350 / 50</small></div>
+</div>
+
+<h2>O que desenhar</h2>
+<div class="two">
+  <ul>
+    <li><b>Lesão (G):</b> uma ou duas linhas no maior corte. Mais uma em outro plano dá o volume.</li>
+    <li><b>Hematoma (N H):</b> duas linhas em um corte e a terceira em outro plano, em qualquer janela do exame.</li>
+    <li><b>Evans (G):</b> cornos frontais e diâmetro interno do crânio.</li>
+  </ul>
+  <ul>
+    <li><b>Linha média (G):</b> uma linha na linha média e um ponto no septo pelúcido.</li>
+    <li><b>Corpo caloso (G):</b> diâmetro, joelho, corpo e esplênio no sagital médio.</li>
+    <li><b>Estenose (N S):</b> a menor luz e o calibre distal da carótida interna.</li>
+  </ul>
+</div>
+<p style="margin:7pt 0 0">Com o exame anterior ao lado, meça nos dois e aperte G: a frase sai com o valor de hoje e o de antes.</p>
+
+<footer>Em qualquer janela do IsiX, inclusive o MPR e a lista de exames: ⌃⌥ (Control e Option) e a mesma letra. Volumetria e lesões no FLAIR: uso em pesquisa, não validado para diagnóstico.</footer>
+</body>
+</html>

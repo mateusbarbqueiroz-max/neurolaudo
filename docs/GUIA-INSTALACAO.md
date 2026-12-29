@@ -116,7 +116,7 @@ O que pode acontecer:
 
 | Resultado | O que significa |
 | --- | --- |
-| O exame começa a chegar e abre sozinho logo que chega a primeira série, com todas as séries na coluna da esquerda; as outras continuam chegando | Funcionou (é o que se vê em `docs/botao-pacs-simulado.png`). Quem abre é o próprio IsiX. Para arrumar as séries pelo protocolo de neuro: **Plugins > Database > Protocolo de neuro**. |
+| O exame começa a chegar e abre sozinho logo que chega a primeira série, com todas as séries na coluna da esquerda; as outras continuam chegando | Funcionou (é o que se vê em `docs/botao-pacs-simulado.png`). Quem abre é o próprio IsiX. Com o complemento (Passo 7), as séries são arrumadas sozinhas quando o exame para de chegar. |
 | Clicar de novo no mesmo exame | Abre sem buscar de novo, porque o exame já está completo no Mac. |
 | Pergunta **Should I activate it now?** | Os links estavam desligados (Passo 3). Clique em **Activate**: o exame é buscado em seguida. |
 | Aviso de servidor não encontrado | O nome do servidor em Settings > Locations não é o mesmo do OsiriX MD (Passo 2). |
@@ -132,76 +132,98 @@ O que pode acontecer:
    crânio), como aparecem na lista do visualizador, por exemplo `AX FLAIR`,
    `DWI b1000`, `ADC`, `SWI`, `SAG T1 MPRAGE`. São nomes de protocolo, não
    dados de paciente. Preciso deles para o IsiX já abrir o exame arrumado para
-   neuro. Com o IsiX em uso, o jeito mais fácil é o menu **Plugins > Database >
+   neuro. Com o IsiX em uso, o jeito mais fácil é o menu **Plug-ins > Banco de dados >
    Nomes das séries (para ensinar o NeuroLaudo)**: ele junta os nomes de exame e
    de série do banco, sem dados de paciente, e o botão **Copiar** leva o texto
    para colar na conversa.
 
 ## Passo 7 — Instalar o complemento NeuroLaudo
 
-O complemento já compila no servidor Mac do GitHub, e lá o IsiX 6.0.3 o
-carregou e ativou. Pode ser instalado antes do Passo 6. Com o IsiX fechado,
-cole no Terminal:
+Com o IsiX fechado, cole no Terminal (o mesmo comando atualiza uma instalação antiga):
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/mateusbarbqueiroz-max/neurolaudo/main/mac/instalar.sh)
 ```
 
-Abra o IsiX. Em **Plugins > Plugins Manager** deve aparecer o NeuroLaudo. Os
-comandos ficam nos menus **Plugins > Image Filters** (janelas), **Plugins > ROI
-Tools** (medidas e texto para o laudo) e **Plugins > Database** (protocolo, comparação e nomes das séries). A ajuda
-está em **Plugins > Others > NeuroLaudo: ajuda**.
+Abra o IsiX. Em **Plug-ins > Gerenciador de plug-ins...** deve aparecer o NeuroLaudo. Os comandos
+ficam em quatro submenus de **Plug-ins**: **Filtros de imagem** (janelas de TC, volumetria, lesões),
+**Ferramentas de ROI** (medidas, escalas, texto para o laudo), **Banco de dados** (séries, comparação,
+concluir, opções) e **Outros** (painel e ajuda). Com o IsiX em inglês: Image Filters, ROI Tools,
+Database e Others.
 
-**Índice do corpo caloso** (para a máscara de esclerose múltipla). No corte sagital
-médio, desenhe quatro linhas: o maior diâmetro anteroposterior do corpo caloso e as
-espessuras do joelho, do corpo e do esplênio. **Plugins > ROI Tools > Índice do corpo
-caloso** usa a mais longa como o diâmetro e divide a soma das outras três por ela
-(Figueira et al., 2007). Se houver outras linhas no corte, selecione as quatro que valem.
+No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprimir é
+[`docs/atalhos.pdf`](atalhos.pdf); a explicação de cada tecla está em [`docs/ATALHOS.md`](ATALHOS.md).
 
-**Escala de Scheltens (MTA).** **Plugins > ROI Tools > Escala de Scheltens (MTA)…** pede a
-nota de 0 a 4 de cada hipocampo, dada por você no coronal oblíquo; o NeuroLaudo não mede nada.
-A frase fala em redução volumétrica a partir da nota 2 (como na máscara do Sabin). A referência
-para a idade (anormal a partir de 2 antes dos 75 anos e a partir de 3 depois) aparece na janela
-e não vai para o texto.
+### Um exame, do começo ao fim
 
-**Volume de hematoma (A x B x C x 0,52).** Fórmula do elipsoide.
+1. **Abra o exame** (botão do PACS ou dois cliques na lista). As séries abrem lado a lado, na ordem do
+   protocolo da região: encéfalo, coluna, sela, angio, órbitas, face, ouvidos ou pescoço, em RM ou TC. A
+   mesma sequência fica sempre no mesmo lugar. Se houver exame anterior neste Mac, um aviso dá a data.
+2. **N T** copia a linha da técnica e a do exame anterior. Cole no Laudite.
+3. **U** põe o exame anterior ao lado, na mesma sequência e no mesmo corte, com as duas rolando juntas.
+   **⌘→** e **⌘←** passam os dois para a sequência seguinte ou a anterior. **U** de novo volta.
+4. **Meça**: tecla **L** (ferramenta de comprimento do IsiX), desenhe e aperte **G**. O número já fica
+   copiado, e a frase entra no texto do exame.
+5. **F** copia todas as frases do exame, na ordem do laudo.
+6. **N X** conclui: se alguma série que mostra algo diferente não foi aberta, avisa uma vez; copia as frases
+   que ainda não foram copiadas, fecha as janelas do paciente e volta ao programa do laudo.
 
-1. Deixe os dois cortes lado a lado, por exemplo um axial e um coronal (ou sagital) do mesmo exame.
-2. No corte de maior hematoma de um, desenhe com a ferramenta de comprimento os dois eixos, perpendiculares.
-3. No outro, no corte de maior hematoma, desenhe o terceiro eixo (a altura).
-4. Use **Plugins > ROI Tools > Volume de hematoma (A x B x C x 0,52)**, com qualquer dos dois selecionado.
+**N N** abre um painel fixo com as frases, a técnica e todos os comandos por clique. Ele flutua também
+sobre o Laudite e some quando não há exame na tela.
 
-O NeuroLaudo junta as três linhas, calcula e as nomeia Hematoma A, B e C. Ele procura em todas as séries abertas do
-exame, também nos cortes que não estão selecionados. Se houver mais de três linhas, selecione só as que valem ou
-apague as demais; se não achar três, a mensagem diz quantas encontrou em cada série. Se duas medidas não forem
-perpendiculares, aparece um aviso. As linhas desenhadas na janela 3D MPR do IsiX também valem, desde que os planos medidos continuem à mostra.
+### Do seu jeito
 
-**Texto para o laudo.** Depois das medidas (Evans, linha média, hematoma, ASPECTS, corpo caloso, Scheltens) e da
-volumetria, **Plugins > ROI Tools > Texto para o laudo (medidas deste exame)** junta as
-frases do exame aberto, uma por linha, na ordem: linha média, hematoma, ASPECTS, Evans, corpo caloso,
-Scheltens, volumetria. **Copiar** leva só as frases, para colar no Laudite; os avisos (por exemplo,
-medidas do hematoma que não são perpendiculares) aparecem na janela e não vão para o texto.
-Vale a última medida de cada tipo: medir de novo troca a frase. Nada fica gravado depois
-que o IsiX fecha.
+- **A ordem das janelas.** Feche as séries que não quer ver de início, arraste as outras para o lugar que
+  prefere (ou troque a série de uma janela pela miniatura) e aperte **N O**: os próximos exames daquele
+  tipo abrem assim, e **K** abre o resto. **N O** de novo volta à arrumação de fábrica.
+- **DF Star ou Sabin.** **N D** troca o formato das frases; a escolha fica guardada e vale também para
+  o que já foi medido.
+- **Opções no painel (N N):** arrumar o exame sozinho; números 1 a 6 como janelas de TC; fechar o
+  paciente anterior ao abrir outro (vem desligada).
 
-As frases seguem o formato das máscaras do **DF Star** (por exemplo, "Estruturas da linha
-média: desvio de 6,2 mm para a esquerda."). Para laudar no **Sabin**, use **Plugins > ROI
-Tools > Clínica do texto para o laudo: Sabin ou DF Star**; a escolha fica guardada e vale
-também para as medidas já feitas (por exemplo, "Desvio das estruturas da linha média de
-6,2 mm para a esquerda."). A volumetria entra como a frase dos hipocampos da máscara de
-estudo volumétrico, com o volume de cada lado em cm³, o percentil e o aviso "uso em
-pesquisa, não validada para diagnóstico".
+### As medidas
 
-O painel do ASPECTS mostra, embaixo, para que exame vai a pontuação. Se você passar para
-outro exame com o painel aberto, a mudança não é guardada e o painel avisa: chame o ASPECTS
-de novo com o outro exame na frente. Se o IsiX não informar de que exame é a série, a
-medida aparece normalmente, com o aviso de que não entrou no texto para o laudo.
+**G reconhece a medida** pelas linhas desenhadas: tamanho de lesão, índice de Evans, desvio da linha
+média (uma linha na linha média e um ponto no septo pelúcido) ou índice do corpo caloso. Se houver
+linhas a mais, selecione as que valem. Hematoma e estenose têm tecla própria.
 
-O complemento também abre sozinho, com as séries arrumadas pelo protocolo de
-neuro, o exame que chega pela rede sem ter sido aberto pelo IsiX (por exemplo,
-um exame que o PACS envia por conta própria). O exame do botão do PACS o IsiX
-já abre; nele, o protocolo de neuro fica no menu. Para desligar ou religar:
-**Plugins > Database > Abrir exame ao chegar: ligar ou desligar**.
+**Lesão.** Uma ou duas linhas no maior corte dão "Lesão: medindo 2,6 x 2,0 cm."; mais uma em outro
+plano dá as três medidas e o volume.
+
+**Com o exame anterior ao lado (U)**, meça a lesão nos dois e aperte **G** uma vez: a frase sai com o valor de
+hoje e o de antes ("Lesão: medindo 2,6 x 2,0 cm. No exame de 10/01/2026: 2,3 x 1,9 cm.").
+
+**Volume de hematoma (N H), A x B x C x 0,52.** No corte de maior hematoma, desenhe os dois eixos,
+perpendiculares; em outro plano (coronal ou sagital do mesmo exame), a altura. As três linhas podem estar
+em janelas diferentes, com qualquer uma ativa, inclusive no MPR 3D, desde que os planos medidos
+continuem à mostra. Se não achar três linhas, a mensagem diz quantas encontrou em cada série; se duas
+não forem perpendiculares, aparece um aviso.
+
+**Estenose carotídea (N S), NASCET.** Uma linha na menor luz e outra no calibre distal da carótida interna.
+Escreve o lado e a faixa (menor que 50%, 50-69% ou 70-99%). Se as medidas sugerem suboclusão, a frase sai
+sem porcentagem.
+
+**Índice do corpo caloso (N C).** No sagital médio, quatro linhas: o maior diâmetro anteroposterior e as
+espessuras do joelho, do corpo e do esplênio. A soma das três dividida pelo diâmetro (Figueira et al., 2007).
+
+**ASPECTS (N A) e escalas visuais (N E: Fazekas, GCA, MTA, Koedam).** Você dá as notas, com o mouse ou o
+teclado; o NeuroLaudo não mede nada, só escreve a frase. A referência do MTA para a idade aparece na
+janela e não vai para o texto.
+
+### O texto para o laudo
+
+As frases seguem o formato das máscaras do DF Star ou do Sabin. Medir de novo troca a frase do
+mesmo tipo. Os avisos aparecem na tela e não vão para o texto. O texto não é gravado: some quando o IsiX
+fecha. Confira sempre cada frase antes de assinar o laudo.
+
+A técnica sai do que o exame informa (aparelho, sequências, contraste); o que ele não informa fica como
+"___". O exame anterior é procurado **só neste Mac**: se não estiver aqui, a frase diz que as imagens não
+estão disponíveis.
+
+### Exame que chega pela rede
+
+O exame do botão do PACS é arrumado quando para de chegar. Um exame que o PACS envia por conta própria só
+abre sozinho se não houver nenhum outro na tela.
 
 ## Passo 8 — Volumetria cerebral (opcional, uso em pesquisa)
 
@@ -228,7 +250,7 @@ basta apagar essa pasta.
 **Usar.**
 
 1. Abra no IsiX a série **T1 volumétrica (3D) sem contraste** do exame.
-2. Menu **Plugins > Image Filters > Volumetria cerebral (pesquisa)…**.
+2. Menu **Plug-ins > Filtros de imagem > Volumetria cerebral (pesquisa)…**.
 3. Aguarde alguns minutos (em servidor de teste levou de um minuto e meio a
    dois e meio; no seu Mac ainda não foi medido). O IsiX continua utilizável
    enquanto isso.
@@ -268,7 +290,7 @@ Mede o volume total das lesões de substância branca no FLAIR com o WMH-SynthSe
 para diagnóstico**; o estudo que levou a ela está em `docs/LESOES-FLAIR.md`.
 
 1. Abra no IsiX a série **FLAIR** do exame (de preferência 3D, de cerca de 1 mm).
-2. Menu **Plugins > Image Filters > Lesões no FLAIR (pesquisa)…**.
+2. Menu **Plug-ins > Filtros de imagem > Lesões no FLAIR (pesquisa)…**.
 3. Aguarde alguns minutos (no servidor de teste, 5 minutos e cerca de 6 GB de
    memória; no seu Mac ainda não foi medido). Uma análise por vez: volumetria
    ou lesões.
@@ -292,7 +314,7 @@ Como ler o número:
 
 ## Opcional — trazer exames antigos
 
-No IsiX: **File > Import > Import Studies from Horos or OsiriX…**. Ele copia os
+No IsiX: **Arquivo > Importar > Importar estudos do Horos ou OsiriX…**. Ele copia os
 estudos para o banco dele e não mexe no banco do OsiriX.
 
 ## Lembrete

@@ -32,7 +32,7 @@ Exemplos, com voluntários de banco público (não são pacientes):
 
 ## Como funciona
 
-1. **No IsiX**, o comando *Plugins > Image Filters > Volumetria cerebral
+1. **No IsiX**, o comando *Plug-ins > Filtros de imagem > Volumetria cerebral
    (pesquisa)…* copia os cortes da série aberta para um arquivo de volume. A
    posição e a orientação de cada corte vêm do próprio exame.
 2. **O motor** (programa em Python instalado à parte, `mac/instalar-volumetria.sh`):

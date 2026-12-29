@@ -79,4 +79,4 @@ rm -rf "$DESTINO/$NOME.anterior"
 
 VERSAO="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$DESTINO/$NOME/Contents/Info.plist" 2>/dev/null || echo "?")"
 echo "NeuroLaudo $VERSAO instalado. Abra o IsiX DICOM Viewer."
-echo "Para conferir: menu Plugins > Plugins Manager deve listar o NeuroLaudo."
+echo "Para conferir: menu Plug-ins > Gerenciador de plug-ins deve listar o NeuroLaudo. Ajuda: Plug-ins > Outros > NeuroLaudo: ajuda."

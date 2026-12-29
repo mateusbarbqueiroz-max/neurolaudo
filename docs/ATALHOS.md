@@ -1,0 +1,65 @@
+# Teclas do NeuroLaudo
+
+Para imprimir, uma página: [`atalhos.pdf`](atalhos.pdf) (feita de `atalhos.html`).
+
+A mesma letra funciona de três jeitos:
+
+- sobre a imagem, **N** e depois a letra (N sozinho mostra a lista na tela por cinco segundos);
+- em qualquer janela do IsiX, inclusive o MPR 3D e a lista de exames, **⌃⌥** (Control e Option) e a letra;
+- por clique, no painel fixo (**N N**).
+
+Seis letras dispensam o N sobre a imagem: **G F K U J** e o próprio **N**. Se você der uma delas a uma ferramenta nas
+preferências do IsiX, vale a sua escolha, e o comando continua no N e no ⌃⌥.
+
+## Em todo exame
+
+| Tecla | O que faz |
+| --- | --- |
+| **N T** | Copia a linha da técnica e a do exame anterior, no formato da clínica. |
+| **U** | Exame anterior ao lado, na mesma sequência, no mesmo corte e no mesmo zoom, rolando junto. ⌘→ e ⌘← trocam a sequência nos dois. U de novo volta às janelas de antes. |
+| **G** | Mede: reconhece a medida pelas linhas desenhadas e copia o resultado. Com o anterior ao lado e a lesão medida nos dois, escreve a comparação. |
+| **K** | Abre as séries que ainda não passaram pela tela, na ordem do protocolo; repetido, traz as que nenhum protocolo pede. |
+| **F** | Copia todas as frases do exame, na ordem do laudo. |
+| **N X** | Conclui: avisa uma vez se ficou série sem abrir, copia as frases que ainda não foram copiadas, fecha o paciente, conta o exame do dia e volta ao programa do laudo. |
+| **J** | Fecha as janelas de outros pacientes. |
+| **N N** | Abre ou fecha o painel. |
+
+## Quando o caso pede
+
+| Tecla | O que faz |
+| --- | --- |
+| **N A** | ASPECTS |
+| **N E** | Escalas visuais: Fazekas, GCA, MTA, Koedam |
+| **N H** | Volume de hematoma (A x B x C x 0,52) |
+| **N S** | Estenose carotídea (NASCET) |
+| **N M** | Desvio da linha média |
+| **N I** | Índice de Evans |
+| **N C** | Índice do corpo caloso |
+| **N V** | Volumetria (uso em pesquisa, não validado para diagnóstico) |
+| **N L** | Lesões no FLAIR (uso em pesquisa, não validado para diagnóstico) |
+| **N D** | Troca entre DF Star e Sabin |
+| **N O** | Guarda a arrumação das janelas: os próximos exames do mesmo tipo abrem igual. De novo, volta à de fábrica. |
+
+## Janelas de TC
+
+Sobre uma TC, os números sozinhos. A opção pode ser desligada no painel; ⌃⌥ e o número funcionam sempre.
+
+| 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- |
+| encéfalo | AVC | subdural | osso | angio-TC | partes moles |
+| 80 / 40 | 40 / 40 | 215 / 75 | 2800 / 600 | 700 / 200 | 350 / 50 |
+
+Largura / centro.
+
+## O que desenhar
+
+Com a ferramenta de comprimento do IsiX (tecla **L**):
+
+- **Lesão (G):** uma ou duas linhas no maior corte; mais uma em outro plano, em qualquer janela do exame, dá as três medidas e o volume.
+- **Índice de Evans (G):** a largura dos cornos frontais e o diâmetro interno do crânio.
+- **Linha média (G):** uma linha na linha média e um ponto no septo pelúcido.
+- **Corpo caloso (G):** o diâmetro anteroposterior e as espessuras do joelho, do corpo e do esplênio, no sagital médio.
+- **Hematoma (N H):** dois eixos em um corte e o terceiro em outro plano.
+- **Estenose (N S):** a menor luz e o calibre distal da carótida interna.
+
+Se houver linhas a mais no corte, selecione as que valem.
