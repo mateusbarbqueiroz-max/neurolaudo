@@ -96,7 +96,7 @@ def _cortes(vol, plano, passo):
 
 
 def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", nascimento="19580301", fabricante="SIEMENS",
-          campo=None, instituicao="CLINICA FANTOMA"):
+          campo=None, instituicao="CLINICA FANTOMA", hora="080000", sufixo=""):
     """Grava um exame. Cada série: (descrição, contraste, plano, passo em mm, extras do cabeçalho)."""
     estudo, quadro = generate_uid(), generate_uid()
     rng = np.random.default_rng(3)
@@ -122,8 +122,8 @@ def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", n
             ds.SOPClassUID, ds.SOPInstanceUID = classe, meta.MediaStorageSOPInstanceUID
             ds.StudyInstanceUID, ds.SeriesInstanceUID, ds.FrameOfReferenceUID = estudo, uid, quadro
             ds.PatientName, ds.PatientID, ds.PatientBirthDate, ds.PatientSex = f"FANTOMA^{nome}", ident, nascimento, sexo
-            ds.StudyDate, ds.StudyTime, ds.StudyDescription = data, "080000", exame
-            ds.AccessionNumber, ds.InstitutionName, ds.Manufacturer = ident + data[2:], instituicao, fabricante
+            ds.StudyDate, ds.StudyTime, ds.StudyDescription = data, hora, exame
+            ds.AccessionNumber, ds.InstitutionName, ds.Manufacturer = ident + data[2:] + sufixo, instituicao, fabricante
             ds.Modality, ds.SeriesDescription, ds.SeriesNumber, ds.InstanceNumber = modalidade, descricao, numero, k
             ds.ImageType = ["ORIGINAL", "PRIMARY", "AXIAL" if plano == "ax" else "MPR"]
             ds.ImagePositionPatient, ds.ImageOrientationPatient = [round(float(p), 3) for p in posicao], PLANOS[plano][0]
@@ -162,8 +162,12 @@ RM_GE = [
     ("Ax T2 FLAIR FS", "flair", "ax", 5, {}), ("Ax T2 PROPELLER", "t2", "ax", 5, {}), ("Ax SWAN", "swi", "ax", 5, {}),
     ("Sag T1 FLAIR", "t1", "sag", 5, {}),
 ]
+COLUNA_SIEMENS = [
+    ("localizer", "t1", "sag", 30, {}), ("t2_tse_sag", "t2", "sag", 5, {}), ("t1_tse_sag", "t1", "sag", 5, {}),
+    ("t2_tirm_sag", "stir", "sag", 5, {}), ("t2_tse_tra", "t2", "ax", 5, {}), ("t1_tse_tra", "t1", "ax", 5, {}),
+]
 EXAMES = {
-    "tc-cranio": dict(vol=cranio, modalidade="CT", nome="TC CRANIO", ident="PL01", exame="TC CRANIO", data="20261229", series=[
+    "tc-cranio": dict(vol=cranio, modalidade="CT", nome="TC CRANIO", ident="PL01", exame="TC - Cranio ou sela turcica ou orbitas", data="20261229", series=[
         ("Topograma 0.6 T20s", "tc", "cor", 5, {"_um": True}), ("Cranio 5.0 H31s", "tc", "ax", 5, {"ConvolutionKernel": "H31s"}),
         ("Cranio 1.0 H31s", "tc", "ax", 1.6, {"ConvolutionKernel": "H31s"}), ("Cranio 1.0 H60s", "tc", "ax", 1.6, {"ConvolutionKernel": "H60s"}),
         ("Cor 3.0", "tc", "cor", 3.2, {}), ("Sag 3.0", "tc", "sag", 3.2, {}), ("Patient Protocol", "tc", "ax", 5, {"_um": True, "_captura": True})]),
@@ -176,9 +180,8 @@ EXAMES = {
     "rm-encefalo": dict(vol=cranio, modalidade="MR", nome="RM ENCEFALO", ident="PL03", exame="RM ENCEFALO", data="20261229", campo=3, series=RM_SIEMENS),
     "rm-encefalo-anterior": dict(vol=lambda: cranio(0.6), modalidade="MR", nome="RM ENCEFALO", ident="PL03", exame="RM ENCEFALO", data="20260110",
                                  campo=1.5, fabricante="GE MEDICAL SYSTEMS", series=RM_GE),
-    "rm-lombar": dict(vol=coluna, modalidade="MR", nome="RM LOMBAR", ident="PL04", exame="RM COLUNA LOMBAR", data="20261229", campo=1.5, series=[
-        ("localizer", "t1", "sag", 30, {}), ("t2_tse_sag", "t2", "sag", 5, {}), ("t1_tse_sag", "t1", "sag", 5, {}),
-        ("t2_tirm_sag", "stir", "sag", 5, {}), ("t2_tse_tra", "t2", "ax", 5, {}), ("t1_tse_tra", "t1", "ax", 5, {})]),
+    "rm-lombar": dict(vol=coluna, modalidade="MR", nome="RM LOMBAR", ident="PL04", exame="RM COLUNA LOMBAR", data="20261229", campo=1.5,
+                      series=COLUNA_SIEMENS),
     "rm-cervical": dict(vol=coluna, modalidade="MR", nome="RM CERVICAL", ident="PL05", exame="RESSONANCIA MAGNETICA DA COLUNA CERVICAL", data="20261229",
                         campo=3, fabricante="GE MEDICAL SYSTEMS", series=[
         ("Sag T2 FSE", "t2", "sag", 5, {}), ("Sag T1 FSE", "t1", "sag", 5, {}), ("Sag STIR", "stir", "sag", 5, {}), ("Ax T2 FSE", "t2", "ax", 5, {}),
@@ -192,6 +195,18 @@ EXAMES = {
         ("AX PARTES MOLES", "tc", "ax", 3.2, {}), ("AX OSSO", "tc", "ax", 1.6, {}), ("SAG OSSO", "tc", "sag", 3.2, {}), ("COR OSSO", "tc", "cor", 3.2, {})]),
     "tc-face": dict(vol=cranio, modalidade="CT", nome="TC FACE", ident="PL09", exame="TC SEIOS DA FACE", data="20261229", series=[
         ("AX OSSO 1.0", "tc", "ax", 1.6, {}), ("COR OSSO 1.0", "tc", "cor", 1.6, {}), ("AX PARTES MOLES 3.0", "tc", "ax", 3.2, {}), ("SAG OSSO 1.0", "tc", "sag", 1.6, {})]),
+    # Um paciente com três exames no mesmo dia, cada um com seu laudo, e só a lombar com exame anterior.
+    "tres-encefalo": dict(vol=cranio, modalidade="MR", nome="TRES EXAMES", ident="PL10", exame="RM - Cranio (encefalo)", data="20261229", sufixo="A",
+                          campo=1.5, series=RM_SIEMENS[:5]),
+    "tres-cervical": dict(vol=coluna, modalidade="MR", nome="TRES EXAMES", ident="PL10", exame="RM - Coluna cervical", data="20261229", hora="083000",
+                          sufixo="B", campo=1.5, series=COLUNA_SIEMENS),
+    "tres-lombar": dict(vol=coluna, modalidade="MR", nome="TRES EXAMES", ident="PL10", exame="RM - Coluna lombar", data="20261229", hora="091500",
+                        sufixo="C", campo=1.5, series=COLUNA_SIEMENS),
+    "tres-lombar-anterior": dict(vol=coluna, modalidade="MR", nome="TRES EXAMES", ident="PL10", exame="RM COLUNA LOMBO-SACRA", data="20250610", campo=1.5,
+                                 series=COLUNA_SIEMENS),
+    # O exame mais recente do paciente da TC de crânio é de outra parte do corpo; o de hoje tem o nome da tabela TUSS.
+    "tc-torax": dict(vol=coluna, modalidade="CT", nome="TC CRANIO", ident="PL01", exame="TC TORAX", data="20261210", series=[
+        ("AX PULMAO", "tc", "ax", 5, {}), ("AX MEDIASTINO", "tc", "ax", 5, {})]),
 }
 
 
