@@ -40,6 +40,29 @@ final class StudyRegionTests: XCTestCase {
         XCTAssertEqual(regions("RM FACE E PESCOCO"), [.face, .neck])
     }
 
+    /// Os nomes da tabela TUSS, que muitos sistemas de hospital usam: um nome serve para vários exames.
+    func testNamesOfTheBrazilianTable() {
+        XCTAssertEqual(regions("TC - Crânio ou sela túrcica ou órbitas"), [.brain, .sella, .orbits])
+        XCTAssertEqual(regions("TC - Mastóides ou orelhas"), [.ears])
+        XCTAssertEqual(regions("TC - Face ou seios da face"), [.face])
+        XCTAssertEqual(regions("TC - Coluna cervical ou dorsal ou lombar (até 3 segmentos)"), [.spine])
+        XCTAssertEqual(regions("RM - Crânio (encéfalo)"), [.brain])
+        XCTAssertEqual(regions("RM - Pescoço (nasofaringe, orofaringe, laringe, traquéia, tireóide, paratireóide)"), [.neck])
+        XCTAssertEqual(regions("Espectroscopia por RM"), [.brain])
+        XCTAssertEqual(regions("RM - Fluxo liquórico (como complementar)"), [.brain])
+        XCTAssertEqual(regions("Angio-RM venosa de crânio"), [.vessels])
+        for name in ["RM - Tórax (mediastino, pulmão, parede torácica)", "RM PAREDE TORACICA", "TC AORTA TORACICA", "RM - Articular (por articulação)",
+                     "RM - Plexo braquial (desfiladeiro torácico) ou lombossacral (não inclui coluna cervical ou lombar)",
+                     "RM - Pelve (não inclui articulações coxofemorais)"] {
+            XCTAssertEqual(regions(name), [], name)
+            XCTAssertFalse(StudyRegion.elsewhere(in: name).isEmpty, name)
+        }
+        XCTAssertEqual(regions("RM DE NEUROEIXO"), [.brain, .spine])
+        XCTAssertEqual(regions("RM NEURO-EIXO COM CONTRASTE"), [.brain, .spine])
+        XCTAssertEqual(regions("RM JUNCAO CRANIOCERVICAL"), [.spine])
+        XCTAssertEqual(regions("TC REGIAO CERVICAL"), [.spine])
+    }
+
     /// "Temporal" sozinho é o lobo, não o osso.
     func testTemporalLobeIsNotTemporalBone() {
         XCTAssertEqual(regions("RM ENCEFALO EPILEPSIA TEMPORAL"), [.brain])

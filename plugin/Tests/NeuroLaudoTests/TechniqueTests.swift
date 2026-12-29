@@ -91,6 +91,11 @@ final class PriorExamTests: XCTestCase {
         XCTAssertEqual(name("TC CRANIO + ANGIO TC DE CRANIO", "CT"), "Tomografia computadorizada do crânio e angiotomografia computadorizada")
         XCTAssertEqual(name("", "MR"), "Ressonância magnética")
         XCTAssertEqual(name("RM JOELHO", "MR"), "Ressonância magnética")
+        // Os nomes da tabela TUSS dizem o que pode ter sido feito, e não o que foi: o primeiro vale, e o nível da coluna fica de fora.
+        XCTAssertEqual(name("TC - Crânio ou sela túrcica ou órbitas", "CT"), "Tomografia computadorizada do crânio")
+        XCTAssertEqual(name("RM - Coluna cervical ou dorsal ou lombar", "MR"), "Ressonância magnética da coluna")
+        XCTAssertEqual(name("RM - Crânio (encéfalo)", "MR"), "Ressonância magnética do encéfalo")
+        XCTAssertEqual(name("RM NEUROEIXO", "MR"), "Ressonância magnética do encéfalo e da coluna")
     }
 
     func testComparisonLines() {

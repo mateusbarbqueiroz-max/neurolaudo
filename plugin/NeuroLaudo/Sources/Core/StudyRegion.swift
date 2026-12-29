@@ -25,16 +25,19 @@ enum StudyRegion: String, CaseIterable, Sendable {
         (.ears, ["MASTOIDE", "MASTOIDES", "MASTOID", "OUVIDO", "OUVIDOS", "ORELHA", "ORELHAS", "EAR", "EARS", "IAC", "IAM", "CAI"]),
         (.orbits, ["ORBITA", "ORBITAS", "ORBIT", "ORBITS"]),
         (.face, ["FACE", "FACIAL", "SEIOS", "PARANASAIS", "PARANASAL", "SINUS", "SINUSES", "MANDIBULA", "MAXILA", "ATM", "ATMS", "TMJ",
-                 "TEMPOROMANDIBULAR", "TEMPOROMANDIBULARES"]),
+                 "TEMPOROMANDIBULAR", "TEMPOROMANDIBULARES", "DENTAL", "DENTASCAN"]),
         (.neck, ["PESCOCO", "NECK", "LARINGE", "TIREOIDE"]),
         (.spine, ["COLUNA", "COLUNAS", "SPINE", "CSPINE", "TSPINE", "LSPINE", "SSPINE", "CERVICAL", "TORACICA", "DORSAL", "LOMBAR", "LUMBAR",
-                  "THORACIC", "LOMBOSSACRA", "LOMBOSACRA", "LOMBO", "SACRO", "SACRA", "COCCIX", "MEDULA"]),
-        (.brain, ["CRANIO", "ENCEFALO", "CEREBRO", "CEREBRAL", "CRANIOENCEFALICA", "CRANIOENCEFALICO", "BRAIN", "HEAD", "SKULL", "CABECA", "AVC", "STROKE"]),
+                  "THORACIC", "LOMBOSSACRA", "LOMBOSACRA", "LOMBO", "SACRO", "SACRA", "COCCIX", "MEDULA",
+                  "CRANIOCERVICAL", "CRANIOVERTEBRAL"]),
+        (.brain, ["CRANIO", "ENCEFALO", "CEREBRO", "CEREBRAL", "CRANIOENCEFALICA", "CRANIOENCEFALICO", "BRAIN", "HEAD", "SKULL", "CABECA", "AVC", "STROKE",
+                  "ESPECTROSCOPIA", "TRATOGRAFIA", "LIQUORICO", "CORTICAL"]),
     ]
     private static let examNouns: Set<String> = ["RM", "RNM", "MR", "MRI", "TC", "TAC", "CT", "RESSONANCIA", "TOMOGRAFIA"]
     private static let angioWords: Set<String> = ["MRA", "CTA", "MRV", "CTV", "ARM", "ATC", "VENOGRAFIA"]
     private static let boneWords: Set<String> = ["OSSO", "OSSOS", "BONE", "BONES"]
     private static let temporalWords: Set<String> = ["TEMPORAL", "TEMPORAIS"]
+    private static let spineNouns: Set<String> = ["COLUNA", "COLUNAS", "SPINE", "CSPINE", "TSPINE", "LSPINE", "SSPINE", "MEDULA"]
 
     /// O resto do corpo, pelo começo da palavra ou, nas curtas, pela palavra inteira: «PE» não é perfusão.
     private static let bodyStems = ["TORAX", "THORAX", "CHEST", "PULM", "LUNG", "HEART", "MEDIASTIN", "ESTERN", "COSTEL", "ABDOM", "PELV", "BACIA", "FIGADO",
@@ -42,7 +45,7 @@ enum StudyRegion: String, CaseIterable, Sendable {
                                     "INTESTIN", "PROSTAT", "UTERO", "OVARI", "ESCROT", "BEXIGA", "FETAL", "MAMA", "BREAST", "CORACAO", "CARDIAC", "CORONARI",
                                     "AORTA", "MEMBRO", "EXTREMI", "JOELHO", "KNEE", "OMBRO", "SHOULDER", "COTOVELO", "ELBOW", "PUNHO", "WRIST", "TORNOZELO",
                                     "ANKLE", "PERNA", "COXA", "FEMUR", "TIBIA", "BRACO", "ANTEBRACO", "UMERO", "ESCAPUL", "CLAVICUL", "SACROILIAC", "CALCAN",
-                                    "PLEXO"]
+                                    "PLEXO", "PAREDE", "ARTICULA"]
     private static let bodyWords: Set<String> = ["PE", "PES", "MAO", "MAOS", "QUADRIL", "QUADRIS", "HIP", "HIPS", "RIM", "RINS", "RETO", "ANAL", "PERIANAL",
                                                  "DEDO", "DEDOS", "FOOT", "HAND", "LEG", "TEP", "ABD"]
 
@@ -64,9 +67,10 @@ enum StudyRegion: String, CaseIterable, Sendable {
 
     /// As regiões ditas no nome de um exame ou de uma série, na ordem em que aparecem.
     static func found(in text: String) -> [StudyRegion] {
-        // Separa os exames somados: "TC de crânio + angio-TC de crânio e pescoço".
-        var marked = text.uppercased()
-        for separator in ["+", "/", ",", ";"] { marked = marked.replacingOccurrences(of: separator, with: " E ") }
+        // Separa os exames somados: "TC de crânio + angio-TC de crânio e pescoço". A tabela TUSS diz o que o exame não inclui.
+        var marked = text.uppercased().replacingOccurrences(of: "N[ÃA]O INCLUI[^)]*", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "NEURO[ -]?EIXO", with: "ENCEFALO E COLUNA", options: .regularExpression)
+        for separator in ["+", "/", ",", ";", " OU "] { marked = marked.replacingOccurrences(of: separator, with: " E ") }
         let clauses = SeriesClassifier.tokens(SeriesClassifier.normalize(marked)).split(separator: "E").map(Array.init)
         var found: [StudyRegion] = []
         var inAngio = false
@@ -80,8 +84,11 @@ enum StudyRegion: String, CaseIterable, Sendable {
                 region = (isAngio && body(in: clause).isEmpty) || StudyPart.isHeadOrNeck(clause) ? .vessels : nil
             } else if clause.contains(where: temporalWords.contains), clause.contains(where: boneWords.contains) {
                 region = .ears
+            } else if let known = words.first(where: { entry in clause.contains(where: entry.words.contains) })?.region {
+                // «Parede torácica» e «aorta torácica» não são de coluna.
+                region = known == .spine && !clause.contains(where: spineNouns.contains) && !body(in: clause).isEmpty ? nil : known
             } else {
-                region = words.first { entry in clause.contains(where: entry.words.contains) }?.region
+                region = nil
             }
             if let region, !found.contains(region) { found.append(region) }
         }
