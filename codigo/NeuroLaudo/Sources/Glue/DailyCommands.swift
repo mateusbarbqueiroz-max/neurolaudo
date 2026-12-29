@@ -485,6 +485,7 @@ extension NeuroLaudoPlugin {
     /// Anota em que janela o usuário está, para o exame voltar nela. Quando o IsiX fecha tudo, já é tarde para perguntar.
     func noteFront(_ given: IsiXViewer? = nil) {
         guard let front = given ?? (try? context?.frontmostViewer()) else { return }
+        PluginLog.note("TEMP frente: \((try? front.series().seriesDescription) ?? "-")")
         memory.focus(on: front.id, reading: ReportCommands.study(of: examViewer(front)))
     }
 
