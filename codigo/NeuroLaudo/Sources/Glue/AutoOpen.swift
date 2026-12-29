@@ -186,8 +186,8 @@ import IsiXPluginKit
         if sliceCounts.updateValue(count, forKey: id) == count { startedReading(study) }
     }
 
-    /// Ainda está chegando: a última imagem veio há pouco.
-    func isArriving(_ study: String) -> Bool { lastImage[study] != nil }
+    /// Ainda está chegando: a última imagem veio há pouco, ou o PACS ainda está mandando.
+    func isArriving(_ study: String) -> Bool { lastImage[study] != nil || transfer?(study)?.isRunning == true }
 
     private func arrived(_ study: String, isAlone: Bool) {
         let wasOpened = openedWhileArriving.remove(study) != nil, isBeingRead = started.remove(study) != nil
@@ -223,8 +223,14 @@ import IsiXPluginKit
     func studyOpened(_ study: String) {
         guard isEnabled, quietDepth == 0, !settled.contains(study) else { return }
         settled.insert(study)
-        guard lastImage[study] != nil else { return after(timing.window) { [weak self] in self?.arrange(study) } }
+        guard isArriving(study) else { return after(timing.window) { [weak self] in self?.arrange(study) } }
         openedWhileArriving.insert(study)
+        if lastImage[study] == nil {
+            // O IsiX abriu o exame antes de avisar que ele está chegando.
+            lastImage[study] = now()
+            transferChanged(study)
+            if timing.quiet > 0 { after(timing.quiet) { [weak self] in self?.checkArrivals() } }
+        }
         // Ao lado do exame que se lia, ele já pode ficar, mesmo incompleto.
         after(timing.window) { [weak self] in _ = self?.takeOver?(study) }
     }
