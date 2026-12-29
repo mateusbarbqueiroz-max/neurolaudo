@@ -67,6 +67,7 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
 | Volumetria: ajustar a página de comparação com o exame anterior (palavras, estruturas, limites) | opinião do usuário e primeiro uso em exame real |
 | Volumetria: medir o limite de repetição em idosos e em 1,5 T, se aparecer um banco público com exames repetidos nessas condições | dados públicos |
 | Lesões no FLAIR: ajustar o que o primeiro uso em exame real mostrar (tempo, memória, qualidade do mapa) | teste do usuário no Mac novo |
+| Apagar no GitHub os ramos `mesa` e `mesa-codigo` e a versão `mesa` (saídas dos testes, só exames sintéticos). Não atrapalham: `mesa.yml` os reaproveita | uma sessão com permissão para apagar |
 
 ## Feito
 
