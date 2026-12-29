@@ -376,6 +376,9 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
   com uma angio-TC de 598 cortes e a anterior.
 - Com outro programa na frente, as janelas que o complemento abre ficam atrás dele, e o teclado continua com ele. A faixa de
   miniaturas só aparece quando o IsiX vem para a frente. O menu principal do IsiX 6.2.2 não usa ⌃⌥ com nenhuma tecla.
+- Na primeira abertura o IsiX pergunta se deve procurar atualizações, e a pergunta desliga todos os menus até ser respondida. Nos
+  testes ela é evitada com `-CheckHorosUpdates NO`; o "modo servidor" também a escondia. Uma tecla só chega ao complemento
+  quando chegou à própria imagem (`takesViewerInput`): o que se digita em uma pergunta do IsiX nunca vira comando.
 - **Modo servidor** (Ajustes… > Receptor DICOM; preferência `hideListenerError`): não mostra erros de rede e esconde a lista ao
   abrir. Não usar nos testes: a lista some e o IsiX se comporta diferente do Mac do usuário.
 

@@ -27,7 +27,8 @@ o botão no mesmo Mac. Esse teste é o seu.
 3. Dê dois cliques no `.zip`. Arraste **IsiX DICOM Viewer** para a pasta
    **Aplicativos**.
 4. Abra o IsiX. O macOS pergunta se pode abrir um programa baixado da internet:
-   confirme.
+   confirme. Em seguida o IsiX pergunta **Gostaria de ativar a verificação automática de
+   atualizações?**: responda antes de seguir. Com essa pergunta aberta, os menus ficam desligados.
 
 O IsiX cria um banco de dados próprio (pasta `IsiX Data`). Se ele avisar que
 encontrou um banco do Horos ou do OsiriX, é só um aviso: ele não abre nem

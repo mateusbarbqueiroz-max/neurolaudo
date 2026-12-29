@@ -138,13 +138,14 @@ jobs:
           sem_icones
           EXE="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
           # Sem -hideListenerError YES: ele põe o IsiX em modo servidor, que esconde a lista de exames, e o usuário não usa assim.
+          # -CheckHorosUpdates NO: sem ele, a primeira abertura pergunta das atualizações, e a pergunta desliga todos os menus.
           "$EXE" -moveToApplicationsFolderAlertSuppress YES \
             -DATABASELOCATION 1 -DATABASELOCATIONURL "$RAIZ" -DEFAULT_DATABASELOCATION 1 -DEFAULT_DATABASELOCATIONURL "$RAIZ" \
             -AUTOCLEANINGSPACE NO -AUTOCLEANINGDATE NO -AUTOROUTINGACTIVATED NO \
             -STORESCP YES -AETITLE ISIXTESTE -AEPORT 11113 \
             -SERVERS '({Activated = 1; AETitle = PACSFALSO; Address = "127.0.0.1"; Port = 11112; Description = "PACS de teste"; QR = 1; Send = 1; retrieveMode = 0; TransferSyntax = 0;})' \
             -publishDICOMBonjour NO -searchDICOMBonjour NO \
-            -checkForUpdatesPlugins NO -SUEnableAutomaticChecks NO -LinkSchemeSupport YES -httpXMLRPCServer NO \
+            -checkForUpdatesPlugins NO -CheckHorosUpdates NO -LinkSchemeSupport YES -httpXMLRPCServer NO \
             -NeuroLaudoAutoteste YES -NeuroLaudoTeclasNoLaudo YES -NeuroLaudoMotor "$RUNNER_TEMP/motor" \
             > "$SAIDA/isix-saida.txt" 2>&1 &
           sleep 30

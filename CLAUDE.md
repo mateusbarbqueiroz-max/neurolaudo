@@ -143,6 +143,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   umas quatro vezes mais lento: não serve para medir tempos, e o `isix.yml` ali triplica as esperas, `ESPERA` em `mac/teste/ui.sh`).
 - No Mac Intel do GitHub o serviço de ícones do macOS cai e trava o IsiX ao abrir: `sem_icones` em `mac/teste/ui.sh`.
 - O IsiX dos testes não pode ser aberto com `-hideListenerError YES`: é o "modo servidor", que esconde a lista de exames ao abrir.
+  Abrir com `-CheckHorosUpdates NO`: senão a pergunta da primeira abertura desliga todos os menus e quase tudo falha.
 - O bash do macOS é o 3.2: `$nome` colado a uma letra com acento dá "unbound variable"; escrever `${nome}`.
 - Botão do PACS sem hospital: `engine/scripts/fake_pacs.py` é um PACS de teste (C-FIND com número
   de imagens, C-MOVE); `isix.yml` o usa com um link no formato do hospital.

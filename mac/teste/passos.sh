@@ -16,7 +16,7 @@ abrir_isix() {
   nohup "$EXE" -moveToApplicationsFolderAlertSuppress YES -AppleLanguages '(pt-BR)' -AppleLocale pt_BR \
     -DATABASELOCATION 1 -DATABASELOCATIONURL "$BANCO" -DEFAULT_DATABASELOCATION 1 -DEFAULT_DATABASELOCATIONURL "$BANCO" \
     -AUTOCLEANINGSPACE NO -AUTOCLEANINGDATE NO -AUTOROUTINGACTIVATED NO -STORESCP YES ${servidores[@]+"${servidores[@]}"} \
-    -publishDICOMBonjour NO -searchDICOMBonjour NO -checkForUpdatesPlugins NO -SUEnableAutomaticChecks NO -LinkSchemeSupport YES -httpXMLRPCServer NO \
+    -publishDICOMBonjour NO -searchDICOMBonjour NO -checkForUpdatesPlugins NO -CheckHorosUpdates NO -LinkSchemeSupport YES -httpXMLRPCServer NO \
     > "$RUNNER_TEMP/isix-saida.txt" 2>&1 &
   for i in $(seq 1 40); do sleep 0.7; rato janelas | grep -q "^banco DB" && break; done
   sleep 1; frente
