@@ -103,14 +103,19 @@ import AppKit
         }
     }
 
-    func tile(focus: SeriesPlace?) {
+    /// As janelas por cima da lista de exames, arrumadas pelo IsiX, com a da série `focus` ativa.
+    private func arrange(focus: SeriesPlace?) {
         settling?.cancel()
         let windows = shown
         guard let first = windows.first(where: { focus != nil && $0.place == focus }) ?? windows.first else { return }
-        // Da última para a primeira: a que estava na frente continua na frente, agora por cima da lista de exames.
+        // Da última para a primeira: a que estava na frente continua na frente.
         for item in windows.reversed() { item.window.orderFront(nil) }
         first.window.makeKeyAndOrderFront(nil)
         send("tileWindows:")
+    }
+
+    func tile(focus: SeriesPlace?) {
+        arrange(focus: focus)
         // Mudar o tamanho da janela multiplica o zoom, e o de várias séries abertas de uma vez sai ao acaso: a cabeça fica cortada
         // ou pequena. Depois que as janelas param, o IsiX enquadra de novo, como quando abre uma série.
         framed = []
@@ -167,6 +172,25 @@ import AppKit
         if let view = image(window), view.responds(to: selector) { view.perform(selector) }
     }
 
+    /// As duas imagens inteiras e na mesma escala em milímetros. O zoom é conferido, e não só ajustado uma vez: o IsiX o
+    /// muda quando a janela muda de tamanho, às vezes só ao desenhar.
+    private static func match(_ left: NSWindow, _ right: NSWindow) {
+        for window in [left, right] {
+            if let times = magnification(window), times < 0.8 || times > 1.25 { fit(window) }
+        }
+        if let times = magnification(left), abs(times - 1) > 0.02 { fit(left) }
+        guard let one = image(left), let other = image(right), let scale = number(one, "scaleValue"), let now = number(other, "scaleValue"),
+              let spacing = pixelSpacing(one), let otherSpacing = pixelSpacing(other) else { return }
+        let target = scale / spacing * otherSpacing
+        if abs(now - target) > 0.01 * target { other.setValue(target, forKey: "scaleValue") }
+    }
+
+    private static func pixelSpacing(_ view: NSView) -> Double? {
+        guard view.responds(to: NSSelectorFromString("curDCM")), let pixels = view.value(forKey: "curDCM") as? NSObject,
+              let spacing = number(pixels, "pixelSpacingX"), spacing > 0 else { return nil }
+        return spacing
+    }
+
     // MARK: par com o exame anterior
 
     /// Uma janela como estava antes do par.
@@ -211,7 +235,7 @@ import AppKit
     }
 
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool {
-        tile()
+        arrange(focus: current)
         let windows = shown
         guard let left = windows.first(where: { $0.place == current })?.window,
               let right = windows.first(where: { $0.place == prior })?.window, left !== right else { return false }
@@ -220,15 +244,13 @@ import AppKit
         let half = NSRect(x: area.minX, y: area.minY, width: (area.width / 2).rounded(), height: area.height)
         settle { [weak left, weak right] in
             guard let left, let right, left.isVisible, right.isVisible else { return }
-            let isDone = abs(left.frame.width - half.width) < 5 && abs(right.frame.minX - half.maxX) < 5
-            guard !isDone else { return }
-            right.setFrame(half.offsetBy(dx: half.width, dy: 0), display: true)
-            left.setFrame(half, display: true)
-            right.orderFront(nil)
-            left.makeKeyAndOrderFront(nil)
-            // Cada mudança de tamanho multiplica o zoom: sem isto, as duas imagens ficam de tamanhos diferentes.
-            Self.fit(right)
-            Self.fit(left)
+            if abs(left.frame.width - half.width) >= 5 || abs(right.frame.minX - half.maxX) >= 5 {
+                right.setFrame(half.offsetBy(dx: half.width, dy: 0), display: true)
+                left.setFrame(half, display: true)
+                right.orderFront(nil)
+                left.makeKeyAndOrderFront(nil)
+            }
+            Self.match(left, right)
         }
         return true
     }

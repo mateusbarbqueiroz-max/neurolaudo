@@ -13,6 +13,10 @@ struct MeasureOutcome: Equatable, Sendable {
     /// A frase que entra no texto para o laudo do exame, se o comando mediu algo.
     var entry: ReportEntry? = nil
     var style = Style.notice
+    /// O centro do que foi medido, no corpo do paciente.
+    var center: Vec3? = nil
+    /// As linhas já tinham nome: foram medidas antes, talvez em outro dia.
+    var isKnownMark = false
 
     /// Como o resultado aparece.
     enum Style: Equatable, Sendable {

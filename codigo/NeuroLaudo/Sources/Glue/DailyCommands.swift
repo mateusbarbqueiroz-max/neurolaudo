@@ -32,6 +32,15 @@ extension NeuroLaudoPlugin {
         ViewerMeasures.viewersOfSameStudy(as: viewer, among: (try? context?.openViewers()) ?? [viewer])
     }
 
+    /// Com o par do U na tela, a janela do exame anterior responde pelo exame atual, que é o do laudo.
+    func examViewer(_ viewer: IsiXViewer?) -> IsiXViewer? {
+        guard let pair = pairShown, viewer?.id == pair.priorViewer else { return viewer }
+        return (try? context?.openViewers())?.first { $0.id == pair.viewer } ?? viewer
+    }
+
+    /// A janela que responde pelo exame da frente.
+    private var frontExamViewer: IsiXViewer? { examViewer(try? context?.frontmostViewer()) }
+
     /// Mede no exame da janela e mostra. Com o par do U na tela, mede os dois exames e a frase sai com a comparação.
     /// `run` recebe a janela, as janelas do mesmo exame e o número da lesão, se já se sabe qual é.
     func measured(_ viewer: IsiXViewer?, _ window: NSWindow?, _ run: (IsiXViewer, [IsiXViewer], Int?) throws -> MeasureOutcome) throws {
@@ -43,18 +52,28 @@ extension NeuroLaudoPlugin {
               var outcome = try? run(current, sameStudy(as: current), nil) else {
             return present(try run(viewer, sameStudy(as: viewer), nil), study: ReportCommands.study(of: viewer), in: window)
         }
-        if let before = try? run(prior, sameStudy(as: prior), outcome.entry?.number) {
+        if let before = try? run(prior, sameStudy(as: prior), outcome.entry?.number), !Self.isElsewhere(before, than: outcome, in: current) {
             let date = (try? context?.database().study(withInstanceUID: pair.prior.study))?.studyDate
             outcome = outcome.compared(with: before, on: date.map(Fmt.date))
         }
         present(outcome, study: pair.current.study, in: window)
     }
 
+    /// A marca guardada no exame anterior pode ser de outra lesão com o mesmo número: longe desta, não é comparada.
+    /// As linhas que o usuário acabou de desenhar valem sempre.
+    private static func isElsewhere(_ before: MeasureOutcome, than now: MeasureOutcome, in viewer: IsiXViewer) -> Bool {
+        guard before.isKnownMark, let old = before.center, let new = now.center, let geometry = try? viewer.geometry() else { return false }
+        let shift = new - old, x = shift.dot(Vec3(geometry.rowDirection)), y = shift.dot(Vec3(geometry.columnDirection))
+        return (x * x + y * y).squareRoot() > 20
+    }
+
     func measure(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
         let reconstructions = (try? context?.mprWindows()) ?? []
         try measured(viewer, window) { front, viewers, number in
             let last = ReportCommands.study(of: front).flatMap { reports.book(for: $0) }?.numbers(of: .lesion).last ?? 0
-            return try MeasureCommand.run(front: front, viewers: viewers, reconstructions: reconstructions, lesionNumber: number ?? last + 1)
+            // As marcas ficam guardadas no IsiX, mesmo depois de fechado: o número delas não se repete.
+            return try MeasureCommand.run(front: front, viewers: viewers, reconstructions: reconstructions,
+                                          lesionNumber: number ?? max(last, MeasureCommand.lastLesionNumber(in: viewers)) + 1)
         }
     }
 
@@ -90,7 +109,7 @@ extension NeuroLaudoPlugin {
 
     /// Guarda a pontuação no exame do painel, se ele ainda for o da frente.
     private func recordAspects(_ choice: AspectsChoice?, panelStudy: String?) -> ReportCommands.AspectsDestination {
-        let front = ReportCommands.study(of: try? context?.frontmostViewer())
+        let front = ReportCommands.study(of: frontExamViewer)
         let destination = ReportCommands.aspectsDestination(panel: panelStudy, front: front)
         if case .study(let study) = destination {
             if let choice, !choice.sentence.isEmpty {
@@ -561,7 +580,7 @@ extension NeuroLaudoPlugin {
 
     func panelState() -> PanelState {
         var state = PanelState(clinic: clinic, finishedToday: dayCount?.today ?? 0, options: options)
-        guard let context, let study = ReportCommands.study(of: try? context.frontmostViewer()), let database = try? context.database() else {
+        guard let context, let study = ReportCommands.study(of: frontExamViewer), let database = try? context.database() else {
             return state
         }
         let found = try? database.study(withInstanceUID: study)
@@ -591,7 +610,7 @@ extension NeuroLaudoPlugin {
     private func removePanelLine(_ id: String) {
         let parts = id.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 2, let kind = ReportEntry.Kind(rawValue: parts[0]),
-              let study = ReportCommands.study(of: try? context?.frontmostViewer()) else { return }
+              let study = ReportCommands.study(of: frontExamViewer) else { return }
         reports.remove(kind, number: parts[1], study: study)
         refreshPanel()
     }
