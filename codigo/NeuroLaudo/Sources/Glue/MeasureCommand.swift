@@ -132,7 +132,8 @@ import IsiXPluginKit
         if let warning = result.warning { text += "\n" + warning }
         return MeasureOutcome(title: number > 1 ? "Lesão \(number)" : "Tamanho da lesão", text: text, copyText: result.fragment,
                               entry: ReportEntry(kind: .lesion, sentence: "Lesão medindo \(result.fragment).", warning: result.warning,
-                                                 styled: result.styled(), number: number, numbered: result.styled(number: number)))
+                                                 styled: result.styled(), number: number, numbered: result.styled(number: number),
+                                                 value: result.fragment))
     }
 
     // MARK: estenose da carótida

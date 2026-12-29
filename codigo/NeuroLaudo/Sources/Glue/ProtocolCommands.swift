@@ -140,4 +140,10 @@ struct ArrangedExam: Sendable {
                 && SeriesClassifier.classify($0) != .localizer }
             .sorted { ($0.seriesNumber ?? Int.max) < ($1.seriesNumber ?? Int.max) }
     }
+
+    /// As que mostram algo ainda não visto: das que não foram abertas, sem as que só repetem outra já vista.
+    static func missed(_ series: [SeriesInfo], seen: Set<String>) -> [SeriesInfo] {
+        let looks = Set(series.filter { seen.contains($0.uid) }.compactMap(SeriesLook.init))
+        return unopened(series, open: seen).filter { one in SeriesLook(one).map { !looks.contains($0) } ?? true }
+    }
 }

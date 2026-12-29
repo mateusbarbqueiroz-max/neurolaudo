@@ -194,17 +194,14 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
 
         // Medidas e texto para o laudo.
         try add(Command.measure, "Medir (reconhece a medida desenhada)", .roiTools, to: context) { try $0.measure($1, $2) }
-        try add(Command.evans, "Índice de Evans", .roiTools, to: context) { plugin, viewer, window in
-            guard let viewer else { return }
-            plugin.present(try ViewerMeasures.evans(in: viewer), study: ReportCommands.study(of: viewer), in: window)
+        try add(Command.evans, "Índice de Evans", .roiTools, to: context) {
+            try $0.measured($1, $2) { front, _, _ in try ViewerMeasures.evans(in: front) }
         }
-        try add(Command.callosal, "Índice do corpo caloso", .roiTools, to: context) { plugin, viewer, window in
-            guard let viewer else { return }
-            plugin.present(try ViewerMeasures.callosalIndex(in: viewer), study: ReportCommands.study(of: viewer), in: window)
+        try add(Command.callosal, "Índice do corpo caloso", .roiTools, to: context) {
+            try $0.measured($1, $2) { front, _, _ in try ViewerMeasures.callosalIndex(in: front) }
         }
-        try add(Command.midline, "Desvio da linha média", .roiTools, to: context) { plugin, viewer, window in
-            guard let viewer else { return }
-            plugin.present(try ViewerMeasures.midlineShift(in: viewer), study: ReportCommands.study(of: viewer), in: window)
+        try add(Command.midline, "Desvio da linha média", .roiTools, to: context) {
+            try $0.measured($1, $2) { front, _, _ in try ViewerMeasures.midlineShift(in: front) }
         }
         try add(Command.hematoma, "Volume de hematoma (A x B x C x 0,52)", .roiTools, to: context) { try $0.hematoma($1, $2) }
         try add(Command.stenosis, "Estenose carotídea (NASCET)", .roiTools, to: context) { try $0.stenosis($1, $2) }
@@ -302,7 +299,12 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             presenter?.showKeys(for: nil, in: window)
             togglePanel()
         case .run(let id):
-            afterKey { [weak self] in self?.perform(id, viewer: viewer.isOpen ? viewer : nil, window: window) }
+            presenter?.showKeys(for: nil, in: window)
+            afterKey { [weak self, pressed = event.timestamp] in  // MEDIR-TEMPO
+                let begun = ProcessInfo.processInfo.systemUptime  // MEDIR-TEMPO
+                self?.perform(id, viewer: viewer.isOpen ? viewer : nil, window: window)
+                PluginLog.note("tecla \(id): começou em \(Int((begun - pressed) * 1000)) ms, terminou em \(Int((ProcessInfo.processInfo.systemUptime - pressed) * 1000)) ms")  // MEDIR-TEMPO
+            }  // MEDIR-TEMPO
         case .window(let digit):
             presenter?.showKeys(for: nil, in: window)
             guard let preset = NeuroWindowPresets.preset(forDigit: digit) else { return false }

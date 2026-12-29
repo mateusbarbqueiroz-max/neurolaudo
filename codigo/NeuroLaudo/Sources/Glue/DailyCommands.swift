@@ -32,23 +32,39 @@ extension NeuroLaudoPlugin {
         ViewerMeasures.viewersOfSameStudy(as: viewer, among: (try? context?.openViewers()) ?? [viewer])
     }
 
-    func measure(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+    /// Mede no exame da janela e mostra. Com o par do U na tela, mede os dois exames e a frase sai com a comparação.
+    /// `run` recebe a janela, as janelas do mesmo exame e o número da lesão, se já se sabe qual é.
+    func measured(_ viewer: IsiXViewer?, _ window: NSWindow?, _ run: (IsiXViewer, [IsiXViewer], Int?) throws -> MeasureOutcome) throws {
         guard let viewer else { return }
-        let study = ReportCommands.study(of: viewer)
-        let last = study.flatMap { reports.book(for: $0) }?.numbers(of: .lesion).last ?? 0
-        present(try MeasureCommand.run(front: viewer, viewers: sameStudy(as: viewer), reconstructions: (try? context?.mprWindows()) ?? [],
-                                       lesionNumber: last + 1), study: study, in: window)
+        let open = (try? context?.openViewers()) ?? []
+        guard let pair = pairShown, [pair.viewer, pair.priorViewer].contains(viewer.id),
+              let current = open.first(where: { $0.id == pair.viewer }), let prior = open.first(where: { $0.id == pair.priorViewer }),
+              // Nada desenhado no exame atual: vale a janela em que se está.
+              var outcome = try? run(current, sameStudy(as: current), nil) else {
+            return present(try run(viewer, sameStudy(as: viewer), nil), study: ReportCommands.study(of: viewer), in: window)
+        }
+        if let before = try? run(prior, sameStudy(as: prior), outcome.entry?.number) {
+            let date = (try? context?.database().study(withInstanceUID: pair.prior.study))?.studyDate
+            outcome = outcome.compared(with: before, on: date.map(Fmt.date))
+        }
+        present(outcome, study: pair.current.study, in: window)
+    }
+
+    func measure(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+        let reconstructions = (try? context?.mprWindows()) ?? []
+        try measured(viewer, window) { front, viewers, number in
+            let last = ReportCommands.study(of: front).flatMap { reports.book(for: $0) }?.numbers(of: .lesion).last ?? 0
+            return try MeasureCommand.run(front: front, viewers: viewers, reconstructions: reconstructions, lesionNumber: number ?? last + 1)
+        }
     }
 
     func hematoma(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
-        guard let viewer else { return }
-        present(try ViewerMeasures.hematoma(in: sameStudy(as: viewer), reconstructions: (try? context?.mprWindows()) ?? []),
-                study: ReportCommands.study(of: viewer), in: window)
+        let reconstructions = (try? context?.mprWindows()) ?? []
+        try measured(viewer, window) { _, viewers, _ in try ViewerMeasures.hematoma(in: viewers, reconstructions: reconstructions) }
     }
 
     func stenosis(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
-        guard let viewer else { return }
-        present(try MeasureCommand.stenosis(front: viewer, viewers: sameStudy(as: viewer)), study: ReportCommands.study(of: viewer), in: window)
+        try measured(viewer, window) { front, viewers, _ in try MeasureCommand.stenosis(front: front, viewers: viewers) }
     }
 
     func openAspects(_ viewer: IsiXViewer?) {
@@ -190,7 +206,7 @@ extension NeuroLaudoPlugin {
             let notes = [priorNote(study), exam.missingText, otherPatients(than: study).isEmpty ? "" : "Há outro paciente na tela: J fecha."]
                 .filter { !$0.isEmpty }
             if !notes.isEmpty { tell(MeasureOutcome(title: exam.title, text: notes.joined(separator: "\n"), copyText: ""), about: study) }
-        } else if case let left = unseenSeries(of: study), !left.isEmpty {
+        } else if case let left = missedSeries(of: study), !left.isEmpty {
             tell(MeasureOutcome(title: "Exame completo", text: "Chegaram todas as séries; \(left.count) por abrir. K abre.", copyText: ""), about: study)
         }
         refreshPanel()
@@ -213,6 +229,13 @@ extension NeuroLaudoPlugin {
         guard let context, let database = try? context.database(), let all = try? database.series(inStudy: study) else { return [] }
         let seen = tracker.seenSeries(of: study).union(ProtocolCommands.openSeriesUIDs(context))
         return ProtocolCommands.unopened(all.map(SeriesInfo.init), open: seen)
+    }
+
+    /// Das não abertas, as que mostram algo ainda não visto: o que vale a pena avisar.
+    func missedSeries(of study: String) -> [SeriesInfo] {
+        guard !unseenSeries(of: study).isEmpty, let context, let database = try? context.database(),
+              let all = try? HeaderReader.series(inStudy: study, database: database) else { return [] }
+        return ProtocolCommands.missed(all, seen: tracker.seenSeries(of: study).union(ProtocolCommands.openSeriesUIDs(context)))
     }
 
     private func place(of viewer: IsiXViewer?) -> SeriesPlace? {
@@ -346,7 +369,7 @@ extension NeuroLaudoPlugin {
         guard let study = ReportCommands.study(of: viewer) else {
             throw PluginFailure("O IsiX não informou de que exame é esta janela. Feche-a pelo botão vermelho.")
         }
-        let left = unseenSeries(of: study)
+        let left = missedSeries(of: study)
         let isConfirmed = finishWarning.map { $0.study == study && now().timeIntervalSince($0.at) <= Self.finishConfirmSeconds } ?? false
         if !left.isEmpty, !isConfirmed {
             finishWarning = (study, now())
@@ -554,7 +577,7 @@ extension NeuroLaudoPlugin {
                           warning: entry.warning, isRemovable: true)
             }
         }
-        state.unopened = unseenSeries(of: study).map(\.description)
+        state.unopened = missedSeries(of: study).map(\.description)
         state.otherPatients = Set(otherPatients(than: study).map { patient(of: $0) }).count
         return state
     }
