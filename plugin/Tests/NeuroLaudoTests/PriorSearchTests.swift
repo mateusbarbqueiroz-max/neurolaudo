@@ -109,7 +109,7 @@ final class PriorSearchTests: XCTestCase {
     /// Faz `body` e espera a resposta do PACS.
     private func ask(_ h: Harness, _ body: @escaping @MainActor @Sendable (Harness) throws -> Void) async throws {
         try await MainActor.run { try body(h) }
-        await MainActor.run { h.plugin.priors?.task }?.value
+        for task in await MainActor.run(body: { h.plugin.priors?.tasks ?? [] }) { await task.value }
     }
 
     func testUBringsThePriorFromThePACSAndPairsWhenItArrives() async throws {
@@ -244,13 +244,45 @@ final class PriorSearchTests: XCTestCase {
         }
     }
 
+    /// Um servidor desligado demora a desistir: não atrasa a resposta de quem tem o exame.
+    func testServerThatIsOffDoesNotHoldTheAnswer() async throws {
+        let h = try await MainActor.run { () -> Harness in
+            let h = try Harness()
+            h.context.stubNetwork.stubAdd(IsiXDICOMNode(stubName: "Desligado"), answer: nil, seconds: 3)
+            load(h)
+            _ = try h.context.stubDatabase.openViewer(forSeries: "h-loc")
+            XCTAssertTrue(h.context.stubPress("u"))
+            return h
+        }
+        for _ in 0..<50 where await MainActor.run(body: { h.desk.requests.last != .retrieve("antes", "PACS") }) {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        await MainActor.run { XCTAssertEqual(h.desk.requests.last, .retrieve("antes", "PACS")) }
+    }
+
+    /// Quem respondeu não tem exame anterior, e o outro servidor está mudo: a espera tem limite.
+    func testOneAnswerIsEnoughAfterAWhile() async throws {
+        let h = try await MainActor.run { () -> Harness in
+            let h = try Harness()
+            load(h, server: false)
+            h.context.stubNetwork.stubAdd(IsiXDICOMNode(stubName: "Desligado"), answer: nil, seconds: 3)
+            h.context.stubNetwork.stubAdd(IsiXDICOMNode(stubName: "PACS"), answer: [IsiXQueryMatch(stubValues: answer("hoje", "19711202"))])
+            h.plugin.priors?.grace = 0.05
+            _ = try h.context.stubDatabase.openViewer(forSeries: "h-loc")
+            XCTAssertTrue(h.context.stubPress("u"))
+            return h
+        }
+        for _ in 0..<50 where await MainActor.run(body: { h.presenter.shown.last?.style != .problem }) { try await Task.sleep(nanoseconds: 10_000_000) }
+        await MainActor.run { XCTAssertEqual(h.presenter.shown.last?.text, NeuroLaudoPlugin.noPriorAnywhere) }
+    }
+
     func testWithoutAServerToAskUSaysWhatToDo() throws {
         try MainActor.assumeIsolated {
             let h = try Harness()
             load(h, server: false)
             _ = try h.context.stubDatabase.openViewer(forSeries: "h-loc")
             XCTAssertTrue(try h.problem(Command.comparePrior).contains("Traga o exame anterior do PACS"))
-            XCTAssertNil(h.plugin.priors?.task)
+            XCTAssertEqual(h.plugin.priors?.tasks.count, 0)
         }
     }
 

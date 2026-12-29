@@ -503,12 +503,14 @@ public struct IsiXQueryMatch: Hashable, Sendable {
 public final class IsiXNetwork: @unchecked Sendable {
     private let lock = NSLock()
     private var servers: [(node: IsiXDICOMNode, answer: [IsiXQueryMatch]?)] = []
+    private var delays: [String: Double] = [:]
     private var asked: [(node: String, query: IsiXNetworkQuery)] = []
 
-    /// Só do stub: um servidor da lista do IsiX e o que ele tem; `nil`: ele não responde.
-    public func stubAdd(_ node: IsiXDICOMNode, answer: [IsiXQueryMatch]?) {
+    /// Só do stub: um servidor da lista do IsiX e o que ele tem; `nil`: ele não responde. A espera, como a do kit, não se cancela.
+    public func stubAdd(_ node: IsiXDICOMNode, answer: [IsiXQueryMatch]?, seconds: Double = 0) {
         lock.lock(); defer { lock.unlock() }
         servers.append((node, answer))
+        delays[node.id] = seconds
     }
 
     /// Só do stub: as perguntas feitas.
@@ -531,7 +533,14 @@ public final class IsiXNetwork: @unchecked Sendable {
     }
 
     public func find(_ query: IsiXNetworkQuery, on nodeID: String) async throws -> [IsiXQueryMatch] {
-        try stubFind(query, nodeID)
+        let seconds = stubDelay(nodeID)
+        if seconds > 0 { await withCheckedContinuation { done in DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { done.resume() } } }
+        return try stubFind(query, nodeID)
+    }
+
+    private func stubDelay(_ nodeID: String) -> Double {
+        lock.lock(); defer { lock.unlock() }
+        return delays[nodeID] ?? 0
     }
 
     private func stubFind(_ query: IsiXNetworkQuery, _ nodeID: String) throws -> [IsiXQueryMatch] { try find(query, on: nodeID) }
