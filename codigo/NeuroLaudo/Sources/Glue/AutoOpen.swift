@@ -147,6 +147,7 @@ import IsiXPluginKit
         }
         guard lastImage[study] != nil, let expected = promised[study], expected > 0 else { return }
         let count = ((try? context.database().series(inStudy: study)) ?? []).reduce(0) { $0 + $1.imageCount }
+        PluginLog.note("transferência acabou: \(count) de \(expected) imagens no banco de dados")
         if count >= expected { ended([study]) } else { after(timing.quiet) { [weak self] in self?.checkArrivals() } }
     }
 
@@ -155,7 +156,9 @@ import IsiXPluginKit
         // Uma pausa da rede não é o fim: o IsiX sabe que o PACS ainda está mandando.
         let paused = silent.filter { transfer?($0.key)?.isRunning == true && moment.timeIntervalSince($0.value) < Self.abandonedSeconds }
         if !paused.isEmpty, timing.quiet > 0 { after(timing.quiet) { [weak self] in self?.checkArrivals() } }
-        ended(silent.keys.filter { paused[$0] == nil })
+        let complete = silent.keys.filter { paused[$0] == nil }
+        if !complete.isEmpty { PluginLog.note("chegada em silêncio: \(complete.count) exame(s), \(paused.count) ainda em transferência") }
+        ended(complete)
     }
 
     private func ended(_ studies: [String]) {
