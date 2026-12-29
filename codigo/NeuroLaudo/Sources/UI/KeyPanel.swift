@@ -8,7 +8,9 @@ final class KeyPanel: NSPanel {
     var onKey: ((_ letter: String, _ code: UInt16) -> Bool)?
 
     init(title: String, size: NSSize) {
-        super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: true)
+        // `nonactivatingPanel`: chamado com o programa do laudo na frente, recebe as teclas e, ao fechar, elas voltam para o laudo.
+        super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel],
+                   backing: .buffered, defer: true)
         self.title = title
         isFloatingPanel = true
         hidesOnDeactivate = false

@@ -196,6 +196,9 @@ struct Transfer: Equatable, Sendable {
     func swap(_ place: SeriesPlace, to series: String) -> Bool
     /// Enquanto houver `handler`, ⌘→ (1) e ⌘← (-1) sobre as imagens vão para ele, e não para o IsiX.
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?)
+    /// Enquanto houver `handler`, as teclas ⌃⌥ de `GlobalKeys.commands` vão para ele (pelo código) com qualquer outro programa na
+    /// frente. Com o IsiX na frente, elas são os atalhos de menu de sempre.
+    func captureGlobalKeys(_ handler: (@MainActor @Sendable (UInt16) -> Void)?)
     /// Trava as séries dos exames à mostra para rolarem juntas a partir do corte em que estão, com o mesmo zoom.
     func lockSeries()
     /// Deixa livre, na parte da tela que o IsiX usa para as imagens, o lugar do painel fixo; `nil` devolve a escolha do usuário.
@@ -258,6 +261,8 @@ extension DeskManaging {
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pair(current, prior)); return true }
     func swap(_ place: SeriesPlace, to series: String) -> Bool { requests.append(.swap(place, series)); return onSwap?(place, series) ?? false }
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) { seriesKeys = handler }
+    var globalKeys: (@MainActor @Sendable (UInt16) -> Void)?
+    func captureGlobalKeys(_ handler: (@MainActor @Sendable (UInt16) -> Void)?) { globalKeys = handler }
     func lockSeries() { requests.append(.lock) }
     /// O lugar que ficou livre para o painel.
     var room: CGRect?
