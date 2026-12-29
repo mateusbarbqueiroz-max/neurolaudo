@@ -160,7 +160,11 @@ enum SeriesClassifier {
     /// O tipo da série: o do nome, completado pelo cabeçalho quando o nome não diz.
     static func classify(_ series: SeriesInfo) -> SequenceKind {
         let byName = classify(description: series.description, modality: series.modality)
-        guard let header = series.header else { return byName }
+        guard let header = series.header else {
+            // Sem cabeçalho, o filtro duro às vezes está no nome da série ("Cranio 1.0 H60s").
+            let hasBoneFilter = tokens(normalize(series.description)).contains { $0.count >= 3 && isBoneKernel($0) }
+            return byName == .ctBrain && hasBoneFilter ? .ctBone : byName
+        }
         switch series.modality.uppercased() {
         case "MR":
             // TIRM serve para FLAIR e para STIR: o tempo de inversão separa os dois.
@@ -227,4 +231,33 @@ enum SeriesClassifier {
 
     /// Série adquirida no plano axial, a julgar pelo nome.
     static func looksAxial(_ description: String) -> Bool { plane(description) == .axial }
+}
+
+/// O que uma série mostra, sem contar a espessura do corte: quem viu uma, viu a outra de mesmo valor.
+struct SeriesLook: Hashable, Sendable {
+    private var kind: SequenceKind
+    private var plane: ImagePlane?
+    private var words: Set<String> = []
+
+    /// Palavras de nome de TC que só falam da espessura.
+    private static let thickness: Set<String> = ["THIN", "FINO", "FINOS", "FINA", "FINAS", "VOL", "VOLUME", "ISO", "MM"]
+
+    /// `nil` quando não dá para afirmar que outra série repete esta.
+    init?(_ series: SeriesInfo) {
+        let words = SeriesClassifier.tokens(SeriesClassifier.normalize(series.description))
+        kind = SeriesClassifier.classify(series)
+        switch series.modality.uppercased() {
+        case "CT":
+            guard kind != .other, kind != .perfusion, let plane = series.plane else { return nil }
+            self.plane = plane
+            // As fases de um exame com contraste diferem no nome; os números são a espessura e o filtro.
+            self.words = Set(words.filter { !$0.contains(where: \.isNumber) }).subtracting(Self.thickness)
+        case "MR":
+            // A magnitude, a fase e o MIP saem da mesma aquisição da SWI. As outras sequências contam uma a uma.
+            let isCompanion = words.contains("MAG") || words.contains("PHA") || (words.contains("MIP") && words.contains("SW"))
+            guard kind == .swi || isCompanion else { return nil }
+            kind = .swi
+        default: return nil
+        }
+    }
 }

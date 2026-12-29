@@ -166,4 +166,129 @@ final class CompareTests: XCTestCase {
         XCTAssertEqual(try reversed.currentPosition().slice, 20)
         }
     }
+
+    // MARK: medir os dois exames
+
+    /// Abre o par e devolve a janela de hoje e a de antes.
+    @MainActor private func openPair(_ h: Harness) throws -> (now: IsiXViewer, before: IsiXViewer) {
+        let now = try openToday(h)
+        XCTAssertTrue(h.context.stubPress("u", viewer: now))
+        return (now, try XCTUnwrap(h.context.stubViewers.last))
+    }
+
+    @MainActor private func draw(_ h: Harness, _ viewer: IsiXViewer, _ lines: [[Double]]) throws {
+        let slice = try viewer.currentPosition().slice
+        for l in lines { _ = h.addLine(viewer, l[0], l[1], l[2], l[3], slice: slice) }
+    }
+
+    func testMeasuringBothExamsWritesTheComparison() throws {
+        try onMain { h in
+        let pair = try openPair(h)
+        try draw(h, pair.now, [[100, 100, 126, 100], [113, 90, 113, 110]])
+        try draw(h, pair.before, [[100, 100, 120, 100], [110, 92, 110, 108]])
+        // Vale de qualquer uma das duas janelas.
+        for front in [pair.before, pair.now] {
+            XCTAssertTrue(h.context.stubPress("g", viewer: front))
+            let copied = try XCTUnwrap(h.presenter.copied.last)
+            XCTAssertTrue(copied.hasSuffix(" em 28/10/1970)"), copied)
+            let text = try XCTUnwrap(h.plugin.reports.book(for: "hoje")?.text(for: .dfStar))
+            let old = try XCTUnwrap(copied.components(separatedBy: " (").last?.replacingOccurrences(of: " em 28/10/1970)", with: ""))
+            let new = try XCTUnwrap(copied.components(separatedBy: " (").first)
+            XCTAssertNotEqual(old, new)
+            XCTAssertEqual(text, "Lesão: medindo \(new). No exame de 28/10/1970: \(old).")
+        }
+        XCTAssertNil(h.plugin.reports.book(for: "antes"), "a frase é do exame de hoje")
+        XCTAssertEqual(h.plugin.reports.book(for: "hoje")?.ordered.count, 1, "medir de novo é a mesma lesão")
+        }
+    }
+
+    func testMeasuringOnlyTodayHasNoComparison() throws {
+        try onMain { h in
+        let pair = try openPair(h)
+        try draw(h, pair.now, [[100, 100, 126, 100], [113, 90, 113, 110]])
+        XCTAssertTrue(h.context.stubPress("g", viewer: pair.now))
+        XCTAssertFalse(try XCTUnwrap(h.presenter.copied.last).contains("("))
+        }
+    }
+
+    func testMeasuringOnlyThePriorGivesItsSize() throws {
+        try onMain { h in
+        let pair = try openPair(h)
+        try draw(h, pair.before, [[100, 100, 126, 100]])
+        XCTAssertTrue(h.context.stubPress("g", viewer: pair.before))
+        XCTAssertFalse(try XCTUnwrap(h.presenter.copied.last).contains("("))
+        XCTAssertNil(h.plugin.reports.book(for: "hoje"))
+        }
+    }
+
+    /// Outra lesão ou outra medida no exame anterior não é comparada com esta.
+    func testDifferentMeasuresAreNotCompared() throws {
+        try onMain { h in
+        let pair = try openPair(h)
+        try draw(h, pair.now, [[40, 200, 160, 200], [80, 180, 122, 180]])
+        try draw(h, pair.before, [[100, 100, 126, 100]])
+        try h.context.stubRun(NeuroLaudoPlugin.Command.evans, viewer: pair.now)
+        XCTAssertFalse(try XCTUnwrap(h.presenter.copied.last).contains("No exame de"))
+        try draw(h, pair.before, [[40, 200, 160, 200], [80, 180, 122, 180]])
+        try h.context.stubRun(NeuroLaudoPlugin.Command.evans, viewer: pair.now)
+        XCTAssertFalse(try XCTUnwrap(h.presenter.copied.last).contains("No exame de"), "três linhas: o Evans do anterior não é claro")
+        }
+    }
+
+    func testEvansOfBothExams() throws {
+        try onMain { h in
+        let pair = try openPair(h)
+        try draw(h, pair.now, [[40, 200, 160, 200], [80, 180, 122, 180]])
+        try draw(h, pair.before, [[40, 200, 160, 200], [80, 180, 116, 180]])
+        try h.context.stubRun(NeuroLaudoPlugin.Command.evans, viewer: pair.now)
+        XCTAssertEqual(h.presenter.copied.last,
+                       "Sistema ventricular: índice de Evans de 0,35 (acima de 0,30, sugerindo ventriculomegalia). No exame de 28/10/1970: 0,30.")
+        }
+    }
+
+    /// Com a janela do exame anterior ativa, os comandos sobre o exame valem para o de hoje.
+    func testExamCommandsWorkFromThePriorWindow() throws {
+        try onMain { h in
+        let pair = try openPair(h)
+        try draw(h, pair.now, [[40, 200, 160, 200], [80, 180, 122, 180]])
+        try h.context.stubRun(NeuroLaudoPlugin.Command.evans, viewer: pair.now)
+        h.presenter.copied = []
+        XCTAssertTrue(h.context.stubPress("f", viewer: pair.before))
+        XCTAssertEqual(h.presenter.copied.last, h.plugin.reports.book(for: "hoje")?.text(for: .dfStar))
+        XCTAssertEqual(h.context.stubViewers.last?.id, pair.before.id, "o anterior é a janela da frente")
+        XCTAssertTrue(h.plugin.panelState().lines.contains { $0.label == "Evans" })
+        for _ in 0..<2 {
+            XCTAssertTrue(h.context.stubPress("n", viewer: pair.before))
+            XCTAssertTrue(h.context.stubPress("x", viewer: pair.before))
+        }
+        XCTAssertEqual(h.presenter.shown.last?.title, "Exame concluído")
+        XCTAssertEqual(onScreen(h), [])
+        }
+    }
+
+    /// A marca de outra sessão só entra na comparação se estiver no mesmo lugar.
+    func testSavedMarkOfThePriorIsUsedOnlyInTheSamePlace() throws {
+        for (shift, isCompared) in [(6.0, true), (60.0, false)] {
+            try onMain { h in
+            let pair = try openPair(h)
+            try draw(h, pair.before, [[100 + shift, 100, 120 + shift, 100], [110 + shift, 92, 110 + shift, 108]])
+            for index in pair.before.stubROIs.indices { pair.before.stubROIs[index].name = "Lesão 1" }
+            try draw(h, pair.now, [[100, 100, 126, 100], [113, 90, 113, 110]])
+            XCTAssertTrue(h.context.stubPress("g", viewer: pair.now))
+            XCTAssertEqual(try XCTUnwrap(h.presenter.copied.last).contains("28/10/1970"), isCompared, "deslocamento de \(shift)")
+            }
+        }
+    }
+
+    /// As marcas ficam no IsiX depois de fechado: a lesão nova não repete o número delas.
+    func testLesionNumberDoesNotRepeatASavedMark() throws {
+        try onMain { h in
+        let viewer = try openToday(h)
+        try draw(h, viewer, [[20, 20, 40, 20]])
+        viewer.stubROIs[0].name = "Lesão 3"
+        try draw(h, viewer, [[100, 100, 126, 100]])
+        XCTAssertTrue(h.context.stubPress("g", viewer: viewer))
+        XCTAssertEqual(viewer.stubROIs.map(\.name), ["Lesão 3", "Lesão 4"])
+        }
+    }
 }

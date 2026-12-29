@@ -51,6 +51,9 @@ enum Palette {
     ]
 
     static func action(id: String) -> PaletteAction? { actions.first { $0.id == id } }
+
+    /// As ações sobre o exame inteiro, e não sobre a janela: com o anterior ao lado, valem sempre para o exame atual.
+    static let aboutExam: Set<String> = [findings, nextSeries, technique, finish, closeOthers, "medida-aspects", scales]
 }
 
 /// Uma tecla apertada sobre a imagem.

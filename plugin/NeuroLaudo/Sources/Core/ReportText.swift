@@ -43,8 +43,23 @@ struct ReportEntry: Equatable, Sendable {
     var number = 0
     /// A frase com o número, para quando o exame tem mais de uma do mesmo tipo ("Lesão 1: medindo…").
     var numbered: [ClinicStyle: String] = [:]
+    /// Só o resultado, para citar a mesma medida do exame anterior ("2,3 x 1,9 cm"). `nil`: medida que não se compara.
+    var value: String? = nil
 
     func sentence(for style: ClinicStyle) -> String { styled[style] ?? sentence }
+
+    /// A frase seguida da mesma medida no exame anterior; `nil` se as duas não forem a mesma medida.
+    func compared(with before: ReportEntry, on date: String?) -> ReportEntry? {
+        guard kind == before.kind, number == before.number, let value = before.value else { return nil }
+        let tail = " No exame " + (date.map { "de " + $0 } ?? "anterior") + ": \(value)."
+        var both = self
+        both.sentence += tail
+        both.styled = styled.mapValues { $0 + tail }
+        both.numbered = numbered.mapValues { $0 + tail }
+        both.warning = [warning, before.warning.map { "No exame anterior: " + $0 }].compactMap { $0 }.joined(separator: "\n")
+        if both.warning?.isEmpty == true { both.warning = nil }
+        return both
+    }
 }
 
 /// As frases de um exame: a última de cada tipo (e, nas lesões, de cada lesão). Medir de novo troca a anterior.

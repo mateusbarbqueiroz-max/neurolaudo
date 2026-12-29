@@ -13,6 +13,10 @@ struct MeasureOutcome: Equatable, Sendable {
     /// A frase que entra no texto para o laudo do exame, se o comando mediu algo.
     var entry: ReportEntry? = nil
     var style = Style.notice
+    /// O centro do que foi medido, no corpo do paciente.
+    var center: Vec3? = nil
+    /// As linhas já tinham nome: foram medidas antes, talvez em outro dia.
+    var isKnownMark = false
 
     /// Como o resultado aparece.
     enum Style: Equatable, Sendable {
@@ -28,6 +32,17 @@ struct MeasureOutcome: Equatable, Sendable {
     var copied: String? {
         let text = style == .window ? copyText ?? self.text : copyText
         return style == .problem || text?.isEmpty != false ? nil : text
+    }
+
+    /// Este resultado com o da mesma medida no exame anterior.
+    func compared(with before: MeasureOutcome, on date: String?) -> MeasureOutcome {
+        guard let old = before.entry, let value = old.value, let entry = entry?.compared(with: old, on: date) else { return self }
+        var both = self
+        both.entry = entry
+        both.text += "\n" + (date.map { "Em " + $0 } ?? "No exame anterior") + ": \(value)"
+        // O pedaço que vai para o meio da frase ditada leva a medida anterior entre parênteses.
+        if let copyText, !copyText.isEmpty { both.copyText = "\(copyText) (\(value) \(date.map { "em " + $0 } ?? "no exame anterior"))" }
+        return both
     }
 
     static func problem(_ title: String, _ text: String) -> MeasureOutcome {
@@ -106,7 +121,8 @@ struct MeasuredLine: Sendable {
         rename(horns.roi, to: "Cornos frontais", in: viewer)
         rename(skull.roi, to: "Crânio (interno)", in: viewer)
         return MeasureOutcome(title: "Índice de Evans", text: result.summary,
-                              entry: ReportEntry(kind: .evans, sentence: result.summary, styled: ClinicPhrases.evans(result)))
+                              entry: ReportEntry(kind: .evans, sentence: result.summary, styled: ClinicPhrases.evans(result),
+                                                 value: Fmt.number(result.index, decimals: 2)))
     }
 
     // MARK: Índice do corpo caloso
@@ -121,7 +137,8 @@ struct MeasuredLine: Sendable {
             rename(line.roi, to: line.roi.id == longest?.roi.id ? "Corpo caloso (AP)" : "Espessura", in: viewer)
         }
         return MeasureOutcome(title: "Índice do corpo caloso", text: result.summary,
-                              entry: ReportEntry(kind: .callosal, sentence: result.summary, styled: ClinicPhrases.callosal(result)))
+                              entry: ReportEntry(kind: .callosal, sentence: result.summary, styled: ClinicPhrases.callosal(result),
+                                                 value: Fmt.number(result.index, decimals: 2)))
     }
 
     // MARK: Desvio da linha média
@@ -151,7 +168,8 @@ struct MeasuredLine: Sendable {
         rename(longest.roi, to: "Linha média", in: viewer)
         let result = try NeuroMeasures.midlineShift(midline: longest.segment, septum: septum)
         return MeasureOutcome(title: "Desvio da linha média", text: result.summary,
-                              entry: ReportEntry(kind: .midline, sentence: result.summary, styled: ClinicPhrases.midline(result)))
+                              entry: ReportEntry(kind: .midline, sentence: result.summary, styled: ClinicPhrases.midline(result),
+                                                 value: ClinicPhrases.midlineValue(result)))
     }
 
     // MARK: Volume de hematoma (A × B × C × 0,52)
@@ -263,6 +281,6 @@ struct MeasuredLine: Sendable {
         }
         return MeasureOutcome(title: "Volume de hematoma", text: result.summary,
                               entry: ReportEntry(kind: .hematoma, sentence: result.sentence, warning: result.warning,
-                                                 styled: ClinicPhrases.hematoma(result)))
+                                                 styled: ClinicPhrases.hematoma(result), value: result.measures))
     }
 }

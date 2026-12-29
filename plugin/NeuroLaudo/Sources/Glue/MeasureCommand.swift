@@ -22,7 +22,9 @@ import IsiXPluginKit
         let fresh = all.filter { !isLabelled($0.roi.name) }
         let freshPoints = points.filter { !isLabelled($0.roi.name) }
         if fresh.isEmpty, let known = all.first(where: { isLabelled($0.roi.name) }) {
-            return try again(known.roi.name, front: front, viewers: viewers, reconstructions: reconstructions)
+            var outcome = try again(known.roi.name, front: front, viewers: viewers, reconstructions: reconstructions)
+            outcome.isKnownMark = true
+            return outcome
         }
         // Selecionar duas ou mais linhas, sem ser todas, é escolher. (A última desenhada fica selecionada sozinha.)
         let selected = fresh.filter(\.roi.isSelected)
@@ -110,6 +112,19 @@ import IsiXPluginKit
         return bySlice.count == 1 ? bySlice.values.first ?? [] : []
     }
 
+    /// O maior número de lesão já marcado nas séries abertas do exame.
+    static func lastLesionNumber(in viewers: [IsiXViewer]) -> Int {
+        var last = 0
+        for viewer in viewers {
+            for slice in 0..<((try? viewer.series().sliceCount) ?? 0) {
+                for roi in (try? viewer.rois(slice: slice)) ?? [] where roi.name.hasPrefix(lesionPrefix) {
+                    last = max(last, Int(roi.name.dropFirst(lesionPrefix.count)) ?? 0)
+                }
+            }
+        }
+        return last
+    }
+
     private static func labelledLines(_ name: String, in viewers: [IsiXViewer]) -> [ViewerMeasures.HematomaLine] {
         var found: [ViewerMeasures.HematomaLine] = []
         for viewer in viewers {
@@ -130,9 +145,12 @@ import IsiXPluginKit
         var text = result.fragment
         if let volume = result.volumeML { text += "\nVolume estimado (A x B x C x 0,52): \(Fmt.number(volume, decimals: 1)) mL. Se for hematoma, N e depois H." }
         if let warning = result.warning { text += "\n" + warning }
+        let ends = pieces.flatMap { [$0.line.segment.start, $0.line.segment.end] }
+        let center = ends.reduce(Vec3(x: 0, y: 0, z: 0), +) * (1 / Double(ends.count))
         return MeasureOutcome(title: number > 1 ? "Lesão \(number)" : "Tamanho da lesão", text: text, copyText: result.fragment,
                               entry: ReportEntry(kind: .lesion, sentence: "Lesão medindo \(result.fragment).", warning: result.warning,
-                                                 styled: result.styled(), number: number, numbered: result.styled(number: number)))
+                                                 styled: result.styled(), number: number, numbered: result.styled(number: number),
+                                                 value: result.fragment), center: center)
     }
 
     // MARK: estenose da carótida

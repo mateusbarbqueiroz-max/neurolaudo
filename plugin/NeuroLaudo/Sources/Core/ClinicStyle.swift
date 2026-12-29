@@ -28,6 +28,11 @@ enum ClinicStyle: String, CaseIterable, Sendable {
 
 /// As frases de cada medida nos dois formatos.
 enum ClinicPhrases {
+    static func midlineValue(_ r: MidlineShiftResult) -> String {
+        guard r.shiftMM >= 0.5 else { return "sem desvio mensurável" }
+        return "desvio de \(Fmt.mm(r.shiftMM))" + (r.side == .indeterminate ? "" : " " + r.side.rawValue)
+    }
+
     static func midline(_ r: MidlineShiftResult) -> [ClinicStyle: String] {
         let side = r.side == .indeterminate ? "" : " " + r.side.rawValue
         if r.shiftMM < 0.5 {
