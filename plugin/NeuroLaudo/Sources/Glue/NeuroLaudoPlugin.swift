@@ -128,6 +128,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             return true
         }
         arranger.takeOver = { [weak self] in self?.joinReplaced($0) ?? false }
+        arranger.transfer = { [weak self] in self?.desk?.transfer(of: $0) }
+        desk?.watchTransfers { [weak self] in self?.autoOpen?.transferChanged($0) }
         arranger.didArrive = { [weak self] in self?.arrivedAside($0) }
         arranger.didComplete = { [weak self] in self?.completeArrivedPair($0) ?? false }
         autoOpen = arranger
@@ -144,6 +146,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
 
     public func deactivate() {
         QuickWindows.resumeSliding()
+        desk?.watchTransfers(nil)
         observations.forEach { $0.invalidate() }
         observations = []
         handlers = [:]
@@ -187,6 +190,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         let front = given ?? (try? context.frontmostViewer())
         let viewer = Palette.aboutExam.contains(id) ? examViewer(front) : front
         noteFront(front, isCertain: true)
+        if let study = ReportCommands.study(of: viewer) { autoOpen?.startedReading(study) }
         do {
             if entry.needsViewer, viewer == nil { throw PluginFailure("Abra uma série do exame e repita o comando.") }
             try entry.run(self, viewer, window)

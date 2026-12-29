@@ -21,6 +21,7 @@ import AppKit
     private var settling: Task<Void, Never>?
     /// Onde as janelas estavam quando as imagens foram enquadradas.
     private var framed: [NSRect] = []
+    private var onTransfer: (@MainActor @Sendable (String) -> Void)?
 
     override init() {
         super.init()
@@ -38,6 +39,33 @@ import AppKit
         guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier, app.activationPolicy == .regular,
               app.bundleIdentifier != "com.apple.finder" else { return }
         previousApp = app
+    }
+
+    // MARK: transferências do PACS
+
+    /// O IsiX guarda aqui o andamento de cada exame que está buscando; é o que ele escreve sobre a imagem («Recebendo…»).
+    private static let transferChange = Notification.Name("HorosRetrieveViewingStateDidChange")
+    /// 0 à espera da primeira imagem, 1 recebendo; os outros números são de transferência acabada.
+    private static let runningPhases = 0...1
+
+    func transfer(of study: String) -> Transfer? {
+        let shared = NSSelectorFromString("shared"), state = NSSelectorFromString("stateForStudyUID:seriesUID:")
+        guard let type = NSClassFromString("HorosRetrieveViewing") as? NSObject.Type, type.responds(to: shared),
+              let center = type.perform(shared)?.takeUnretainedValue() as? NSObject, center.responds(to: state),
+              let found = center.perform(state, with: study, with: "")?.takeUnretainedValue() as? NSObject,
+              let phase = Self.number(found, "phase"), let expected = Self.number(found, "expectedCount") else { return nil }
+        return Transfer(isRunning: Self.runningPhases.contains(Int(phase)), expected: Int(expected))
+    }
+
+    func watchTransfers(_ handler: (@MainActor @Sendable (String) -> Void)?) {
+        NotificationCenter.default.removeObserver(self, name: Self.transferChange, object: nil)
+        onTransfer = handler
+        guard handler != nil else { return }
+        NotificationCenter.default.addObserver(self, selector: #selector(transferChanged(_:)), name: Self.transferChange, object: nil)
+    }
+
+    @objc private func transferChanged(_ note: Notification) {
+        if let study = note.object as? String { onTransfer?(study) }
     }
 
     // MARK: janelas

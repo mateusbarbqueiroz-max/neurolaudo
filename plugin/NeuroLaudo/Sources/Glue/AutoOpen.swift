@@ -2,12 +2,13 @@
 //
 //  • Exame aberto pelo usuário (duplo clique na lista, botão do PACS): o IsiX mostra só a primeira série. Se um
 //    protocolo reconhece o exame, o complemento abre as outras séries dele.
-//  • Exame ainda chegando do PACS: o complemento espera ele parar de chegar. Se isso demora, só avisa, para não
-//    mexer nas janelas de quem já começou a ler.
+//  • Exame ainda chegando do PACS: o complemento espera ele acabar de chegar. A quem já começou a ler (rolou uma série,
+//    usou um comando), só avisa, sem mexer nas janelas.
 //  • Exame que chega sem ninguém pedir: abre só se não há nada na tela.
 //
-//  Cada lote de imagens recebidas é um aviso «completo» do IsiX, então o fim da chegada é o silêncio: alguns
-//  segundos sem imagem nova do exame.
+//  O IsiX diz quantas imagens o PACS prometeu e se ainda está recebendo: com a transferência acabada e todas no banco de
+//  dados, o exame está completo. Sem essa informação (exame enviado por outro computador, por exemplo), o fim é o
+//  silêncio, alguns segundos sem imagem nova: cada lote recebido é um aviso «completo» do IsiX.
 
 import Foundation
 import IsiXPluginKit
@@ -47,6 +48,8 @@ import IsiXPluginKit
 
 @MainActor final class AutoOpen {
     static let settingsKey = "NeuroLaudoAbrirAoChegar"
+    /// Uma transferência sem imagem nova por este tempo não vai acabar, diga o IsiX o que disser.
+    static let abandonedSeconds: TimeInterval = 120
 
     /// Esperas, em segundos. Os testes usam zero, que faz tudo na hora.
     struct Timing: Sendable {
@@ -54,8 +57,6 @@ import IsiXPluginKit
         var quiet: TimeInterval = 10
         /// Entre a primeira janela e a arrumação: o IsiX pode estar abrindo as outras séries por conta própria.
         var window: TimeInterval = 0.6
-        /// Depois disto, o exame que acaba de chegar não é mais rearrumado, só avisado.
-        var late: TimeInterval = 20
 
         static let immediate = Timing(quiet: 0, window: 0)
     }
@@ -75,10 +76,18 @@ import IsiXPluginKit
     /// Um exame da tela terminou de chegar. Verdadeiro se ele está em uma comparação, que se completa sozinha.
     var didComplete: ((_ study: String) -> Bool)?
 
+    /// O que o IsiX sabe da transferência de um exame.
+    var transfer: ((_ study: String) -> Transfer?)?
+
     /// Exames chegando e a hora da última imagem de cada um.
     private var lastImage: [String: Date] = [:]
-    /// Exames abertos enquanto ainda chegavam, e quando.
-    private var openedWhileArriving: [String: Date] = [:]
+    /// Quantas imagens o PACS prometeu de cada exame que está vindo.
+    private var promised: [String: Int] = [:]
+    /// Exames em que o usuário já mexeu enquanto chegavam, e o número de cortes de cada janela da última vez.
+    private var started: Set<String> = []
+    private var sliceCounts: [IsiXViewerID: Int] = [:]
+    /// Exames abertos enquanto ainda chegavam.
+    private var openedWhileArriving: Set<String> = []
     /// Exames com janela aberta sobre os quais já se decidiu.
     private var settled: Set<String> = []
     private var quietDepth = 0
@@ -123,34 +132,73 @@ import IsiXPluginKit
 
     func imagesAdded(_ added: IsiXImagesAdded) {
         let moment = now()
-        for study in Self.arrivingStudies(added) { lastImage[study] = moment }
+        let studies = Self.arrivingStudies(added)
+        for study in studies { lastImage[study] = moment }
         guard added.isComplete else { return }
+        for study in studies { transferChanged(study) }
         after(timing.quiet) { [weak self] in self?.checkArrivals() }
     }
 
-    private func checkArrivals() {
-        let limit = now().addingTimeInterval(0.05 - timing.quiet)
-        let ended = lastImage.filter { $0.value <= limit }.map(\.key)
+    /// A transferência de um exame andou ou acabou. Com ela acabada e todas as imagens no banco de dados, não há o que esperar.
+    func transferChanged(_ study: String) {
+        if let transfer = transfer?(study), transfer.isRunning {
+            promised[study] = max(promised[study] ?? 0, transfer.expected)
+            return
+        }
+        guard lastImage[study] != nil, let expected = promised[study], expected > 0 else { return }
+        let count = ((try? context.database().series(inStudy: study)) ?? []).reduce(0) { $0 + $1.imageCount }
+        PluginLog.note("transferência acabou: \(count) de \(expected) imagens no banco de dados")
+        if count >= expected { ended([study]) } else { after(timing.quiet) { [weak self] in self?.checkArrivals() } }
+    }
+
+    func checkArrivals() {
+        let moment = now(), silent = lastImage.filter { moment.timeIntervalSince($0.value) >= timing.quiet - 0.05 }
+        // Uma pausa da rede não é o fim: o IsiX sabe que o PACS ainda está mandando.
+        let paused = silent.filter { transfer?($0.key)?.isRunning == true && moment.timeIntervalSince($0.value) < Self.abandonedSeconds }
+        if !paused.isEmpty, timing.quiet > 0 { after(timing.quiet) { [weak self] in self?.checkArrivals() } }
+        let complete = silent.keys.filter { paused[$0] == nil }
+        if !complete.isEmpty { PluginLog.note("chegada em silêncio: \(complete.count) exame(s), \(paused.count) ainda em transferência") }
+        ended(complete)
+    }
+
+    private func ended(_ studies: [String]) {
         // Vários exames chegando juntos: nenhum abre sozinho.
         let isAlone = lastImage.count == 1
-        for study in ended {
+        for study in studies {
             lastImage[study] = nil
+            promised[study] = nil
             arrived(study, isAlone: isAlone)
         }
     }
 
-    /// Ainda está chegando: a última imagem veio há pouco.
-    func isArriving(_ study: String) -> Bool { lastImage[study] != nil }
+    // MARK: quem já está lendo
+
+    /// O usuário usou um comando neste exame.
+    func startedReading(_ study: String) {
+        if openedWhileArriving.contains(study) { started.insert(study) }
+    }
+
+    /// Uma série mudou de corte. Enquanto as imagens entram, o IsiX recarrega a série e o corte muda de número sem ninguém
+    /// rolar: só conta se o número de cortes é o mesmo da última vez.
+    func scrolled(_ id: IsiXViewerID) {
+        guard !openedWhileArriving.isEmpty, let viewer = try? context.viewer(withID: id), let count = try? viewer.series().sliceCount,
+              let study = ReportCommands.study(of: viewer) else { return }
+        if sliceCounts.updateValue(count, forKey: id) == count { startedReading(study) }
+    }
+
+    /// Ainda está chegando: a última imagem veio há pouco, ou o PACS ainda está mandando.
+    func isArriving(_ study: String) -> Bool { lastImage[study] != nil || transfer?(study)?.isRunning == true }
 
     private func arrived(_ study: String, isAlone: Bool) {
-        let opened = openedWhileArriving.removeValue(forKey: study)
+        let wasOpened = openedWhileArriving.remove(study) != nil, isBeingRead = started.remove(study) != nil
+        if openedWhileArriving.isEmpty { sliceCounts = [:] }
         let viewers = (try? context.openViewers()) ?? [], isShown = viewers.contains { ReportCommands.study(of: $0) == study }
         if isShown, didComplete?(study) == true { return }
         if !isShown, !viewers.isEmpty { didArrive?(study) }
         guard isEnabled else { return }
         if isShown {
-            guard let opened else { return }
-            if now().timeIntervalSince(opened) <= timing.late { arrange(study) } else { didArrange?(study, nil) }
+            guard wasOpened else { return }
+            if isBeingRead { didArrange?(study, nil) } else { arrange(study) }
         } else if isAlone, viewers.isEmpty {
             open(study)
         }
@@ -175,8 +223,14 @@ import IsiXPluginKit
     func studyOpened(_ study: String) {
         guard isEnabled, quietDepth == 0, !settled.contains(study) else { return }
         settled.insert(study)
-        guard lastImage[study] != nil else { return after(timing.window) { [weak self] in self?.arrange(study) } }
-        openedWhileArriving[study] = now()
+        guard isArriving(study) else { return after(timing.window) { [weak self] in self?.arrange(study) } }
+        openedWhileArriving.insert(study)
+        if lastImage[study] == nil {
+            // O IsiX abriu o exame antes de avisar que ele está chegando.
+            lastImage[study] = now()
+            transferChanged(study)
+            if timing.quiet > 0 { after(timing.quiet) { [weak self] in self?.checkArrivals() } }
+        }
         // Ao lado do exame que se lia, ele já pode ficar, mesmo incompleto.
         after(timing.window) { [weak self] in _ = self?.takeOver?(study) }
     }
@@ -187,7 +241,8 @@ import IsiXPluginKit
     /// A última janela do exame fechou: aberto de novo, é arrumado de novo.
     func studyClosed(_ study: String) {
         settled.remove(study)
-        openedWhileArriving[study] = nil
+        openedWhileArriving.remove(study)
+        started.remove(study)
     }
 
     private func arrange(_ study: String) {
