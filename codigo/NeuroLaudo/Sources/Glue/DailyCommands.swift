@@ -176,6 +176,7 @@ extension NeuroLaudoPlugin {
 
     func compare(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
         guard let context, let autoOpen, let current = viewer else { return }
+        PluginLog.note("DEBUG compare: viewer \(current.id), par \(String(describing: pairShown?.viewer)) \(String(describing: pairShown?.priorViewer)), place \(String(describing: place(of: current)?.series.suffix(8)))")
         if let pair = pairShown {
             endPair(pair)
             if current.id == pair.viewer || current.id == pair.priorViewer {
@@ -219,6 +220,7 @@ extension NeuroLaudoPlugin {
     /// Uma janela mostrou outra série enquanto o par está na tela.
     private func followPair(_ id: IsiXViewerID, _ place: SeriesPlace) {
         guard let pair = pairShown else { return }
+        PluginLog.note("DEBUG follow: id \(id) par \(pair.viewer) \(pair.priorViewer) série \(place.series.suffix(8)) atual \(pair.current.series.suffix(8)) anterior \(pair.prior.series.suffix(8))")
         switch id {
         case pair.viewer where place.study == pair.current.study:
             // Miniatura trocada à esquerda: a equivalente do anterior vai para o lado.
@@ -371,6 +373,7 @@ extension NeuroLaudoPlugin {
         case .viewerOpened(let id):
             viewerOpened(id)
         case .viewerWillClose(let id):
+            PluginLog.note("DEBUG fecha \(id)")
             if let study = studyOfViewer.removeValue(forKey: id) { left(study) }
         default:
             return
