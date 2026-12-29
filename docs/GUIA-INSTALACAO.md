@@ -192,8 +192,9 @@ sobre o Laudite e some quando não há exame na tela.
 
 ### MIP na hora (do próprio IsiX)
 
-Com **Option** apertado, gire a roda do mouse sobre uma série fina: o corte engrossa em MIP, útil na angio-TC e no SWI.
-Gire ao contrário para voltar ao corte original. O modo (MIP, mínimo ou média) fica em **Slab espesso**, na barra do IsiX.
+Com **Option** apertado, gire a roda do mouse sobre uma série fina: o corte engrossa em MIP, útil na angio-TC e na angio-RM.
+Gire ao contrário para voltar ao corte original. O modo fica em **Slab espesso**, na barra do IsiX: para o SWI, troque o MIP
+por **MinIP** (projeção de intensidade mínima), em que as veias e as micro-hemorragias aparecem.
 
 ### As medidas
 
