@@ -58,7 +58,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - `scripts/`: fantomas (`make_phantom.py`, `--rm`, `--t1`), validação e diagnóstico da volumetria.
 - `mac/`: scripts para o Mac do usuário (`instalar.sh`, `botao-pacs.sh`, `instalar-volumetria.sh`).
   `mac/teste/`: a mesa de leitura, para usar o IsiX do servidor Mac passo a passo, com telas e registro (`mesa.sh` manda um
-  passo e espera a resposta; `passos.sh` e `ui.sh` têm os comandos; exames sintéticos de `engine/scripts/make_worklist.py`).
+  passo e espera a resposta; `passos.sh` e `ui.sh` têm os comandos, entre eles
+  `plantao`, que lê vários exames seguidos pelo teclado e mede os tempos; exames sintéticos de `engine/scripts/make_worklist.py`).
 - `docs/VOLUMETRIA.md`: como a volumetria funciona, o que foi medido e o que falta conferir.
 - `docs/LESOES-FLAIR.md`: lesões no FLAIR (WMH-SynthSeg). O original passa de 16 GB; `engine/neurolaudo/lesions/wmh.py`
   calcula a mesma rede por fatias (cerca de 6 GB); `lesions/pipeline.py` faz relatório, mapa e comparação.
