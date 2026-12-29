@@ -1,0 +1,13 @@
+# Compila o complemento com o código deste ramo e instala no IsiX desta máquina (o IsiX precisa estar fechado).
+fechar_isix() { pkill -f "IsiX DICOM Viewer.app/Contents/MacOS/" 2>/dev/null; for i in $(seq 1 20); do pgrep -f "IsiX DICOM Viewer.app/Contents/MacOS/" >/dev/null || return 0; sleep 0.5; done; pkill -9 -f "IsiX DICOM Viewer.app/Contents/MacOS/"; sleep 1; }
+compilar() {
+  local t=$SECONDS
+  for d in NeuroLaudo Config script; do rsync -a --delete "$RUNNER_TEMP/passos/codigo/$d" "$RAIZ/plugin/"; done
+  ( cd "$RAIZ/plugin" && script/build.sh --configuration Release --arch arm64 2>&1 | tail -40 )
+  local B="$RAIZ/plugin/build/Products/Release/NeuroLaudo.isixplugin"
+  [ -d "$B" ] || { echo "NÃO COMPILOU ($((SECONDS - t)) s)"; return 1; }
+  fechar_isix
+  rm -rf "$HOME/Library/Application Support/IsiX/Plugins/NeuroLaudo.isixplugin"
+  ditto "$B" "$HOME/Library/Application Support/IsiX/Plugins/NeuroLaudo.isixplugin"
+  echo "compilado e instalado em $((SECONDS - t)) s"
+}
