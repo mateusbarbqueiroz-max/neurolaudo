@@ -132,7 +132,8 @@ jobs:
           RAIZ="$RUNNER_TEMP/banco"
           mkdir -p "$RAIZ"
           EXE="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
-          "$EXE" -hideListenerError YES -moveToApplicationsFolderAlertSuppress YES \
+          # Sem -hideListenerError YES: ele põe o IsiX em modo servidor, que esconde a lista de exames, e o usuário não usa assim.
+          "$EXE" -moveToApplicationsFolderAlertSuppress YES \
             -DATABASELOCATION 1 -DATABASELOCATIONURL "$RAIZ" -DEFAULT_DATABASELOCATION 1 -DEFAULT_DATABASELOCATIONURL "$RAIZ" \
             -AUTOCLEANINGSPACE NO -AUTOCLEANINGDATE NO -AUTOROUTINGACTIVATED NO \
             -STORESCP YES -AETITLE ISIXTESTE -AEPORT 11113 \

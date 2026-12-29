@@ -155,7 +155,7 @@ ao_lado() {
   rato janelas | awk -F ' [|] ' '
     { split($3, p, /[, x]/) }
     $1 == "NeuroLaudo" { painel = p[1] }
-    $2 == "camada 0" && p[3] >= 140 && p[4] >= 200 && $1 !~ /myWindow/ { d = p[1] + p[3]; if (d > direita) direita = d }
+    $2 == "camada 0" && p[3] >= 140 && p[4] >= 200 && $1 !~ /myWindow| DB$/ { d = p[1] + p[3]; if (d > direita) direita = d }
     END { print "imagens até " direita ", painel a partir de " painel; exit !(painel > 0 && direita > 0 && direita <= painel) }'
 }
 

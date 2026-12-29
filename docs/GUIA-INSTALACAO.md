@@ -68,36 +68,35 @@ bash <(curl -fsSL https://raw.githubusercontent.com/mateusbarbqueiroz-max/neurol
    hospital: nome, endereço, AE Title e porta.
 2. Ainda no OsiriX MD, em **Preferências > Listener**, anote o AE Title e a
    porta do próprio OsiriX.
-3. No IsiX, em **Settings > Locations**, crie o servidor com os mesmos dados.
+3. No IsiX, em **IsiX DICOM Viewer > Ajustes… > Locais**, crie o servidor com os mesmos dados.
    Use o **mesmo nome** do OsiriX MD: é por ele (ou pelo AE Title do servidor)
    que o IsiX acha o servidor que o link pede.
-4. No IsiX, em **Settings > Listener**, use o mesmo AE Title e a mesma porta
+4. No IsiX, em **Ajustes… > Receptor DICOM**, use o mesmo AE Title e a mesma porta
    que o OsiriX usa. O servidor do hospital só entrega exames a quem ele conhece
    por esse nome.
 
 ## Passo 3 — Ligar os links
 
-1. No IsiX, em **Settings > Listener**, marque **Open [ isix:// , horos:// ,
-   osirix:// ] links**. Vale na hora.
-2. Deixe desmarcado **Activate the HTTP XML-RPC Server on port**: é uma porta
+1. No IsiX, em **Ajustes… > Receptor DICOM**, quase no fim da tela, marque **Abrir os links
+   [ isix:// , horos:// , osirix:// ]**. Vale na hora.
+2. Deixe desmarcado **Ativar o servidor HTTP XML-RPC na porta**: é uma porta
    de comandos para outros computadores, e o botão do PACS não precisa dela.
+3. Na mesma tela, deixe desmarcado **Modo servidor**: ele esconde a lista de exames quando o IsiX abre.
 
 Se esquecer o item 1, nada se perde: no primeiro clique no botão do PACS o IsiX
-pergunta **Should I activate it now?** ("ativo agora?"). Clique em **Activate**
-e ele busca o exame em seguida.
+pergunta **Devo ativá-lo agora?**. Clique em **Activate** (ativar) e ele busca o exame em seguida.
 
 ## Passo 4 — Passar o botão do PACS para o IsiX
 
 Com o OsiriX MD instalado, os dois disputam o botão. Feche e abra o IsiX: com os
 links ligados (Passo 3), ele percebe que o OsiriX MD abre os links `osirix://` e
-mostra um aviso, **Another application opens the links of IsiX DICOM Viewer**
-(pode aparecer traduzido):
+mostra o aviso **Outro aplicativo abre os links do IsiX DICOM Viewer**:
 
-- **Make IsiX the Default**: o botão do PACS passa a abrir o IsiX. É o que
+- **Tornar o IsiX o padrão**: o botão do PACS passa a abrir o IsiX. É o que
   queremos para o teste.
-- **Not Now**: deixa como está.
-- **Always at startup**: o IsiX toma os links de volta toda vez que abrir.
-- **Don't ask again**: não pergunta mais.
+- **Not Now** (agora não): deixa como está.
+- **Sempre ao iniciar**: o IsiX toma os links de volta toda vez que abrir.
+- **Não perguntar novamente**: não pergunta mais.
 
 Para conferir quem está com o botão, abra o **Terminal** (⌘ + espaço, digite
 `Terminal`, Enter), cole o comando abaixo e aperte Enter:
@@ -115,8 +114,8 @@ Para **devolver** o botão ao OsiriX MD, cole no Terminal:
 OSIRIX_ID="$(osascript -e 'id of app "OsiriX MD"')" && osascript -l JavaScript -e 'function run(a) { ObjC.import("CoreServices"); ObjC.bindFunction("LSSetDefaultHandlerForURLScheme", ["int", ["id", "id"]]); return String($.LSSetDefaultHandlerForURLScheme($("osirix"), $(a[0]))); }' "$OSIRIX_ID"
 ```
 
-Se tiver marcado **Always at startup**, desmarque antes, em **Settings >
-Listener** do IsiX (lá também se escolhe quais links o IsiX abre), senão o IsiX
+Se tiver marcado **Sempre ao iniciar**, desmarque antes, em **Ajustes… >
+Receptor DICOM** do IsiX (lá também se escolhe quais links o IsiX abre), senão o IsiX
 toma o botão de volta na próxima vez que abrir.
 
 ## Passo 5 — Antes de testar
@@ -135,7 +134,7 @@ O que pode acontecer:
 | O exame começa a chegar e abre sozinho logo que chega a primeira série, com todas as séries na coluna da esquerda; as outras continuam chegando | Funcionou (é o que se vê em `docs/botao-pacs-simulado.png`). Quem abre é o próprio IsiX. Com o complemento (Passo 7), as séries são arrumadas sozinhas quando o exame para de chegar. |
 | Clicar de novo no mesmo exame | Abre sem buscar de novo, porque o exame já está completo no Mac. |
 | Pergunta **Should I activate it now?** | Os links estavam desligados (Passo 3). Clique em **Activate**: o exame é buscado em seguida. |
-| Aviso de servidor não encontrado | O nome do servidor em Settings > Locations não é o mesmo do OsiriX MD (Passo 2). |
+| Aviso de servidor não encontrado | O nome do servidor em Ajustes… > Locais não é o mesmo do OsiriX MD (Passo 2). |
 | Aviso de que o pedido não foi enviado | O link pede algo que o IsiX não consegue buscar. Me avise, sem mandar o número do exame. |
 | Aviso de que nada foi encontrado ou de falha na consulta | O servidor recusou o IsiX. Confira o AE Title e a porta do Passo 2. |
 | **Não há rota…** ou tempo esgotado | O IsiX não alcança o servidor. Rode o comando do jeito rápido do Passo 2 e me mande o texto. |
