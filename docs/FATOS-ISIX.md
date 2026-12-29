@@ -352,7 +352,12 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - ⌘→ e ⌘← trocam a série de todas as janelas de uma vez e misturam os dois exames; com o par da tecla U na tela, o
   complemento assume essas teclas.
 - A linha desenhada fica no banco do IsiX com o nome, mesmo depois de fechar o programa.
-- No código: Option com a roda do mouse engrossa o corte no modo escolhido em "Slab espesso" (MIP, por exemplo).
+- Option com a roda do mouse engrossa o corte no modo escolhido em "Slab espesso" (MIP de fábrica) e o liga sozinho; ao
+  contrário, afina e desliga. Visto na série fina da angio-TC: 1,6, 6,4 e 12,8 mm. O programa que imita o mouse precisa
+  apertar a tecla Option de verdade: marcar só o evento da roda não basta.
+- Na lista de exames, Enter abre o exame da linha. Quando a última janela de imagem fecha, o IsiX deixa o foco na miniatura
+  da última série, e ali Enter abre de novo o mesmo exame: ao concluir, o complemento devolve o foco à lista
+  (`selectDatabaseOutline`).
 
 **Complemento**
 

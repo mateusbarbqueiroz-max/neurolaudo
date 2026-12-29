@@ -52,6 +52,11 @@ Sobre uma TC, os números sozinhos. A opção pode ser desligada no painel; ⌃�
 
 Largura / centro.
 
+## Do próprio IsiX
+
+- **Option e a roda do mouse**, sobre uma série fina: corte grosso em MIP. Gire ao contrário para voltar ao corte original.
+- **↓ e Enter** na lista de exames: abre o próximo. Depois de N X, a lista já está pronta para isso.
+
 ## O que desenhar
 
 Com a ferramenta de comprimento do IsiX (tecla **L**):

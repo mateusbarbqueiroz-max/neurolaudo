@@ -170,7 +170,8 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
    copiado, e a frase entra no texto do exame.
 5. **F** copia todas as frases do exame, na ordem do laudo.
 6. **N X** conclui: se alguma série que mostra algo diferente não foi aberta, avisa uma vez; copia as frases
-   que ainda não foram copiadas, fecha as janelas do paciente e volta ao programa do laudo.
+   que ainda não foram copiadas, fecha as janelas do paciente e volta ao programa do laudo. Se você trabalha
+   pela lista de exames do IsiX, **↓ e Enter** abrem o próximo.
 7. **N Z** traz de volta o exame que estava aberto antes, do mesmo jeito: serve para o que foi concluído cedo
    demais e para o que um link do PACS tirou da tela. Repita para alternar entre os dois. Sem exame na tela,
    use **⌃⌥Z** na lista de exames do IsiX.
@@ -187,6 +188,11 @@ sobre o Laudite e some quando não há exame na tela.
   o que já foi medido.
 - **Opções no painel (N N):** arrumar o exame sozinho; números 1 a 6 como janelas de TC; fechar o
   paciente anterior ao abrir outro (vem desligada).
+
+### MIP na hora (do próprio IsiX)
+
+Com **Option** apertado, gire a roda do mouse sobre uma série fina: o corte engrossa em MIP, útil na angio-TC e no SWI.
+Gire ao contrário para voltar ao corte original. O modo (MIP, mínimo ou média) fica em **Slab espesso**, na barra do IsiX.
 
 ### As medidas
 
