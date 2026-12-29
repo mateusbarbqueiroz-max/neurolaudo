@@ -207,7 +207,8 @@ Fluxo em `.github/workflows/isix.yml`.
 
 Particularidade do servidor: as janelas do IsiX existem, mas só aparecem na tela
 depois do comando de menu Window > Tile 2D Viewer Windows (o aplicativo é aberto
-em segundo plano). As capturas ficam na versão `teste-isix` do repositório.
+em segundo plano). Os testes desse dia usavam `hideListenerError`, o "modo servidor", que saiu deles em 29/12/2026. As capturas
+ficam na versão `teste-isix` do repositório.
 
 Conferido em 16/11/2026, no mesmo servidor:
 
@@ -373,6 +374,8 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - O tempo de abrir é quase todo o de montar uma barra de ferramentas por janela, não o de ler as imagens: no Mac Intel virtual,
   a RM de 772 imagens de 512 x 512 levou o mesmo que a de 128 x 128. Memória do IsiX: 425 MB vazio, 1,2 GB com essa RM, 1,7 GB
   com uma angio-TC de 598 cortes e a anterior.
+- Com outro programa na frente, as janelas que o complemento abre ficam atrás dele, e o teclado continua com ele. A faixa de
+  miniaturas só aparece quando o IsiX vem para a frente. O menu principal do IsiX 6.2.2 não usa ⌃⌥ com nenhuma tecla.
 - **Modo servidor** (Ajustes… > Receptor DICOM; preferência `hideListenerError`): não mostra erros de rede e esconde a lista ao
   abrir. Não usar nos testes: a lista some e o IsiX se comporta diferente do Mac do usuário.
 

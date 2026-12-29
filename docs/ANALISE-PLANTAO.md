@@ -1,8 +1,9 @@
 # Análise: laudar 60 exames por dia com o IsiX e o NeuroLaudo
 
 28 e 29/12/2026. O Claude usou o IsiX 6.2.2, em português, em um servidor Mac, como quem lauda 60 exames por dia: abrir,
-ler, comparar com o anterior, medir, copiar para o laudo e passar ao próximo. Os exames são sintéticos (nenhum paciente).
-As teclas estão em `docs/ATALHOS.md` e na folha `docs/atalhos.pdf`; o modo de usar, em `docs/GUIA-INSTALACAO.md`, Passo 7.
+ler, comparar com o anterior, medir, copiar para o laudo e passar ao próximo. Os exames são sintéticos (nenhum paciente),
+e um editor de texto fez o papel do Laudite. As teclas estão em `docs/ATALHOS.md` e na folha `docs/atalhos.pdf`; o modo de
+usar, em `docs/GUIA-INSTALACAO.md`, Passo 7.
 
 Com 60 exames por dia, 10 segundos perdidos em cada um são 10 minutos no fim do dia. Foi esse o critério: primeiro o que
 se repete em todo exame, depois o que pode levar a erro.
@@ -45,7 +46,7 @@ se repete em todo exame, depois o que pode levar a erro.
 | Técnica e exame anterior eram digitados | **N T** copia os dois, lidos do cabeçalho das imagens, no formato do DF Star ou do Sabin |
 | Nada avisava de série não vista | **N X** avisa uma vez; a segunda conclui |
 | Fechar tudo, voltar ao Laudite e achar o próximo eram passos separados | **N X** copia o texto, fecha, marca "ditado" na lista e volta ao Laudite |
-| Na lista, a linha de baixo era o exame antigo do mesmo paciente, ou um já ditado | **N X** deixa marcado o próximo por laudar; **Enter** abre, ou **⌃⌥P** de qualquer lugar. **N P** pula um exame que vai esperar |
+| Na lista, a linha de baixo era o exame antigo do mesmo paciente, ou um já ditado | **N X** deixa marcado o próximo por laudar; **Enter** abre, ou **⌃⌥P** em qualquer janela do IsiX. **N P** pula um exame que vai esperar |
 | Concluir fechava também o outro exame do mesmo dia | O outro exame do dia fica na tela, já arrumado |
 | Fechar o exame errado obrigava a procurá-lo na lista | **N Z** traz de volta o último, no mesmo corte |
 | Cada tecla pedia um clique na imagem e outro para voltar ao Laudite | Com uma opção do painel, **⌃⌥ e a letra** valem com o cursor no Laudite. Vem desligada: a tecla pode já ser de outro programa |
@@ -77,8 +78,11 @@ lado, menos de 1 s para concluir. Em um Mac Intel virtual, uns quatro vezes mais
 | RM de encéfalo, 772 imagens de 512 x 512, 7 séries | 3 s | 16 a 25 s |
 | Angio-TC de 0,6 mm, 598 cortes, 2 séries | 2 a 2,5 s | 5,5 a 8 s |
 
-Um exame pequeno leva quase o mesmo tempo nesse Mac: o que demora é o IsiX montar cada janela, não ler as imagens. Falta
-medir exames grandes em Apple Silicon.
+Um exame pequeno leva quase o mesmo tempo nesse Mac: o que demora é o IsiX montar cada janela, não ler as imagens.
+
+## O que só dá para conferir no seu Mac
+
+Exames reais, o PACS do hospital, o próprio Laudite, dois monitores e o tempo de um exame grande em Apple Silicon.
 
 ## Ligação com o PACS do hospital
 
