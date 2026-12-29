@@ -8,6 +8,17 @@ foto() { screencapture -x -t jpg "${1:-tela}.jpg" || echo "captura falhou"; }
 teclar() { local com=""; [ -n "${2:-}" ] && com=" using {$2}"; /usr/bin/osascript -e "tell application \"System Events\" to keystroke \"$1\"$com" 2>&1 || true; }
 registro() { log show --last "${1:-1m}" --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep -v "^Timestamp" | sed 's/^.*isixplugin[^ ]* *//' || true; }
 
+# Conferências do teste automático: cada uma vira uma linha de conferencias.txt, e o último passo do teste falha se alguma
+# não passou. conferir "o que se espera" COMANDO…; os comandos: copiado PADRÃO, anotado TEMPO TEXTO, sem_anotar TEMPO TEXTO.
+conferir() {
+  local nome="$1" linha; shift
+  if "$@" > /dev/null; then linha="OK      $nome"; else linha="FALHOU  $nome"; echo "::warning::não passou: $nome"; fi
+  echo "$linha" | tee -a "${SAIDA:-.}/conferencias.txt"
+}
+copiado() { pbpaste | grep -q -- "$1"; }
+anotado() { registro "$1" | grep -q -- "$2"; }
+sem_anotar() { ! anotado "$@"; }
+
 # Aceita os avisos do macOS (fora do IsiX).
 permitir() {
   /usr/bin/osascript 2>&1 <<'EOF' || true

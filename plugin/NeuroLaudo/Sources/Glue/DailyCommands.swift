@@ -827,9 +827,9 @@ extension NeuroLaudoPlugin {
             // As linhas do cabeçalho citam o exame anterior: mudam também quando chega outro exame do mesmo paciente.
             let patients = Set(added.images.map(\.studyInstanceUID)).map(patient(of:))
             techniqueCache = techniqueCache.filter { item in !patients.contains { $0.isSame(as: patient(of: item.key)) } }
-            let arriving = added.sopInstanceUIDsByCallingAETitle.isEmpty ? [] : AutoOpen.arrivingStudies(added)
-            received.formUnion(arriving)
-            autoOpen?.imagesAdded(added)
+            let arriving = autoOpen?.arriving(added) ?? []
+            if !added.sopInstanceUIDsByCallingAETitle.isEmpty { received.formUnion(arriving) }
+            autoOpen?.imagesAdded(to: arriving, isComplete: added.isComplete)
             arriving.forEach(searchPriorQuietly)
         case .viewerOpened(let id):
             viewerOpened(id)

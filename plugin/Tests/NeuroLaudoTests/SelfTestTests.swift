@@ -31,6 +31,19 @@ final class SelfTestTests: XCTestCase {
         }
     }
 
+    /// O IsiX guarda as marcas em uma série própria. Aberta, ela vira a da frente, e o MPR para em uma pergunta.
+    func testHematomaCheckLeavesTheMarksSeriesClosed() throws {
+        try MainActor.assumeIsolated {
+            let h = try Harness(selfTest: true)
+            h.settings.set(false, forKey: AutoOpen.settingsKey)
+            h.context.stubDatabase.stubSeries = [("ax", "Axial 2.5mm", "CT", 40), ("cor", "Coronal 2.4mm", "CT", 40), ("marcas", "OsiriX ROI SR", "SR", 1)]
+                .map { IsiXSeries(stubUID: $0.0, studyUID: "tc", description: $0.1, modality: $0.2, imageCount: $0.3) }
+            let front = try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "ax"))
+            XCTAssertFalse(try SelfTest.hematoma(front: front, context: h.context).passed)
+            XCTAssertEqual(h.context.stubViewers.compactMap(\.stubSeries.seriesInstanceUID), ["ax", "cor"])
+        }
+    }
+
     func testReportsFailureInsteadOfPassingSilently() throws {
         try MainActor.assumeIsolated {
             let h = try Harness(selfTest: true)

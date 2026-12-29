@@ -166,6 +166,7 @@ jobs:
           sleep 5
           janelas
           screencapture -x "$SAIDA/2-importado.png" || echo "captura falhou"
+          conferir "exame que chega abre sozinho" anotado 2m "exame recebido aberto"
 
       - name: Janela de osso pelo atalho do complemento (⌃⌥4)
         if: inputs.etapa != 'hematoma'
@@ -177,6 +178,7 @@ jobs:
           sleep 5
           janelas
           screencapture -x "$SAIDA/3-osso.png" || echo "captura falhou"
+          conferir "janela de osso por ⌃⌥4" anotado 1m "janela aplicada: Osso"
 
       - name: Autoteste das medidas dentro do IsiX (linhas desenhadas pelo complemento)
         if: inputs.etapa != 'hematoma'
@@ -186,7 +188,8 @@ jobs:
           sleep 2
           outros "NeuroLaudo: autoteste"
           sleep 8
-          log show --last 2m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep "autoteste" || echo "sem linhas de autoteste no registro"
+          registro 2m | grep "autoteste" || echo "sem linhas de autoteste no registro"
+          conferir "autoteste das medidas" anotado 2m "autoteste: 7 de 7"
 
       - name: Volume de hematoma em duas janelas (axial e coronal)
         run: |
@@ -197,13 +200,15 @@ jobs:
           sleep 15
           clicar_isix "Copy Links"
           sleep 20
-          # A primeira vez abre a série que faltar; a segunda desenha as três linhas e mede.
+          # Desenha as três linhas e mede; se uma das séries não estava aberta, só a abre, e é preciso chamar de novo.
           outros "NeuroLaudo: autoteste do hematoma"
-          sleep 8
-          lado_a_lado
-          sleep 3
-          outros "NeuroLaudo: autoteste do hematoma"
-          sleep 5
+          sleep 6
+          if ! anotado 1m "duas janelas: ok"; then
+            lado_a_lado
+            sleep 3
+            outros "NeuroLaudo: autoteste do hematoma"
+            sleep 5
+          fi
           janelas
           screencapture -x "$SAIDA/3b-hematoma-linhas.png" || echo "captura falhou"
           # Agora o comando de verdade, com as linhas que ficaram na tela.
@@ -211,9 +216,9 @@ jobs:
           sleep 2
           screencapture -x "$SAIDA/3c-hematoma-resultado.png" || echo "captura falhou"
           echo "--- área de transferência:"; pbpaste | head -c 300; echo
-          pbpaste | grep -q "^Hematoma: medindo .* cm, com volume estimado de" && echo "HEMATOMA COPIADO: OK" || echo "::warning::a frase do hematoma não foi copiada"
-          log show --last 3m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep "hematoma" | tee "$SAIDA/hematoma.txt" || true
-          grep -q "duas janelas: ok" "$SAIDA/hematoma.txt" && echo "HEMATOMA EM DUAS JANELAS NO ISIX" || echo "::warning::hematoma em duas janelas não conferiu"
+          registro 3m | grep "hematoma" | tee "$SAIDA/hematoma.txt" || true
+          conferir "hematoma em duas janelas" anotado 3m "duas janelas: ok"
+          conferir "frase do hematoma copiada" copiado "^Hematoma: medindo .* cm, com volume estimado de"
 
       - name: Volume de hematoma no MPR (linhas desenhadas com o mouse)
         run: |
@@ -234,7 +239,13 @@ jobs:
           sleep 2
           screencapture -x "$SAIDA/3f-mpr-resultado.png" || echo "captura falhou"
           pbpaste | tee "$SAIDA/hematoma-mpr.txt"; echo
-          grep -q "medindo 11,[0-9] x 5,[0-9] x " "$SAIDA/hematoma-mpr.txt" && echo "HEMATOMA NO MPR DO ISIX" || echo "::warning::hematoma no MPR não conferiu"
+          conferir "hematoma no MPR" copiado "medindo 11,[0-9] x 5,[0-9] x "
+          # Ao fechar, o IsiX guarda as linhas em uma série do exame ("OsiriX ROI SR"): não é um exame chegando.
+          fechar_tudo
+          sleep 20
+          janelas
+          screencapture -x "$SAIDA/3g-fechado.png" || echo "captura falhou"
+          conferir "exame com linhas, fechado, não volta sozinho" sem_anotar 30 "exame recebido aberto"
 
       - name: RM com exame anterior (protocolo de neuro ao chegar)
         if: inputs.etapa != 'hematoma'
@@ -256,6 +267,7 @@ jobs:
           sleep 6
           janelas
           screencapture -x "$SAIDA/4-rm-protocolo.png" || echo "captura falhou"
+          conferir "RM aberta pelo protocolo" anotado 80 "protocolo protocolo-rm-encefalo"
 
       - name: Um exame pelas teclas (U compara, N T copia a técnica, N X conclui)
         if: inputs.etapa != 'hematoma'
@@ -269,24 +281,24 @@ jobs:
           sleep 8
           janelas
           screencapture -x "$SAIDA/5-rm-comparacao.png" || echo "captura falhou"
-          registro 1m | grep -q "comparação" && echo "COMPARAÇÃO PELA TECLA U: OK" || echo "::warning::a tecla U não abriu a comparação"
+          conferir "U compara com o anterior" anotado 1m "comparação"
           teclar u
           sleep 3
           teclar n; sleep 0.4; teclar t
           sleep 2
           echo "--- técnica e exame anterior:"; pbpaste | head -c 500; echo
-          pbpaste | grep -q "ressonância" && echo "TÉCNICA COPIADA: OK" || echo "::warning::a técnica não foi copiada"
+          conferir "N T copia a técnica" copiado "ressonância"
           # O painel fixo: as imagens ficam ao lado dele, e não embaixo.
           teclar n; sleep 0.4; teclar n
           sleep 4
           screencapture -x "$SAIDA/5a-painel.png" || echo "captura falhou"
-          ao_lado && echo "IMAGENS AO LADO DO PAINEL: OK" || echo "::warning::o painel cobre as imagens"
+          conferir "imagens ao lado do painel" ao_lado
           teclar n; sleep 0.4; teclar n
           sleep 3
           # Com série por abrir, o primeiro N X avisa e o segundo conclui.
           for i in 1 2; do teclar n; sleep 0.4; teclar x; sleep 2; done
           screencapture -x "$SAIDA/5b-concluido.png" || echo "captura falhou"
-          registro 1m | grep "exame concluído" && echo "CONCLUIR O EXAME: OK" || echo "::warning::N X não concluiu o exame"
+          conferir "N X conclui o exame" anotado 1m "exame concluído"
           frente
 
       - name: Volumetria dentro do IsiX (fantoma de T1 volumétrico)
@@ -325,9 +337,8 @@ jobs:
           sleep 6
           janelas
           screencapture -x "$SAIDA/7-volumetria-mapa.png" || echo "captura falhou"
-          REGISTRO | grep -q "volumetria: concluída" && echo "VOLUMETRIA NO ISIX: OK" || echo "VOLUMETRIA NO ISIX: NÃO CONCLUÍDA"
-          REGISTRO | grep -q "comparado com o exame de 20250310" && echo "COMPARAÇÃO COM O EXAME ANTERIOR: OK" \
-            || echo "COMPARAÇÃO COM O EXAME ANTERIOR: NÃO APARECEU"
+          conferir "volumetria" anotado 6m "volumetria: concluída"
+          conferir "volumetria comparada com a anterior" anotado 6m "volumetria.*comparado com o exame de 20250310"
           # ASPECTS: o painel diz para que exame vai a pontuação; marcar M2 deve levar "ASPECTS 9" ao texto do exame.
           medidas "ASPECTS…"
           sleep 3
@@ -394,7 +405,7 @@ jobs:
           rato tecla 36
           sleep 2
           echo "--- área de transferência (escalas):"; pbpaste | head -c 300; echo
-          pbpaste | grep -q "MTA 3 à direita e 2 à esquerda" && echo "ESCALAS VISUAIS: OK" || echo "ESCALAS VISUAIS: NÃO VEIO"
+          conferir "escalas visuais" copiado "MTA 3 à direita e 2 à esquerda"
           # Texto para o laudo: a frase da volumetria que acabou de rodar neste exame vai para a área de
           # transferência, de onde o usuário cola no Laudite.
           medidas "Texto para o laudo (medidas deste exame)"
@@ -402,8 +413,8 @@ jobs:
           screencapture -x "$SAIDA/7b-texto-para-o-laudo.png" || echo "captura falhou"
           echo "--- área de transferência:"; pbpaste | head -c 600; echo
           # Sem escolha, as frases seguem as máscaras do DF Star ("Hipocampos: ...", "ASPECTS: 9 (...)").
-          pbpaste | grep -q "^Hipocampos: volume" && echo "TEXTO PARA O LAUDO: OK" || echo "TEXTO PARA O LAUDO: NÃO VEIO"
-          pbpaste | grep -q "^ASPECTS: 9" && echo "ASPECTS NO TEXTO: OK" || echo "ASPECTS NO TEXTO: NÃO VEIO"
+          conferir "texto para o laudo" copiado "^Hipocampos: volume"
+          conferir "ASPECTS no texto" copiado "^ASPECTS: 9"
           # Trocar para o Sabin vale também para o que já foi medido.
           medidas "Clínica do texto para o laudo: Sabin ou DF Star"
           sleep 2
@@ -411,8 +422,7 @@ jobs:
           sleep 4
           screencapture -x "$SAIDA/7c-texto-sabin.png" || echo "captura falhou"
           echo "--- área de transferência (Sabin):"; pbpaste | head -c 600; echo
-          pbpaste | grep -q "^A análise volumétrica quantitativa" && echo "TEXTO NO FORMATO DO SABIN: OK" \
-            || echo "TEXTO NO FORMATO DO SABIN: NÃO VEIO"
+          conferir "texto no formato do Sabin" copiado "^A análise volumétrica quantitativa"
 
       - name: Lesões no FLAIR dentro do IsiX (fantoma de FLAIR volumétrico)
         if: inputs.etapa != 'hematoma'
@@ -446,16 +456,14 @@ jobs:
           sleep 6
           janelas
           screencapture -x "$SAIDA/7e-lesoes-mapa.png" || echo "captura falhou"
-          REGISTRO | grep -q "lesões: concluída" && echo "LESÕES NO ISIX: OK" || echo "LESÕES NO ISIX: NÃO CONCLUÍDA"
-          REGISTRO | grep -q "comparado com o exame de 20250310" && echo "LESÕES, COMPARAÇÃO COM O ANTERIOR: OK" \
-            || echo "LESÕES, COMPARAÇÃO COM O ANTERIOR: NÃO APARECEU"
+          conferir "lesões no FLAIR" anotado 5m "lesões: concluída"
+          conferir "lesões comparadas com o anterior" anotado 5m "lesões.*comparado com o exame de 20250310"
           medidas "Texto para o laudo (medidas deste exame)"
           sleep 4
           screencapture -x "$SAIDA/7f-lesoes-texto.png" || echo "captura falhou"
           echo "--- área de transferência (lesões):"; pbpaste | head -c 700; echo
           # As três esferas do fantoma somam 4,5 mL (3,6 no exame anterior); o formato é o do Sabin, escolhido antes.
-          pbpaste | grep -q "lesões de substância branca no FLAIR.*4,5 mL.*de 3,6 para 4,5 mL.*mesma aquisição" && echo "LESÕES NO TEXTO PARA O LAUDO: OK" \
-            || echo "LESÕES NO TEXTO PARA O LAUDO: NÃO VEIO"
+          conferir "lesões no texto para o laudo" copiado "lesões de substância branca no FLAIR.*4,5 mL.*de 3,6 para 4,5 mL.*mesma aquisição"
 
       - name: Botão do PACS simulado (link no formato do PACS do hospital)
         if: inputs.etapa != 'hematoma'
@@ -488,7 +496,9 @@ jobs:
           screencapture -x "$SAIDA/9-pacs-segundo-clique.png" || echo "captura falhou"
           echo "--- PACS de teste:"; cat "$SAIDA/pacs-de-teste.txt"
           echo "BUSCAS NO PACS: depois do primeiro clique $ANTES, depois do segundo $DEPOIS"
-          log show --last 3m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep -iE "exame recebido|protocolo" || echo "complemento: nada sobre o exame que chegou"
+          registro 3m | grep -iE "exame recebido|exame completo|protocolo" || echo "complemento: nada sobre o exame que chegou"
+          conferir "botão do PACS traz o exame uma vez só" test "$ANTES,$DEPOIS" = "1,1"
+          conferir "exame do PACS arrumado quando acaba de chegar" anotado 2m "protocolo protocolo-rm-encefalo"
 
       - name: Nomes das séries (lista para ensinar o NeuroLaudo)
         if: inputs.etapa != 'hematoma'
@@ -500,7 +510,7 @@ jobs:
           sleep 6
           screencapture -x "$SAIDA/10-nomes-das-series.png" || echo "captura falhou"
           clicar_isix "Fechar"
-          log show --last 2m --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep "nomes das séries" || echo "complemento: nada sobre nomes das séries"
+          conferir "nomes das séries" anotado 2m "nomes das séries"
 
       - name: Vídeo do teste (trechos parados encurtados)
         if: always()
@@ -552,3 +562,10 @@ jobs:
           # O GitHub recusa arquivo vazio, e um só recusado derruba a publicação de todos.
           find . -maxdepth 1 -type f -empty -delete
           gh release upload teste-isix ./* --clobber
+
+      # As etapas seguem até o fim mesmo quando uma conferência não passa; é aqui que o teste termina em falha.
+      - name: Resultado das conferências
+        if: always()
+        run: |
+          tee -a "$GITHUB_STEP_SUMMARY" < "$SAIDA/conferencias.txt"
+          ! grep "^FALHOU" "$SAIDA/conferencias.txt"
