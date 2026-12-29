@@ -429,6 +429,22 @@ final class AngleTests: XCTestCase {
         }
     }
 
+    /// Duas curvas de níveis vizinhos: apagar uma e medir a outra de novo não troca a frase, e o aviso não diz que trocou.
+    func testMeasuringACurveAgainSaysNothingOfTheDeletedOne() throws {
+        try onMain { h in
+        let viewer = spine(h)
+        h.addCobb(viewer, curve)
+        press(h, "g", viewer)
+        h.addCobb(viewer, curve.map { ($0.0, $0.1 + 12) })
+        press(h, "g", viewer)
+        XCTAssertEqual(viewer.stubROIs.map(\.name), ["Curvatura 1", "Curvatura 2"])
+        viewer.stubROIs.removeFirst()
+        press(h, "g", viewer)
+        XCTAssertFalse(try XCTUnwrap(h.presenter.shown.last).text.contains("No lugar"))
+        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.numbers(of: .cobb), [1, 2])
+        }
+    }
+
     /// No MPR, um clique em cima da linha de um eixo (no caloso, o vértice) gira o eixo e não vira ponto.
     func testAnAngleWithoutOneOfItsPointsSaysWhatIsMissing() throws {
         try onMain { h in

@@ -70,10 +70,10 @@ extension NeuroLaudoPlugin {
     /// As linhas de uma lesão que passaram a ser de outra medida (N H depois de G, ou duas lesões que viraram uma) mudam de nome, e a
     /// frase dela sai do texto.
     private func measuredOnce(_ viewer: IsiXViewer, _ run: (IsiXViewer, [IsiXViewer], Int?) throws -> MeasureOutcome) throws -> MeasureOutcome {
-        let viewers = sameStudy(as: viewer), before = MeasureCommand.numbersInUse(in: viewers)
+        let viewers = sameStudy(as: viewer), before = numbersInUse(viewers)
         let outcome = try run(viewer, viewers, nil)
         guard !before.lesions.isEmpty || !before.curves.isEmpty, let study = ReportCommands.study(of: viewer) else { return outcome }
-        let after = MeasureCommand.numbersInUse(in: viewers)
+        let after = numbersInUse(viewers)
         for number in before.lesions.subtracting(after.lesions) { reports.remove(.lesion, number: number, study: study) }
         for number in before.curves.subtracting(after.curves) { reports.remove(.cobb, number: number, study: study) }
         return outcome
@@ -90,13 +90,14 @@ extension NeuroLaudoPlugin {
 
     func measure(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
         try measured(viewer, window) { front, viewers, number in
-            let book = ReportCommands.study(of: front).flatMap { reports.book(for: $0) }, marked = MeasureCommand.numbersInUse(in: viewers)
+            let book = ReportCommands.study(of: front).flatMap { reports.book(for: $0) }, marked = numbersInUse(viewers)
             // As marcas ficam guardadas no IsiX, mesmo depois de fechado: o número delas não se repete.
             func next(_ kind: ReportEntry.Kind, _ marked: Set<Int>) -> Int { number ?? max(book?.numbers(of: kind).last ?? 0, marked.max() ?? 0) + 1 }
             var scene = measureScene(front, viewers)
             scene.nextLesion = next(.lesion, marked.lesions)
             scene.nextCurve = next(.cobb, marked.curves)
-            scene.erased = (book?.ordered ?? []).filter { entry in
+            // Com o número já escolhido (o par com o exame anterior), vale ele.
+            scene.erased = number != nil ? [] : (book?.ordered ?? []).filter { entry in
                 !(entry.kind == .cobb ? marked.curves : marked.lesions).contains(entry.number) && Self.isErased(entry, from: viewers)
             }
             return try MeasureCommand.run(scene)
@@ -112,6 +113,10 @@ extension NeuroLaudoPlugin {
                   let geometry = try? viewer.geometry() else { return false }
             return MeasurePlace.areParallel(geometry.normal, place.normal)
         }
+    }
+
+    private func numbersInUse(_ viewers: [IsiXViewer]) -> (lesions: Set<Int>, curves: Set<Int>) {
+        MeasureCommand.numbersInUse(in: viewers, (try? context?.mprWindows()) ?? [])
     }
 
     /// O que está aberto do exame desta janela, para medir.

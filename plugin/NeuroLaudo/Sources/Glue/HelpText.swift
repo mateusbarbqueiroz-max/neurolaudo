@@ -39,6 +39,7 @@ enum HelpText {
           • ferramenta Ângulo (tecla A), no coronal, vértice no segundo clique: ângulo caloso
           • na coluna, uma linha em cada platô ou a ferramenta Ângulo de Cobb: Cobb
         No MPR, os eixos prendem o clique: dois cliques no plano o ampliam, sem eles.
+        Faltou um eixo, ou ficou ruim? Desenhe-o (ou apague e desenhe de novo) e G outra vez.
         H e S pedem a letra própria. H: três linhas, duas em um corte e uma em outro plano.
         S: a menor luz e o calibre distal da carótida interna.
         Com o exame anterior ao lado (U), meça nos dois e aperte G: a frase já sai comparada.

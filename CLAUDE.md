@@ -44,6 +44,9 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     ali, em `Glue/DailyCommands.swift`, em `Glue/HelpText.swift`, no guia e na folha de teclas.
   - Abrir séries sempre dentro de `AutoOpen.quietly` (sem as arrumações do IsiX e sem as teclas do atalho apertadas) e arrumar
     uma vez no fim. `Glue/ScreenMemory.swift` guarda o que saiu da tela, para as teclas U e N Z.
+  - A tecla G: `Core/SmartMeasure.swift` diz que medida é e se as linhas completam ou refazem uma lesão já medida (`completes`,
+    `MeasurePlace`); `Glue/MeasureCommand.swift` junta as marcas de todas as janelas do exame e do MPR (`Scene`, `Drawing`). O MPR
+    não deixa dar nome às marcas: `ViewerMeasures` guarda os nomes na memória.
   - `Glue/PriorSearch.swift` pergunta aos servidores do IsiX pelo exame anterior; quem o traz é o link `Retrieve` sem `then=Open`.
   - Que exame serve de anterior: `PriorStudies` (`Core/HangingProtocol.swift`) e `StudyRegion.canMatch`. O nome TUSS que só lista
     opções ("Coluna cervical ou dorsal ou lombar") é resolvido pelas séries: em Glue, usar `CompareCommand.info`, não `StudyInfo(…)`.

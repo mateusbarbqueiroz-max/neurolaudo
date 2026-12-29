@@ -213,8 +213,9 @@ import IsiXPluginKit
                                   entry: ReportEntry(kind: .callosalAngle, sentence: styled[.sabin] ?? result.summary, warning: result.warning,
                                                      styled: styled, value: result.value))
         case .cobb:
-            let place = curvePlace(mark.first, mark.second, in: image.viewer, normal: image.geometry.normal), old = erased(.cobb, at: place, scene)
-            let number = Self.number(mark.roi.name, after: curvePrefix) ?? old?.number ?? scene.nextCurve
+            let place = curvePlace(mark.first, mark.second, in: image.viewer, normal: image.geometry.normal)
+            let known = Self.number(mark.roi.name, after: curvePrefix), old = known == nil ? erased(.cobb, at: place, scene) : nil
+            let number = known ?? old?.number ?? scene.nextCurve
             label(curvePrefix + "\(number)")
             return cobb(degrees: acute, number: number, at: place, scene).replacing(old)
         case .other:
@@ -302,18 +303,16 @@ import IsiXPluginKit
 
     private static func lesionNumber(_ line: MeasuredLine) -> Int? { number(line.roi.name, after: lesionPrefix) }
 
-    /// Os números das lesões e das curvaturas marcadas nas séries abertas do exame.
-    static func numbersInUse(in viewers: [IsiXViewer]) -> (lesions: Set<Int>, curves: Set<Int>) {
-        var lesions: Set<Int> = [], curves: Set<Int> = []
+    /// Os números das lesões e das curvaturas marcadas nas séries abertas do exame e nos planos à mostra do MPR delas.
+    static func numbersInUse(in viewers: [IsiXViewer], _ reconstructions: [IsiXMPRWindow]) -> (lesions: Set<Int>, curves: Set<Int>) {
+        var names: Set<String> = []
         for viewer in viewers {
-            for slice in 0..<((try? viewer.series().sliceCount) ?? 0) {
-                for roi in (try? viewer.rois(slice: slice)) ?? [] {
-                    if let number = number(roi.name, after: lesionPrefix) { lesions.insert(number) }
-                    if let number = number(roi.name, after: curvePrefix) { curves.insert(number) }
-                }
-            }
+            for slice in 0..<((try? viewer.series().sliceCount) ?? 0) { names.formUnion(((try? viewer.rois(slice: slice)) ?? []).map(\.name)) }
         }
-        return (lesions, curves)
+        for image in ViewerMeasures.drawings(in: reconstructions, from: viewers) {
+            names.formUnion(image.lines.map(\.roi.name) + image.angles.map(\.roi.name))
+        }
+        return (Set(names.compactMap { number($0, after: lesionPrefix) }), Set(names.compactMap { number($0, after: curvePrefix) }))
     }
 
     /// As linhas de todos os cortes do exame aberto e as dos planos à mostra no MPR que respondem a `isWanted`, cada uma uma vez.

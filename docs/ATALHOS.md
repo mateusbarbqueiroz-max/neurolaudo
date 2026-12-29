@@ -68,6 +68,7 @@ Largura / centro.
 Com a ferramenta de comprimento do IsiX (tecla **L**):
 
 - **Lesão (G):** uma ou duas linhas no maior corte; mais uma em outro plano, em qualquer janela do exame, dá as três medidas e o volume.
+  Faltou um eixo, ou ficou ruim? Desenhe-o (ou apague e desenhe de novo) e aperte G outra vez: vale para a mesma lesão.
 - **Índice de Evans (G):** a largura dos cornos frontais e o diâmetro interno do crânio.
 - **Linha média (G):** uma linha na linha média e um ponto no septo pelúcido.
 - **Corpo caloso (G):** o diâmetro anteroposterior e as espessuras do joelho, do corpo e do esplênio, no sagital médio.

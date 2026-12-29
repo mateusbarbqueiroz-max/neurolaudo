@@ -73,6 +73,16 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
 
 ## Feito
 
+- Ângulo caloso e ângulo de Cobb pela tecla G (29/12/2026), a primeira das ideias que ficaram da análise do plantão:
+  - G lê as ferramentas Ângulo (tecla A) e Ângulo de Cobb do IsiX, em qualquer janela do exame e no MPR; duas linhas nos
+    platôs, em exame de coluna, também dão o Cobb. A frase vai para o texto do exame, no formato do DF Star ou do Sabin;
+  - avisa quando falta um clique, quando o coronal está inclinado mais de 20° (ângulo caloso) e que a curvatura foi medida deitada;
+  - G de novo sobre a mesma lesão completa a medida (o segundo eixo, a altura em outro plano) ou a troca, se foi apagada e
+    refeita no mesmo lugar. Antes, virava "Lesão 2" e a frase antiga ficava no texto. Linhas medidas em separado e
+    selecionadas juntas valem como uma medida só.
+  Conferido em Linux (385 testes do complemento) e à mão no IsiX 6.2.2 em português, com o mouse, em exames sintéticos (29/12,
+  Mac Intel e Apple Silicon do GitHub): no 2D e no MPR o valor foi o mesmo que o IsiX mostra, arredondado. No MPR, os eixos
+  prendem o clique do vértice: dois cliques no coronal o ampliam sem eles. Falta o uso em exame real.
 - Plantão simulado e melhorias do dia a dia (28 e 29/12/2026), a pedido do usuário: o Claude usou o IsiX 6.2.2 em
   português no servidor Mac, com nove exames sintéticos de regiões diferentes e dois anteriores, como quem lauda 60 por
   dia, e mudou o que custava cliques ou tempo. O que saiu disso (uso em `docs/GUIA-INSTALACAO.md`, Passo 7, e

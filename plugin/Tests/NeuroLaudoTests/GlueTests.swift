@@ -415,6 +415,23 @@ final class GlueTests: XCTestCase {
         }
     }
 
+    /// G no MPR toma as três linhas por uma lesão; N H diz que é hematoma, e a frase da lesão sai do texto.
+    func testHematomaAfterGOnTheMPRReplacesTheLesion() throws {
+        try onMain { h in
+        let coronal = h.addCoronal()
+        h.context.stubViewers = []
+        let axial = h.addViewer()
+        openMPR(h, source: axial, axial: [mprLine(axial, 120, 85, 120, 115, plane: 0), mprLine(axial, 100, 100, 140, 100, plane: 0)],
+                coronal: [mprLine(coronal, 120, 90, 120, 110, plane: 1)], like: coronal)
+        h.desk.isReconstructionInFront = true
+        try h.context.stubRun(NeuroLaudoPlugin.Command.measure)
+        XCTAssertEqual(h.presenter.copied.last, "4,0 x 3,0 x 2,0 cm")
+        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.ordered.map(\.kind), [.lesion])
+        try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)
+        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.ordered.map(\.kind), [.hematoma])
+        }
+    }
+
     /// Dois eixos na série e o terceiro no MPR, que também repete uma das linhas da série: ela conta uma vez.
     func testHematomaJoinsTheSeriesAndTheMPR() throws {
         try onMain { h in

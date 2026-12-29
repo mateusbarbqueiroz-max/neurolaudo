@@ -36,6 +36,8 @@ se repete em todo exame, depois o que pode levar a erro.
 | O que vi | O que mudou |
 | --- | --- |
 | Era preciso achar o comando certo em três níveis de menu | **G** reconhece o que foi desenhado e copia a medida. Com os dois exames na tela, escreve hoje e antes |
+| Ângulo caloso e Cobb eram lidos na tela e ditados | **G** lê as ferramentas de ângulo do IsiX, também no MPR, e escreve a frase |
+| O segundo eixo desenhado depois do primeiro **G** virava "Lesão 2", e a medida apagada e refeita ficava duas vezes no texto | **G** de novo completa ou troca a medida da mesma lesão |
 | O resultado abria uma janela que pedia clique | Um aviso que some sozinho, com o texto já copiado |
 | Escalas visuais e ASPECTS só com o mouse | Pelo teclado, e cada nota entra no texto na hora |
 

@@ -271,6 +271,11 @@ Cobb. Se houver linhas a mais, selecione as que valem. Hematoma e estenose têm 
 **Lesão.** Uma ou duas linhas no maior corte dão "Lesão: medindo 2,6 x 2,0 cm."; mais uma em outro
 plano dá as três medidas e o volume.
 
+- **Faltou um eixo?** Desenhe-o e aperte **G** de novo: ele entra na mesma lesão.
+- **Ficou ruim?** Apague as linhas, desenhe outras no mesmo lugar e aperte **G**: a medida nova toma o lugar da antiga no
+  texto, e o aviso diz qual saiu. Apagar sem medir de novo não tira a frase: para isso, o **✕** ao lado dela no painel.
+- **Mediu em separado o que era uma lesão só?** Selecione as linhas e aperte **G**.
+
 **Com o exame anterior ao lado (U)**, meça a lesão nos dois e aperte **G** uma vez: a frase sai com o valor de
 hoje e o de antes ("Lesão: medindo 2,6 x 2,0 cm. No exame de 10/01/2026: 2,3 x 1,9 cm.").
 
