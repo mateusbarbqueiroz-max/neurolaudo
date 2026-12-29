@@ -87,9 +87,9 @@ import IsiXPluginKit
     private var promised: [String: Int] = [:]
     /// Exames que o usuário fechou enquanto chegavam: não voltam sozinhos para a tela.
     private var dismissed: Set<String> = []
-    /// Exames em que o usuário já mexeu enquanto chegavam, e o número de cortes de cada janela da última vez.
+    /// Exames em que o usuário já mexeu enquanto chegavam; o corte e o número de cortes de cada janela da última vez.
     private var started: Set<String> = []
-    private var sliceCounts: [IsiXViewerID: Int] = [:]
+    private var lastSlices: [IsiXViewerID: (slice: Int, count: Int)] = [:]
     /// Exames abertos enquanto ainda chegavam.
     private var openedWhileArriving: Set<String> = []
     /// Exames com janela aberta sobre os quais já se decidiu.
@@ -180,15 +180,16 @@ import IsiXPluginKit
 
     /// O usuário usou um comando neste exame.
     func startedReading(_ study: String) {
-        if openedWhileArriving.contains(study) { started.insert(study) }
+        if openedWhileArriving.contains(study), started.insert(study).inserted { PluginLog.note("leitura começou enquanto o exame chegava") }
     }
 
-    /// Uma série mudou de corte. Enquanto as imagens entram, o IsiX recarrega a série e o corte muda de número sem ninguém
-    /// rolar: só conta se o número de cortes é o mesmo da última vez.
-    func scrolled(_ id: IsiXViewerID) {
+    /// Uma série mudou de corte. Enquanto as imagens entram, o IsiX recarrega a série: o corte muda de número, ou o aviso se
+    /// repete, sem ninguém rolar. Só conta outro corte com o mesmo número de cortes da última vez.
+    func scrolled(_ id: IsiXViewerID, to slice: Int) {
         guard !openedWhileArriving.isEmpty, let viewer = try? context.viewer(withID: id), let count = try? viewer.series().sliceCount,
               let study = ReportCommands.study(of: viewer) else { return }
-        if sliceCounts.updateValue(count, forKey: id) == count { startedReading(study) }
+        guard let last = lastSlices.updateValue((slice, count), forKey: id), last.count == count, last.slice != slice else { return }
+        startedReading(study)
     }
 
     /// Ainda está chegando: a última imagem veio há pouco, ou o PACS ainda está mandando.
@@ -197,13 +198,14 @@ import IsiXPluginKit
     private func arrived(_ study: String, isAlone: Bool) {
         let wasOpened = openedWhileArriving.remove(study) != nil, isBeingRead = started.remove(study) != nil
         let wasClosed = dismissed.remove(study) != nil
-        if openedWhileArriving.isEmpty { sliceCounts = [:] }
+        if openedWhileArriving.isEmpty { lastSlices = [:] }
         let viewers = (try? context.openViewers()) ?? [], isShown = viewers.contains { ReportCommands.study(of: $0) == study }
         if isShown, didComplete?(study) == true { return }
         if !isShown, !viewers.isEmpty { didArrive?(study) }
         guard isEnabled else { return }
         if isShown {
             guard wasOpened else { return }
+            PluginLog.note("exame completo\(isBeingRead ? ", já em leitura: as janelas ficam como estão" : "")")
             if isBeingRead { didArrange?(study, nil) } else { arrange(study) }
         } else if isAlone, !wasClosed, viewers.isEmpty {
             open(study)
