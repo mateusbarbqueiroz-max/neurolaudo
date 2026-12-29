@@ -2,7 +2,8 @@
 # Uso: source mac/teste/ui.sh (o programa `rato`, de rato.swift, precisa estar compilado em $RATO).
 RATO="${RATO:-${RUNNER_TEMP:-/tmp}/rato}"
 rato() { "$RATO" "$@"; }
-frente() { /usr/bin/osascript -e 'tell application "IsiX DICOM Viewer" to activate' >/dev/null 2>&1 || true; }
+# Pelo processo, e não pelo nome do programa: um nome que o macOS não conhece abre uma pergunta e trava o teste.
+frente() { /usr/bin/osascript -e 'tell application "System Events" to set frontmost of process "IsiX DICOM Viewer" to true' >/dev/null 2>&1 || true; }
 foto() { screencapture -x -t jpg "${1:-tela}.jpg" || echo "captura falhou"; }
 teclar() { /usr/bin/osascript -e "tell application \"System Events\" to keystroke \"$1\"${2:+ using {$2}}" 2>&1 || true; }
 registro() { log show --last "${1:-1m}" --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep -v "^Timestamp" | sed 's/^.*isixplugin[^ ]* *//' || true; }

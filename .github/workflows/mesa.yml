@@ -37,6 +37,7 @@ jobs:
           ditto -x -k "$RUNNER_TEMP/isix/$NOME" "$RUNNER_TEMP/isix/aberto"
           APP="$(find "$RUNNER_TEMP/isix/aberto" -maxdepth 3 -name '*.app' | head -1)"
           echo "APP=$APP" >> "$GITHUB_ENV"
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" || true
           ISIX_APP="$APP" bash mac/instalar.sh
           gh release view mesa >/dev/null 2>&1 || gh release create mesa --title "Mesa de leitura (temporária)" \
             --notes "Saídas dos passos da mesa de leitura. Só exames sintéticos." --prerelease --latest=false
@@ -63,7 +64,7 @@ jobs:
             if [ ! -f "$passo.sh" ]; then sleep 2; continue; fi
             n=$((n + 1)); ultimo=$SECONDS
             saida="$RUNNER_TEMP/saida/$passo"; mkdir -p "$saida"
-            ( cd "$saida" && perl -e 'alarm shift; exec @ARGV' 900 bash -c "source '$RAIZ/mac/teste/ui.sh'; source '$RUNNER_TEMP/passos/$passo.sh'" > saida.txt 2>&1 )
+            ( cd "$saida" && perl -e 'alarm shift; exec @ARGV' ${LIMITE_PASSO:-240} bash -c "source '$RAIZ/mac/teste/ui.sh'; source '$RUNNER_TEMP/passos/$passo.sh'" > saida.txt 2>&1 )
             [ -s "$saida/saida.txt" ] || echo "(sem texto)" > "$saida/saida.txt"
             ditto -c -k "$saida" "$RUNNER_TEMP/$passo.zip"
             gh release upload mesa "$RUNNER_TEMP/$passo.zip" --clobber --repo "$GITHUB_REPOSITORY" && echo "passo $passo: $((SECONDS - ultimo)) s"
