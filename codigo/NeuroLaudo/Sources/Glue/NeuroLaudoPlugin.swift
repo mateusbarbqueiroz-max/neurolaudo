@@ -86,6 +86,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     /// O exame de cada janela aberta, para saber de quem era a que fechou.
     var studyOfViewer: [IsiXViewerID: String] = [:]
     var refreshPending = false
+    /// A última tecla recebida e se era do complemento.
+    private var lastKey: (time: TimeInterval, code: UInt16?, isTaken: Bool)?
     /// O relógio; trocado pelos testes.
     var now: () -> Date = { Date() }
 
@@ -252,7 +254,29 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
 
     // MARK: teclas
 
+    /// Tecla segurada: o macOS a repete a cada 30 a 90 ms. Dois toques de verdade levam mais que isto.
+    static let heldKeySeconds: TimeInterval = 0.1
+
     private func handleKey(_ event: IsiXViewerInput) -> Bool {
+        // O IsiX pode entregar a mesma tecla duas vezes (se uma janela fecha durante ela), e uma tecla segurada se repete:
+        // nos dois casos, vale a primeira.
+        if let last = lastKey, last.code == event.keyCode, event.timestamp > 0, event.timestamp - last.time < Self.heldKeySeconds {
+            if last.isTaken { lastKey?.time = event.timestamp }
+            if last.isTaken || last.time == event.timestamp { return last.isTaken }
+        }
+        lastKey = (event.timestamp, event.keyCode, false)
+        let isTaken = routeKey(event)
+        lastKey?.isTaken = isTaken
+        return isTaken
+    }
+
+    /// Depois que o IsiX termina de tratar a tecla: o comando pode fechar a própria janela que a recebeu.
+    private func afterKey(_ action: @escaping @MainActor @Sendable () -> Void) {
+        guard autoOpenTiming.window > 0 else { return action() }
+        Task { @MainActor in action() }
+    }
+
+    private func routeKey(_ event: IsiXViewerInput) -> Bool {
         guard let context, let viewer = try? context.viewer(withID: event.viewerID) else { return false }
         let flags = event.modifierFlags
         let press = KeyPress(characters: event.characters, keyCode: event.keyCode, control: flags.contains(.control),
@@ -271,7 +295,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             presenter?.showKeys(for: nil, in: window)
             togglePanel()
         case .run(let id):
-            perform(id, viewer: viewer, window: window)
+            afterKey { [weak self] in self?.perform(id, viewer: viewer.isOpen ? viewer : nil, window: window) }
         case .window(let digit):
             presenter?.showKeys(for: nil, in: window)
             guard let preset = NeuroWindowPresets.preset(forDigit: digit) else { return false }

@@ -88,14 +88,15 @@ import AppKit
     }
 
     /// Repete `apply` por pouco mais de um segundo: o IsiX pode arrumar as janelas de novo logo depois de abrir ou fechar uma.
-    private func settle(_ apply: @escaping @MainActor () -> Void) {
+    /// `apply` recebe verdadeiro na primeira vez.
+    private func settle(_ apply: @escaping @MainActor (Bool) -> Void) {
         settling?.cancel()
-        apply()
+        apply(true)
         settling = Task { @MainActor in
             for _ in 0..<4 {
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 guard !Task.isCancelled else { return }
-                apply()
+                apply(false)
             }
         }
     }
@@ -153,8 +154,11 @@ import AppKit
         kept = []
         guard !before.isEmpty, windows.count == before.count else { return false }
         for item in before where Self.place(of: item.window) != item.place { load(item.place.series, into: item.window) }
-        settle {
-            for item in before where item.window.isVisible && item.window.frame != item.frame {
+        // Arruma já, no lugar da arrumação que o IsiX marcou ao fechar a janela do exame anterior.
+        send("tileWindows:")
+        settle { isFirst in
+            // O zoom do par passou para as outras janelas do mesmo plano, mesmo as que não mudaram de lugar.
+            for item in before where item.window.isVisible && (isFirst || item.window.frame != item.frame) {
                 item.window.setFrame(item.frame, display: true)
                 guard let view = Self.image(item.window), Self.hasZoom(view) else { continue }
                 if let scale = item.scale { view.setValue(scale, forKey: "scaleValue") }
@@ -172,7 +176,7 @@ import AppKit
         // A área das imagens: a que o IsiX acabou de usar na tela da série atual.
         let area = windows.map(\.window).filter { $0.screen === left.screen }.map(\.frame).reduce(left.frame) { $0.union($1) }
         let half = NSRect(x: area.minX, y: area.minY, width: (area.width / 2).rounded(), height: area.height)
-        settle { [weak left, weak right] in
+        settle { [weak left, weak right] _ in
             guard let left, let right, left.isVisible, right.isVisible else { return }
             let isDone = abs(left.frame.width - half.width) < 5 && abs(right.frame.minX - half.maxX) < 5
             guard !isDone else { return }
