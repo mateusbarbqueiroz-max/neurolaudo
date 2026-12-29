@@ -68,6 +68,21 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
 
 ## Feito
 
+- Plantão simulado e melhorias do dia a dia (28 e 29/12/2026), a pedido do usuário: o Claude usou o IsiX 6.2.2 em
+  português no servidor Mac, com nove exames sintéticos de regiões diferentes e dois anteriores, como quem lauda 60 por
+  dia, e mudou o que custava cliques ou tempo. O que saiu disso (uso em `docs/GUIA-INSTALACAO.md`, Passo 7, e
+  `docs/ATALHOS.md`; o que se aprendeu do IsiX em `docs/FATOS-ISIX.md`):
+  - uma letra para cada ação, direto sobre a imagem (N e a letra, ou ⌃⌥ e a letra) e um painel fixo com os mesmos botões;
+  - o exame se arruma sozinho por região, com cada sequência sempre no mesmo lugar, e a arrumação do usuário fica guardada
+    (N O); a RM de encéfalo de teste abre em 3 s, contra 9 s antes, porque as janelas não deslizam mais a cada série;
+  - exame anterior ao lado com U, no mesmo corte, zoom e janela, também quando o botão do PACS o traz por cima do atual;
+  - G reconhece a medida desenhada e, com os dois exames na tela, escreve o valor de hoje e o de antes;
+  - técnica e exame anterior copiados com N T; escalas visuais e ASPECTS pelo teclado; NASCET;
+  - N X conclui o exame (avisa de série não vista, copia, fecha, volta ao Laudite) e N Z traz de volta o último;
+  - exame que chega devagar do PACS se arruma quando a transferência termina, sem mexer nas janelas de quem já lê.
+  Conferido em Linux (testes do complemento) e à mão dentro do IsiX no servidor. Falta o uso em exame real, o PACS do
+  hospital e dois monitores.
+
 - Lesões no FLAIR (22 e 23/12/2026), a pedido do usuário: comando **Lesões no FLAIR (pesquisa)…** com relatório,
   mapa das lesões em vermelho sobre o FLAIR, frase nos formatos DF Star e Sabin e comparação com o exame anterior.
   Conferida contra marcação manual em 110 exames públicos de teste: a rede sozinha marcava demais; com um sinal
