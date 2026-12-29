@@ -3,8 +3,9 @@ fechar_isix() { pkill -f "IsiX DICOM Viewer.app/Contents/MacOS/" 2>/dev/null; fo
 compilar() {
   local t=$SECONDS
   for d in NeuroLaudo Config script; do rsync -a --delete "$RUNNER_TEMP/passos/codigo/$d" "$RAIZ/plugin/"; done
-  ( cd "$RAIZ/plugin" && script/build.sh --configuration Release --arch arm64 2>&1 | tail -40 )
   local B="$RAIZ/plugin/build/Products/Release/NeuroLaudo.isixplugin"
+  rm -rf "$B"
+  ( cd "$RAIZ/plugin" && script/build.sh --configuration Release --arch arm64 2>&1 | tail -40 )
   [ -d "$B" ] || { echo "NÃO COMPILOU ($((SECONDS - t)) s)"; return 1; }
   fechar_isix
   rm -rf "$HOME/Library/Application Support/IsiX/Plugins/NeuroLaudo.isixplugin"
@@ -13,3 +14,7 @@ compilar() {
 }
 # Corrige um auxiliar: sem o segundo argumento, sobrava uma chave no AppleScript.
 teclar() { local com=""; [ -n "$2" ] && com=" using {$2}"; /usr/bin/osascript -e "tell application \"System Events\" to keystroke \"$1\"$com" 2>&1 || true; }
+# Tecla com modificador pelo código (124 seta para a direita, 123 para a esquerda): sete 124 "command down".
+sete() { /usr/bin/osascript -e "tell application \"System Events\" to key code $1 using {$2}" 2>&1 || true; }
+# Compila, reabre o IsiX e espera a lista de exames.
+renovar() { compilar 2>&1 | grep -E "error:|warning:|compilado|COMPILOU" | sort | uniq | sed "s|$RAIZ/plugin/NeuroLaudo/Sources/||" | head -30; bash "$RUNNER_TEMP/abrir.sh"; sleep 7; frente; }

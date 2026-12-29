@@ -78,7 +78,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var pairShown: ShownPair? {
         didSet {
             guard (pairShown == nil) != (oldValue == nil) else { return }
-            desk?.captureSeriesKeys(pairShown == nil ? nil : { [weak self] step in self?.stepPair(step) })
+            if pairShown == nil { desk?.captureSeriesKeys(nil) } else { desk?.captureSeriesKeys { [weak self] step in self?.stepPair(step) } }
         }
     }
     /// Procura o nível do exame anterior, em segundo plano.
