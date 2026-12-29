@@ -44,11 +44,12 @@ import IsiXPluginKit
         case .callosal?: return try ViewerMeasures.callosalIndex(in: front, lines: chosen)
         case .lesion?:
             var pieces = chosen.map { piece($0, viewer: front) }
-            // O terceiro diâmetro, em outro plano: outra janela do exame ou o MPR.
-            if pieces.count == 2 {
+            // Três diâmetros: dois em um corte e um em outro plano (outra janela do exame ou o MPR), com qualquer deles na frente.
+            if pieces.count < 3 {
                 let others = freshLines(in: viewers.filter { $0.id != front.id }, reconstructions: reconstructions)
                     .filter { other in !pieces.contains { ViewerMeasures.isSame($0, other) } }
-                if others.count == 1 { pieces += others }
+                if pieces.count == 2, others.count == 1 { pieces += others }
+                if pieces.count == 1, others.count == 2, others[0].window == others[1].window, others[0].cut == others[1].cut { pieces = others + pieces }
             }
             return try lesion(pieces, number: lesionNumber)
         case nil:

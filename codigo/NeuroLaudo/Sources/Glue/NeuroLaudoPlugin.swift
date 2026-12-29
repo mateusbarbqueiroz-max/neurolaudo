@@ -301,11 +301,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             togglePanel()
         case .run(let id):
             presenter?.showKeys(for: nil, in: window)
-            afterKey { [weak self, pressed = event.timestamp] in  // MEDIR-TEMPO
-                let begun = ProcessInfo.processInfo.systemUptime  // MEDIR-TEMPO
-                self?.perform(id, viewer: viewer.isOpen ? viewer : nil, window: window)
-                PluginLog.note("tecla \(id): começou em \(Int((begun - pressed) * 1000)) ms, terminou em \(Int((ProcessInfo.processInfo.systemUptime - pressed) * 1000)) ms")  // MEDIR-TEMPO
-            }  // MEDIR-TEMPO
+            afterKey { [weak self] in self?.perform(id, viewer: viewer.isOpen ? viewer : nil, window: window) }
         case .window(let digit):
             presenter?.showKeys(for: nil, in: window)
             guard let preset = NeuroWindowPresets.preset(forDigit: digit) else { return false }
