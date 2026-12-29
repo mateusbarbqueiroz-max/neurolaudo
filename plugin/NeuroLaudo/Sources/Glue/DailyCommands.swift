@@ -55,12 +55,25 @@ extension NeuroLaudoPlugin {
         let study = ReportCommands.study(of: viewer)
         let label = study.flatMap { ReportCommands.examLabel($0, database: try? context?.database()) }
         let note = ReportCommands.aspectsNote(ReportCommands.aspectsDestination(panel: study, front: study), label: label)
-        presenter?.showAspects(for: study, note: note) { [weak self] choice in
-            self?.aspectsChanged(choice, panelStudy: study, label: label) ?? ""
-        }
+        presenter?.showAspects(for: study, note: note, actions: AspectsActions(
+            changed: { [weak self] choice in
+                guard let self else { return "" }
+                return ReportCommands.aspectsNote(self.recordAspects(choice, panelStudy: study), label: label)
+            },
+            sentence: { [weak self] in $0.sentence(for: self?.clinic ?? .standard) },
+            done: { [weak self] choice in
+                guard let self else { return }
+                let destination = self.recordAspects(choice, panelStudy: study), sentence = choice.sentence(for: self.clinic)
+                // Se a pontuação não foi guardada no exame, o aviso diz por quê.
+                var isKept = false
+                if case .study = destination { isKept = true }
+                let text = isKept ? sentence : sentence + "\n" + ReportCommands.aspectsNote(destination, label: label)
+                self.presenter?.show(MeasureOutcome(title: "ASPECTS", text: text, copyText: sentence), in: nil)
+            }))
     }
 
-    private func aspectsChanged(_ choice: AspectsChoice?, panelStudy: String?, label: String?) -> String {
+    /// Guarda a pontuação no exame do painel, se ele ainda for o da frente.
+    private func recordAspects(_ choice: AspectsChoice?, panelStudy: String?) -> ReportCommands.AspectsDestination {
         let front = ReportCommands.study(of: try? context?.frontmostViewer())
         let destination = ReportCommands.aspectsDestination(panel: panelStudy, front: front)
         if case .study(let study) = destination {
@@ -71,7 +84,7 @@ extension NeuroLaudoPlugin {
             }
             refreshPanel()
         }
-        return ReportCommands.aspectsNote(destination, label: label)
+        return destination
     }
 
     func openScales(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
@@ -140,10 +153,11 @@ extension NeuroLaudoPlugin {
         let study = try targetStudy(viewer, try context.database())
         pairShown = nil
         autoOpen.leaveAlone(study)
-        var outcome = try autoOpen.quietly {
+        let exam = try autoOpen.quietly {
             try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study), swap: autoOpen.swap)
-        }.outcome
-        desk?.tile()
+        }
+        var outcome = exam.outcome
+        desk?.tile(focus: exam.focus.map { SeriesPlace(study: study, series: $0) })
         startAtMidline(study)
         if !otherPatients(than: study).isEmpty { outcome.text += " Há outro paciente na tela: J fecha." }
         presenter?.show(outcome, in: nil)
@@ -154,7 +168,8 @@ extension NeuroLaudoPlugin {
     private func startAtMidline(_ viewer: IsiXViewer, _ place: SeriesPlace) {
         guard arrangedStudies.contains(place.study), tracker.seenSeries(of: place.study).contains(place.series),
               startedAtMidline.insert(place.series).inserted, let count = try? viewer.series().sliceCount, count > 4,
-              (try? viewer.currentPosition().slice) == 0, let geometry = try? viewer.geometry(slice: 0),
+              // Mostrada da direita para a esquerda, a série começa no último índice.
+              let slice = try? viewer.currentPosition().slice, slice == 0 || slice == count - 1, let geometry = try? viewer.geometry(slice: 0),
               ImagePlane.of(row: Vec3(geometry.rowDirection), column: Vec3(geometry.columnDirection)) == .sagittal else { return }
         try? viewer.setCurrentSlice(count / 2)
     }
@@ -169,7 +184,7 @@ extension NeuroLaudoPlugin {
     /// O exame aberto foi arrumado sozinho (`exam`) ou acabou de chegar com a leitura já começada (`nil`).
     func arranged(study: String, exam: ArrangedExam?) {
         if let exam {
-            desk?.tile()
+            desk?.tile(focus: exam.focus.map { SeriesPlace(study: study, series: $0) })
             startAtMidline(study)
             // As janelas falam por si: o aviso só diz o que não dá para ver nelas.
             let notes = [priorNote(study), exam.missingText, otherPatients(than: study).isEmpty ? "" : "Há outro paciente na tela: J fecha."]

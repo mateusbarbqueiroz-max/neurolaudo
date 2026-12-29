@@ -103,10 +103,10 @@ import AppKit
         }
     }
 
-    func tile() {
+    func tile(focus: SeriesPlace?) {
         settling?.cancel()
         let windows = shown
-        guard let first = windows.first else { return }
+        guard let first = windows.first(where: { focus != nil && $0.place == focus }) ?? windows.first else { return }
         // Da última para a primeira: a que estava na frente continua na frente, agora por cima da lista de exames.
         for item in windows.reversed() { item.window.orderFront(nil) }
         first.window.makeKeyAndOrderFront(nil)

@@ -158,6 +158,12 @@ final class CompareTests: XCTestCase {
         try t1.setCurrentSlice(0)
         try h.context.stubRun(NeuroLaudoPlugin.Command.protocolAuto, viewer: viewer)
         XCTAssertEqual(try t1.currentPosition().slice, 0, "quem voltou ao primeiro corte foi o usuário")
+        // O IsiX mostra as sagitais da direita para a esquerda: algumas começam no último índice.
+        let reversed = h.addViewer(modality: "MR", study: "hoje", series: "h-t1-gd", description: "t1_mprage_sag_GD")
+        reversed.stubGeometry = sagittal
+        try reversed.setCurrentSlice(39)
+        h.context.stubEmit(.viewerOpened(reversed.id), kind: .viewerOpened)
+        XCTAssertEqual(try reversed.currentPosition().slice, 20)
         }
     }
 }

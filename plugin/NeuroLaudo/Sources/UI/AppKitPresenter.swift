@@ -52,12 +52,12 @@ import AppKit
         panel.show(start, onDone: onDone)
     }
 
-    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String) {
+    func showAspects(for study: String?, note: String, actions: AspectsActions) {
         if aspectsPanel == nil { aspectsPanel = AspectsPanelController() }
+        aspectsPanel?.actions = actions
         // Outro exame, ou nenhum identificado: começa do zero.
-        if study == nil || study != aspectsStudy { aspectsPanel?.reset() }
+        if study == nil || study != aspectsStudy { aspectsPanel?.reset() } else { aspectsPanel?.update() }
         aspectsStudy = study
-        aspectsPanel?.onChange = onChange
         aspectsPanel?.note = note
         aspectsPanel?.window?.makeKeyAndOrderFront(nil)
     }
@@ -156,9 +156,7 @@ import AppKit
     private let scoreLabel = NSTextField(labelWithString: "ASPECTS 10")
     private let sentenceLabel = NSTextField(wrappingLabelWithString: "")
     private let noteLabel = NSTextField(wrappingLabelWithString: "")
-    /// Avisado a cada mudança feita pelo usuário (o que foi marcado) e quando ele limpa o painel (`nil`);
-    /// devolve o aviso a mostrar (para que exame foi a pontuação, ou por que não foi guardada).
-    var onChange: (@MainActor @Sendable (AspectsChoice?) -> String)?
+    var actions: AspectsActions?
 
     /// O aviso embaixo do painel.
     var note: String {
@@ -171,8 +169,7 @@ import AppKit
         super.init(window: panel)
         buildContent(in: panel)
         update()
-        panel.center()
-        panel.setFrameAutosaveName("NeuroLaudoASPECTS")
+        panel.settle(name: "NeuroLaudoASPECTS")
         panel.onKey = { [weak self] letter, code in self?.key(letter, code) ?? false }
     }
 
@@ -204,12 +201,18 @@ import AppKit
         columns.spacing = 24
 
         scoreLabel.font = NSFont.boldSystemFont(ofSize: 20)
-        sentenceLabel.preferredMaxLayoutWidth = 400
+        for label in [sentenceLabel, noteLabel] {
+            label.preferredMaxLayoutWidth = 500
+            // Altura fixa: o texto muda de tamanho e o painel não pode pular.
+            label.translatesAutoresizingMaskIntoConstraints = false
+            label.widthAnchor.constraint(equalToConstant: 500).isActive = true
+            label.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        }
         sentenceLabel.isSelectable = true
-        noteLabel.preferredMaxLayoutWidth = 400
         noteLabel.textColor = .secondaryLabelColor
 
-        let copyButton = NSButton(title: "Copiar frase", target: self, action: #selector(copySentence(_:)))
+        let copyButton = NSButton(title: "Copiar e fechar", target: self, action: #selector(finish(_:)))
+        copyButton.keyEquivalent = "\r"
         let clearButton = NSButton(title: "Limpar", target: self, action: #selector(clear(_:)))
         let buttons = NSStackView(views: [copyButton, clearButton])
         buttons.orientation = .horizontal
@@ -232,7 +235,7 @@ import AppKit
 
     private func key(_ letter: String, _ code: UInt16) -> Bool {
         if code == KeyPanel.Code.escape { close(); return true }
-        if KeyPanel.Code.enter.contains(code) { copySentence(nil); close(); return true }
+        if KeyPanel.Code.enter.contains(code) { finish(nil); return true }
         if letter == "d" || letter == "e" {
             sidePopup.selectItem(at: letter == "d" ? 0 : 1)
         } else if let region = Self.regionKeys[letter], let box = boxes.first(where: { $0.code == region })?.button {
@@ -252,9 +255,11 @@ import AppKit
         sidePopup.indexOfSelectedItem == 1 ? .left : .right
     }
 
-    private func update() {
+    private var choice: AspectsChoice { AspectsChoice(affected: affected, side: side) }
+
+    func update() {
         scoreLabel.stringValue = "ASPECTS \(10 - affected.count)"
-        sentenceLabel.stringValue = (try? Aspects.summary(affected: affected, side: side)) ?? ""
+        sentenceLabel.stringValue = actions?.sentence(choice) ?? choice.sentence
     }
 
     /// Volta ao começo sem avisar ninguém: outro exame.
@@ -266,17 +271,17 @@ import AppKit
 
     @objc private func changed(_ sender: Any?) {
         update()
-        if let onChange { note = onChange(AspectsChoice(affected: affected, side: side)) }
+        if let actions { note = actions.changed(choice) }
     }
 
-    @objc private func copySentence(_ sender: Any?) {
-        AppKitPresenter.copy(sentenceLabel.stringValue)
-        if let onChange { note = onChange(AspectsChoice(affected: affected, side: side)) }
+    @objc private func finish(_ sender: Any?) {
+        close()
+        actions?.done(choice)
     }
 
     @objc private func clear(_ sender: Any?) {
         reset()
-        if let onChange { note = onChange(nil) }
+        if let actions { note = actions.changed(nil) }
     }
 }
 #endif

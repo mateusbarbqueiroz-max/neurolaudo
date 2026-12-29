@@ -56,4 +56,5 @@ struct AspectsChoice: Equatable, Sendable {
 
     var sentence: String { (try? Aspects.summary(affected: affected, side: side)) ?? "" }
     var styled: [ClinicStyle: String] { (try? ClinicPhrases.aspects(affected: affected, side: side)) ?? [:] }
+    func sentence(for style: ClinicStyle) -> String { styled[style] ?? sentence }
 }

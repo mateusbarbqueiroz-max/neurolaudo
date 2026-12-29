@@ -1,0 +1,277 @@
+import XCTest
+import IsiXPluginKit
+@testable import NeuroLaudo
+
+/// O dia de laudo: teclas, painel, concluir o exame, técnica e outros pacientes na tela.
+final class DailyTests: XCTestCase {
+    private typealias Command = NeuroLaudoPlugin.Command
+
+    private func onMain(_ body: @MainActor (Harness) throws -> Void) throws {
+        try MainActor.assumeIsolated {
+            let h = try Harness()
+            h.loadStudies()
+            // O IsiX abre só o que se pede: as janelas de cada teste são as que ele abriu.
+            h.settings.set(false, forKey: AutoOpen.settingsKey)
+            try body(h)
+        }
+    }
+
+    @MainActor private func open(_ h: Harness, _ series: String...) throws {
+        for uid in series { _ = try h.context.stubDatabase.openViewer(forSeries: uid) }
+    }
+
+    @MainActor private func viewer(_ h: Harness, _ series: String) throws -> IsiXViewer {
+        try XCTUnwrap(h.context.stubViewers.first { $0.stubSeries.seriesInstanceUID == series })
+    }
+
+    @MainActor private func onScreen(_ h: Harness) -> [String] { h.context.stubViewers.compactMap(\.stubSeries.seriesInstanceUID) }
+
+    private let all = ["s1-t1", "s1-flair", "s1-dwi", "s1-adc"]
+
+    // MARK: concluir
+
+    func testFinishWarnsOnceAboutSeriesNeverOpened() throws {
+        try onMain { h in
+        try open(h, "s1-flair", "s1-dwi")
+        let front = try viewer(h, "s1-flair")
+        let warning = try h.problem(Command.finish, viewer: front)
+        XCTAssertTrue(warning.contains("t1_mprage_sag_p2_iso"), warning)
+        XCTAssertTrue(warning.contains("ADC"), warning)
+        XCTAssertFalse(warning.contains("localizer"), "o localizador não precisa ser aberto")
+        XCTAssertEqual(onScreen(h).count, 2, "nada fecha no primeiro X")
+        XCTAssertEqual(h.plugin.dayCount?.today, 0)
+        // Passou o tempo da confirmação: avisa de novo.
+        h.advance(NeuroLaudoPlugin.finishConfirmSeconds + 1)
+        _ = try h.problem(Command.finish, viewer: front)
+        h.advance(3)
+        try h.context.stubRun(Command.finish, viewer: front)
+        XCTAssertTrue(onScreen(h).isEmpty)
+        XCTAssertEqual(h.plugin.dayCount?.today, 1)
+        }
+    }
+
+    func testFinishGoesStraightWhenEverythingWasSeen() throws {
+        try onMain { h in
+        // Todas passaram pela tela, mesmo na mesma janela.
+        try open(h, "s1-t1")
+        let window = try viewer(h, "s1-t1")
+        for uid in all { h.replace(window, series: uid, study: "study-1") }
+        try h.context.stubRun(Command.finish, viewer: window)
+        XCTAssertEqual(h.presenter.shown.last?.title, "Exame concluído")
+        XCTAssertEqual(h.desk.requests.suffix(2), [.close(["study-1"]), .previousApp], "fecha e volta ao programa do laudo")
+        }
+    }
+
+    func testFinishClosesThePriorOfThePatientButNotOtherPatients() throws {
+        try onMain { h in
+        try open(h, "s1-t1", "s1-flair", "s1-dwi", "s1-adc", "s0-flair", "o-flair")
+        try h.context.stubRun(Command.finish, viewer: try viewer(h, "s1-t1"))
+        XCTAssertEqual(onScreen(h), ["o-flair"])
+        }
+    }
+
+    func testFinishCopiesOnlySentencesStillNotCopied() throws {
+        try onMain { h in
+        try open(h, "s1-t1", "s1-flair", "s1-dwi", "s1-adc")
+        let front = try viewer(h, "s1-flair")
+        h.addLine(front, 40, 200, 160, 200, slice: 0)
+        h.addLine(front, 80, 180, 122, 180, slice: 0)
+        try h.context.stubRun(Command.evans, viewer: front)
+        try h.context.stubRun(Command.reportText, viewer: front)
+        let copied = h.presenter.copied.count
+        try h.context.stubRun(Command.finish, viewer: front)
+        XCTAssertEqual(h.presenter.copied.count, copied, "F já copiou tudo: o que o usuário copiou depois não se perde")
+
+        try open(h, "s1-t1")
+        let again = try viewer(h, "s1-t1")
+        h.addLine(again, 40, 200, 160, 200, slice: 0)
+        h.addLine(again, 80, 180, 122, 180, slice: 0)
+        try h.context.stubRun(Command.evans, viewer: again)
+        try h.context.stubRun(Command.finish, viewer: again)
+        XCTAssertEqual(h.presenter.copied.last, h.plugin.reports.book(for: "study-1")?.text(for: .dfStar))
+        XCTAssertEqual(h.plugin.dayCount?.today, 1, "o mesmo exame conta uma vez")
+        }
+    }
+
+    func testDayCountStartsOverTheNextDay() throws {
+        try onMain { h in
+        var clock = Date(timeIntervalSince1970: 1_000_000)
+        let count = DayCount(store: h.settings, now: { clock })
+        count.add()
+        count.add()
+        XCTAssertEqual(count.today, 2)
+        clock = clock.addingTimeInterval(86_400)
+        XCTAssertEqual(count.today, 0)
+        count.add()
+        XCTAssertEqual(count.today, 1)
+        }
+    }
+
+    // MARK: outros pacientes
+
+    func testJClosesOnlyOtherPatients() throws {
+        try onMain { h in
+        try open(h, "o-flair", "s0-flair", "s1-flair")
+        XCTAssertTrue(h.context.stubPress("j", viewer: try viewer(h, "s1-flair")))
+        XCTAssertEqual(onScreen(h), ["s0-flair", "s1-flair"], "o anterior do mesmo paciente fica")
+        XCTAssertTrue(h.context.stubPress("j", viewer: try viewer(h, "s1-flair")))
+        XCTAssertEqual(h.presenter.shown.last?.text, "Só este paciente está na tela.")
+        }
+    }
+
+    func testPatientsWithoutIdentificationAreNeverTakenAsTheSame() throws {
+        try onMain { h in
+        h.context.stubDatabase.stubStudies = [IsiXStudy(stubUID: "study-1", patientID: "", studyDate: nil, modalities: ["MR"]),
+                                              IsiXStudy(stubUID: "other", patientID: nil, studyDate: nil, modalities: ["MR"])]
+        try open(h, "o-flair", "s1-flair")
+        XCTAssertEqual(h.plugin.otherPatients(than: "study-1"), ["other"])
+        }
+    }
+
+    // MARK: K
+
+    func testKBringsTheRestInSteps() throws {
+        try onMain { h in
+        try open(h, "s1-flair")
+        let front = try viewer(h, "s1-flair")
+        XCTAssertTrue(h.context.stubPress("k", viewer: front))
+        XCTAssertEqual(Set(onScreen(h)), Set(all))
+        XCTAssertTrue(h.context.stubPress("k", viewer: front))
+        XCTAssertEqual(h.presenter.shown.last?.text, "Todas as séries deste exame já foram abertas.")
+        }
+    }
+
+    // MARK: técnica
+
+    func testTechniqueCopiesBothLinesInTheClinicFormat() throws {
+        try onMain { h in
+        h.context.stubDatabase.stubStudies = h.context.stubDatabase.stubStudies.map {
+            IsiXStudy(stubUID: $0.studyInstanceUID, patientID: $0.patientID, studyDescription: "RM ENCEFALO", studyDate: $0.studyDate, modalities: $0.modalities)
+        }
+        try open(h, "s1-flair")
+        let front = try viewer(h, "s1-flair")
+        // T sozinho é uma ferramenta do IsiX; depois de N, é a técnica.
+        XCTAssertFalse(h.context.stubPress("t", viewer: front))
+        XCTAssertTrue(h.context.stubPress("n", viewer: front))
+        XCTAssertTrue(h.presenter.keysShown)
+        XCTAssertTrue(h.context.stubPress("t", viewer: front))
+        XCTAssertFalse(h.presenter.keysShown)
+        let star = try XCTUnwrap(h.presenter.copied.last)
+        XCTAssertTrue(star.hasPrefix("TÉCNICA:\n\n"), star)
+        XCTAssertTrue(star.contains("\n\nEXAMES ANTERIORES:\n\nRessonância magnética do encéfalo do dia "), star)
+        try h.context.stubRun(Command.clinicToggle)
+        try h.context.stubRun(Command.technique, viewer: front)
+        let sabin = try XCTUnwrap(h.presenter.copied.last)
+        XCTAssertTrue(sabin.hasPrefix("Técnica: "), sabin)
+        XCTAssertTrue(sabin.contains("\nExame comparativo: "), sabin)
+        }
+    }
+
+    // MARK: teclas
+
+    func testLetterTheUserGaveToIsiXStaysWithIsiX() throws {
+        try onMain { h in
+        try open(h, "s1-flair")
+        h.desk.takenKeys = ["j"]
+        XCTAssertFalse(h.context.stubPress("j", viewer: try viewer(h, "s1-flair")))
+        XCTAssertTrue(h.context.stubPress("n", viewer: try viewer(h, "s1-flair")))
+        XCTAssertTrue(h.context.stubPress("j", viewer: try viewer(h, "s1-flair")), "N J continua valendo")
+        }
+    }
+
+    func testHeldKeyRunsTheCommandOnce() throws {
+        try onMain { h in
+        try open(h, "s1-flair")
+        let front = try viewer(h, "s1-flair")
+        XCTAssertTrue(h.context.stubPress("j", code: 38, viewer: front, at: 10))
+        XCTAssertTrue(h.context.stubPress("j", code: 38, viewer: front, at: 10.05), "repetição: não segue para o IsiX")
+        XCTAssertTrue(h.context.stubPress("j", code: 38, viewer: front, at: 10.13))
+        XCTAssertEqual(h.presenter.shown.count, 1)
+        XCTAssertTrue(h.context.stubPress("j", code: 38, viewer: front, at: 11))
+        XCTAssertEqual(h.presenter.shown.count, 2)
+        // Uma tecla do IsiX que se repete (rolar com a seta) continua toda dele.
+        for step in 0..<5 { XCTAssertFalse(h.context.stubPress("", code: 124, viewer: front, at: 12 + Double(step) * 0.03)) }
+        }
+    }
+
+    func testDigitsOnCTAreAChoice() throws {
+        try onMain { h in
+        let head = h.addViewer()
+        XCTAssertTrue(h.context.stubPress("4", code: 21, viewer: head))
+        XCTAssertEqual(head.stubWindowLevel, IsiXWindowLevel(center: 600, width: 2800))
+        let brain = h.addViewer(modality: "MR", study: "study-0", series: "rm")
+        XCTAssertFalse(h.context.stubPress("4", code: 21, viewer: brain), "na RM os números são do IsiX")
+        h.plugin.toggleOption(Command.digitsToggle, window: nil)
+        XCTAssertFalse(h.context.stubPress("2", code: 19, viewer: head))
+        XCTAssertTrue(h.context.stubPress("2", code: 19, modifiers: [.control, .option], viewer: head), "⌃⌥2 vale sempre")
+        }
+    }
+
+    // MARK: ASPECTS
+
+    func testAspectsEnterCopiesTheClinicSentence() throws {
+        try onMain { h in
+        try open(h, "s1-dwi")
+        try h.context.stubRun(Command.aspects, viewer: try viewer(h, "s1-dwi"))
+        let actions = try XCTUnwrap(h.presenter.aspectsActions), choice = AspectsChoice(affected: ["M1", "C"], side: .left)
+        let sentence = "ASPECTS: 8 (território da artéria cerebral média esquerda; acometimento de: C, M1)."
+        XCTAssertEqual(actions.sentence(choice), sentence)
+        actions.done(choice)
+        XCTAssertEqual(h.presenter.copied.last, sentence)
+        XCTAssertEqual(h.presenter.shown.last?.text, sentence)
+        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.text(for: .dfStar), sentence)
+        // Com outro exame na frente, copia mas avisa que não guardou.
+        try open(h, "o-flair")
+        actions.done(choice)
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.text).contains("A janela da frente é de outro exame"))
+        }
+    }
+
+    // MARK: painel
+
+    func testPanelShowsCopiesAndRemovesSentences() throws {
+        try onMain { h in
+        try open(h, "s1-flair")
+        let front = try viewer(h, "s1-flair")
+        h.addLine(front, 40, 200, 160, 200, slice: 0)
+        h.addLine(front, 80, 180, 122, 180, slice: 0)
+        XCTAssertTrue(h.context.stubPress("n", viewer: front))
+        XCTAssertTrue(h.context.stubPress("n", viewer: front))
+        XCTAssertNotNil(h.presenter.panel)
+        try h.context.stubRun(Command.evans, viewer: front)
+        let state = h.plugin.panelState()
+        XCTAssertEqual(state.lines.map(\.label), ["Técnica", "Exame anterior", "Evans"])
+        XCTAssertEqual(state.lines.map(\.isRemovable), [false, false, true])
+        XCTAssertEqual(state.unopened, ["t1_mprage_sag_p2_iso", "ep2d_diff_3scan_trace_p2", "ep2d_diff_3scan_trace_p2_ADC"])
+        XCTAssertEqual(state.otherPatients, 0)
+        let actions = try XCTUnwrap(h.presenter.panelActions), evans = try XCTUnwrap(state.lines.last)
+        actions.copyLine(evans.id)
+        XCTAssertEqual(h.presenter.copied.last, evans.text)
+        actions.removeLine(evans.id)
+        XCTAssertEqual(h.plugin.panelState().lines.count, 2)
+        }
+    }
+
+    func testPanelComesBackIfItWasLeftOpen() throws {
+        try onMain { h in
+        try open(h, "s1-flair")
+        try h.context.stubRun(Command.panel)
+        XCTAssertEqual(h.settings.bool(forKey: NeuroLaudoPlugin.panelOpenKey), true)
+        h.presenter.hidePanel()     // o IsiX foi fechado com o painel aberto
+        try open(h, "s1-dwi")
+        XCTAssertNotNil(h.presenter.panel)
+        // Fechado pelo botão dele: não volta sozinho.
+        h.presenter.panelActions?.closed()
+        h.presenter.hidePanel()
+        try open(h, "s1-adc")
+        XCTAssertNil(h.presenter.panel)
+        }
+    }
+
+    func testPanelCountsOtherPatients() throws {
+        try onMain { h in
+        try open(h, "o-flair", "s1-flair")
+        XCTAssertEqual(h.plugin.panelState().otherPatients, 1)
+        }
+    }
+}

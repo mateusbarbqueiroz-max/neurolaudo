@@ -50,6 +50,16 @@ struct PanelActions: Sendable {
     var closed: @MainActor @Sendable () -> Void
 }
 
+/// O que o painel do ASPECTS pede ao complemento.
+struct AspectsActions: Sendable {
+    /// A marcação mudou (`nil`: o painel foi limpo). Devolve o novo aviso: para que exame foi a pontuação, ou por que não foi guardada.
+    var changed: @MainActor @Sendable (AspectsChoice?) -> String
+    /// A frase no formato da clínica.
+    var sentence: @MainActor @Sendable (AspectsChoice) -> String
+    /// O usuário terminou: a frase é copiada.
+    var done: @MainActor @Sendable (AspectsChoice) -> Void
+}
+
 /// O que o complemento mostra ao usuário.
 @MainActor protocol Presenting: AnyObject {
     /// Mostra um resultado do jeito que ele pede (`outcome.style`) e copia o que ele manda copiar.
@@ -59,9 +69,7 @@ struct PanelActions: Sendable {
     /// Copia um texto sem mostrar nada.
     func copy(_ text: String)
     /// Abre o painel do ASPECTS do exame `study`, com o aviso `note` (para que exame vai a pontuação).
-    /// `onChange` recebe o que foi marcado a cada mudança do usuário, ou `nil` quando ele limpa o painel, e devolve
-    /// o novo aviso.
-    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String)
+    func showAspects(for study: String?, note: String, actions: AspectsActions)
     /// Abre o painel das escalas visuais com as notas já dadas; `onDone` recebe as notas quando o usuário termina.
     func askScales(_ scales: VisualScales, in window: NSWindow?, onDone: @escaping @MainActor @Sendable (VisualScales) -> Void)
     /// Mostra as letras dos comandos enquanto a próxima tecla é esperada; `nil` esconde.
@@ -84,7 +92,8 @@ struct PanelActions: Sendable {
     var aspectsStudy: String?
     var aspectsNote: String?
     /// O que o painel do ASPECTS chamaria; os testes o chamam no lugar do usuário.
-    var aspectsChange: (@MainActor @Sendable (AspectsChoice?) -> String)?
+    var aspectsActions: AspectsActions?
+    var aspectsChange: (@MainActor @Sendable (AspectsChoice?) -> String)? { aspectsActions?.changed }
     /// As notas que o usuário daria; `nil`: ele fecha o painel sem terminar.
     var scalesAnswer: VisualScales?
     var scalesShown: VisualScales?
@@ -103,11 +112,11 @@ struct PanelActions: Sendable {
 
     func copy(_ text: String) { copied.append(text) }
 
-    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String) {
+    func showAspects(for study: String?, note: String, actions: AspectsActions) {
         aspectsRequests += 1
         aspectsStudy = study
         aspectsNote = note
-        aspectsChange = onChange
+        aspectsActions = actions
     }
 
     func askScales(_ scales: VisualScales, in window: NSWindow?, onDone: @escaping @MainActor @Sendable (VisualScales) -> Void) {
@@ -145,8 +154,8 @@ struct ShownPair {
 
 /// O que o complemento pede às janelas do IsiX e o kit não oferece. Usa os comandos de menu do próprio IsiX.
 @MainActor protocol DeskManaging: AnyObject {
-    /// Janela › Janelas do visualizador 2D lado a lado.
-    func tile()
+    /// Janela › Janelas do visualizador 2D lado a lado. A janela de `focus` fica ativa; sem ela, a que já estava na frente.
+    func tile(focus: SeriesPlace?)
     /// Guarda onde está cada janela de imagens, a série e o zoom dela.
     func keepLayout()
     /// Põe as janelas como em `keepLayout`. Falso se alguma janela apareceu depois ou se não há o que repor.
@@ -171,6 +180,10 @@ struct ShownPair {
     var isDatabaseInFront: Bool { get }
 }
 
+extension DeskManaging {
+    func tile() { tile(focus: nil) }
+}
+
 @MainActor final class SilentDesk: DeskManaging {
     enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), swap(SeriesPlace, String), lock, close(Set<String>), previousApp }
     var requests: [Request] = []
@@ -181,7 +194,12 @@ struct ShownPair {
     /// Chamado ao trocar a série de uma janela; responde se conseguiu.
     var onSwap: ((SeriesPlace, String) -> Bool)?
 
-    func tile() { requests.append(.tile) }
+    func tile(focus: SeriesPlace?) {
+        requests.append(.tile)
+        self.focus = focus
+    }
+
+    var focus: SeriesPlace?
     func keepLayout() { requests.append(.keep) }
     func restoreLayout() -> Bool { requests.append(.restore); return true }
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pair(current, prior)); return true }

@@ -1134,10 +1134,10 @@ public struct IsiXMPRSnapshot: Sendable {
     /// Só do stub: aperta uma tecla sobre a imagem; verdadeiro se o complemento ficou com ela.
     @discardableResult
     public func stubPress(_ characters: String, code: UInt16 = 0, modifiers: NSEvent.ModifierFlags = [],
-                          viewer: IsiXViewer? = nil) -> Bool {
+                          viewer: IsiXViewer? = nil, at timestamp: TimeInterval = 0) -> Bool {
         guard let target = viewer ?? stubViewers.last else { return false }
         let event = IsiXViewerInput(kind: .keyDown, viewerID: target.id, position: IsiXSlicePosition(slice: 0, phase: 0),
-                                    location: IsiXPixelPoint(x: 0, y: 0), modifierFlags: modifiers,
+                                    location: IsiXPixelPoint(x: 0, y: 0), modifierFlags: modifiers, timestamp: timestamp,
                                     characters: characters, keyCode: code)
         return stubInputHandlers.contains { $0.kinds.contains(.keyDown) && $0.handler(event) }
     }
