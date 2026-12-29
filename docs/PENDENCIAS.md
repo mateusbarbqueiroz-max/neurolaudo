@@ -100,7 +100,8 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
   - as teclas ⌃⌥ podem valer com o cursor no Laudite, sem clicar na imagem (opção do painel, desligada de fábrica);
   - N P abre o próximo por laudar da lista;
   - com a busca automática do IsiX ligada, os exames que chegam ficam na lista, e nenhum se abre sozinho.
-  Conferido em Linux (346 testes do complemento) e à mão dentro do IsiX no servidor. Em 15 exames seguidos só pelo teclado,
+  Conferido em Linux (346 testes do complemento), no teste completo dentro do IsiX 6.2.2 (29/12, Mac Intel do GitHub, versão
+  publicada: 26 de 26 conferências) e à mão. Em 15 exames seguidos só pelo teclado,
   cada um abriu arrumado em 2 a 4,5 s, o anterior entrou ao lado em 1 a 2 s e concluir levou menos de 1 s, sem janela
   esquecida nem memória crescendo (Apple Silicon, exames pequenos). Exames de tamanho real em um Mac Intel virtual, bem mais
   lento: `docs/ANALISE-PLANTAO.md`. ASPECTS com os dois exames na tela: a nota vai para o exame atual, como o painel diz.
