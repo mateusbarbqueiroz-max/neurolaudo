@@ -275,6 +275,8 @@ plano dá as três medidas e o volume.
 - **Ficou ruim?** Apague as linhas, desenhe outras no mesmo lugar e aperte **G**: a medida nova toma o lugar da antiga no
   texto, e o aviso diz qual saiu. Apagar sem medir de novo não tira a frase: para isso, o **✕** ao lado dela no painel.
 - **Mediu em separado o que era uma lesão só?** Selecione as linhas e aperte **G**.
+- **Tomou por lesão o que era outra medida?** Use a letra dela, com as linhas todas desenhadas (**N I** Evans, **N H**
+  hematoma, **N M** linha média, **N C** corpo caloso): a frase da lesão sai do texto.
 
 **Com o exame anterior ao lado (U)**, meça a lesão nos dois e aperte **G** uma vez: a frase sai com o valor de
 hoje e o de antes ("Lesão: medindo 2,6 x 2,0 cm. No exame de 10/01/2026: 2,3 x 1,9 cm.").

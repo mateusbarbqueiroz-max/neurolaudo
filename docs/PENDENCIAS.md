@@ -80,7 +80,7 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
   - G de novo sobre a mesma lesão completa a medida (o segundo eixo, a altura em outro plano) ou a troca, se foi apagada e
     refeita no mesmo lugar. Antes, virava "Lesão 2" e a frase antiga ficava no texto. Linhas medidas em separado e
     selecionadas juntas valem como uma medida só.
-  Conferido em Linux (385 testes do complemento) e à mão no IsiX 6.2.2 em português, com o mouse, em exames sintéticos (29/12,
+  Conferido em Linux (386 testes do complemento) e à mão no IsiX 6.2.2 em português, com o mouse, em exames sintéticos (29/12,
   Mac Intel e Apple Silicon do GitHub): no 2D e no MPR o valor foi o mesmo que o IsiX mostra, arredondado. No MPR, os eixos
   prendem o clique do vértice: dois cliques no coronal o ampliam sem eles. Falta o uso em exame real.
 - Plantão simulado e melhorias do dia a dia (28 e 29/12/2026), a pedido do usuário: o Claude usou o IsiX 6.2.2 em

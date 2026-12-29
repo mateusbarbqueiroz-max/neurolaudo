@@ -204,6 +204,29 @@ final class MeasureTests: XCTestCase {
         }
     }
 
+    /// G cedo demais. Só com a linha média, ele espera o ponto do septo; a primeira linha do Evans vira lesão, e a letra da medida
+    /// corrige: as linhas mudam de nome e a frase da lesão sai.
+    func testAnEarlyGIsCorrectedByTheLetterOfTheMeasure() throws {
+        try onMain { h in
+        @MainActor func kinds() -> [ReportEntry.Kind] { h.plugin.reports.book(for: "study-1")?.ordered.map(\.kind) ?? [] }
+        let viewer = h.addViewer()
+        h.addLine(viewer, 100, 20, 100, 180)
+        press(h, "g", viewer)
+        XCTAssertEqual(kinds(), [])
+        h.addPoint(viewer, 106, 100)
+        press(h, "g", viewer)
+        XCTAssertEqual(kinds(), [.midline])
+        viewer.stubROIs = []
+        h.addLine(viewer, 60, 60, 105, 60)
+        press(h, "g", viewer)
+        XCTAssertEqual(Set(kinds()), [.midline, .lesion])
+        h.addLine(viewer, 30, 90, 165, 90)
+        press(h, "ni", viewer)
+        XCTAssertEqual(Set(kinds()), [.midline, .evans])
+        XCTAssertEqual(viewer.stubROIs.map(\.name), ["Cornos frontais", "Crânio (interno)"])
+        }
+    }
+
     /// Linhas já medidas em separado e selecionadas juntas: valem como novas, e as frases antigas saem.
     func testSelectedLinesAreMeasuredTogether() throws {
         try onMain { h in
