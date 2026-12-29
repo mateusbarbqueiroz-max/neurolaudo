@@ -35,6 +35,10 @@ import AppKit
     private var copiedReset: Task<Void, Never>?
 
     var isVisible: Bool { panel.isVisible }
+    var frame: CGRect { panel.frame }
+    /// A última posição em que as imagens foram arrumadas ao lado dele.
+    private var side: CGFloat?
+    private var moving: Task<Void, Never>?
 
     override init() {
         panel = NSPanel(contentRect: NSRect(x: 40, y: 200, width: Self.width, height: 500),
@@ -64,9 +68,22 @@ import AppKit
 
     func windowWillClose(_ notification: Notification) { actions?.closed() }
 
+    /// O macOS avisa a cada passo do arrasto; só o lugar em que o usuário soltou o painel conta. Mudar de altura não importa.
+    func windowDidMove(_ notification: Notification) {
+        guard panel.isVisible, panel.frame.minX != side else { return }
+        moving?.cancel()
+        moving = Task { @MainActor [weak self] in
+            repeat { try? await Task.sleep(nanoseconds: 300_000_000) } while !Task.isCancelled && NSEvent.pressedMouseButtons != 0
+            guard !Task.isCancelled, let self, self.panel.isVisible else { return }
+            self.side = self.panel.frame.minX
+            self.actions?.moved()
+        }
+    }
+
     func show(_ state: PanelState, actions: PanelActions) {
         self.actions = actions
         update(state)
+        side = panel.frame.minX
         panel.orderFrontRegardless()
     }
 

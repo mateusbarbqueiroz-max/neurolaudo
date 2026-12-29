@@ -313,9 +313,22 @@ enum PriorStudies {
         return newest(newer).map { ($0, front) }
     }
 
+    /// Dos outros exames do paciente que estão na tela, os que ainda pedem laudo: os do mesmo dia que não são o anterior deste
+    /// (cervical e encéfalo, TC e angio-TC) e os mais novos. Os mais antigos vieram só para consulta.
+    static func pending(besides study: StudyInfo, among others: [StudyInfo]) -> [StudyInfo] {
+        let priors = Set(comparable(to: study, among: others).filter { isBefore($0, study) }.map(\.uid))
+        return others.filter { other in
+            guard other.uid != study.uid, !priors.contains(other.uid), let date = study.date, let its = other.date else { return false }
+            return its > date || Calendar.current.isDate(its, inSameDayAs: date)
+        }
+    }
+
+    /// Dois exames com menos de uma hora entre eles são da mesma sessão (sem e com contraste, por exemplo): nenhum é o anterior.
+    private static let sessionSeconds: TimeInterval = 3_600
+
     private static func isBefore(_ one: StudyInfo, _ other: StudyInfo) -> Bool {
         guard let first = one.date, let second = other.date else { return false }
-        return first < second
+        return second.timeIntervalSince(first) >= sessionSeconds
     }
 
     private static func newest(_ studies: [StudyInfo]) -> StudyInfo? {
@@ -328,14 +341,9 @@ enum PriorStudies {
         return sameRegion(as: study, among: all).filter { wanted.isEmpty || !wanted.isDisjoint(with: $0.modalities.map { $0.uppercased() }) }
     }
 
-    /// A coluna do mês passado não serve para o encéfalo de hoje. Sem nome reconhecível, a região não decide.
+    /// A coluna do mês passado não serve para o encéfalo de hoje, nem a cervical para a lombar.
     private static func sameRegion(as study: StudyInfo, among all: [StudyInfo]) -> [StudyInfo] {
-        let regions = Set(StudyRegion.found(in: study.description ?? ""))
-        return all.filter { other in
-            guard other.uid != study.uid else { return false }
-            let others = Set(StudyRegion.found(in: other.description ?? ""))
-            return regions.isEmpty || others.isEmpty || !regions.isDisjoint(with: others)
-        }
+        all.filter { $0.uid != study.uid && StudyRegion.canMatch(study.description ?? "", $0.description ?? "") }
     }
 
     /// A linha de exames anteriores do laudo, no formato de cada clínica.

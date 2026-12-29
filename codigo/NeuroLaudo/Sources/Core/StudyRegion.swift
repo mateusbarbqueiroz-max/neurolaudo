@@ -24,22 +24,53 @@ enum StudyRegion: String, CaseIterable, Sendable {
         (.sella, ["SELA", "SELLA", "SELLAR", "TURCICA", "TURCA", "HIPOFISE", "HIPOFISARIA", "PITUITARY"]),
         (.ears, ["MASTOIDE", "MASTOIDES", "MASTOID", "OUVIDO", "OUVIDOS", "ORELHA", "ORELHAS", "EAR", "EARS", "IAC", "IAM", "CAI"]),
         (.orbits, ["ORBITA", "ORBITAS", "ORBIT", "ORBITS"]),
-        (.face, ["FACE", "FACIAL", "SEIOS", "PARANASAIS", "PARANASAL", "SINUS", "SINUSES", "MANDIBULA", "MAXILA", "ATM", "ATMS", "TMJ"]),
+        (.face, ["FACE", "FACIAL", "SEIOS", "PARANASAIS", "PARANASAL", "SINUS", "SINUSES", "MANDIBULA", "MAXILA", "ATM", "ATMS", "TMJ",
+                 "TEMPOROMANDIBULAR", "TEMPOROMANDIBULARES", "DENTAL", "DENTASCAN"]),
         (.neck, ["PESCOCO", "NECK", "LARINGE", "TIREOIDE"]),
         (.spine, ["COLUNA", "COLUNAS", "SPINE", "CSPINE", "TSPINE", "LSPINE", "SSPINE", "CERVICAL", "TORACICA", "DORSAL", "LOMBAR", "LUMBAR",
-                  "THORACIC", "LOMBOSSACRA", "LOMBOSACRA", "LOMBO", "SACRO", "SACRA", "COCCIX", "MEDULA"]),
-        (.brain, ["CRANIO", "ENCEFALO", "CEREBRO", "CEREBRAL", "CRANIOENCEFALICA", "CRANIOENCEFALICO", "BRAIN", "HEAD", "SKULL", "CABECA", "AVC", "STROKE"]),
+                  "THORACIC", "LOMBOSSACRA", "LOMBOSACRA", "LOMBO", "SACRO", "SACRA", "COCCIX", "MEDULA",
+                  "CRANIOCERVICAL", "CRANIOVERTEBRAL"]),
+        (.brain, ["CRANIO", "ENCEFALO", "CEREBRO", "CEREBRAL", "CRANIOENCEFALICA", "CRANIOENCEFALICO", "BRAIN", "HEAD", "SKULL", "CABECA", "AVC", "STROKE",
+                  "ESPECTROSCOPIA", "TRATOGRAFIA", "LIQUORICO", "CORTICAL"]),
     ]
     private static let examNouns: Set<String> = ["RM", "RNM", "MR", "MRI", "TC", "TAC", "CT", "RESSONANCIA", "TOMOGRAFIA"]
     private static let angioWords: Set<String> = ["MRA", "CTA", "MRV", "CTV", "ARM", "ATC", "VENOGRAFIA"]
     private static let boneWords: Set<String> = ["OSSO", "OSSOS", "BONE", "BONES"]
     private static let temporalWords: Set<String> = ["TEMPORAL", "TEMPORAIS"]
+    private static let spineNouns: Set<String> = ["COLUNA", "COLUNAS", "SPINE", "CSPINE", "TSPINE", "LSPINE", "SSPINE", "MEDULA"]
+
+    /// O resto do corpo, pelo começo da palavra ou, nas curtas, pela palavra inteira: «PE» não é perfusão.
+    private static let bodyStems = ["TORAX", "THORAX", "CHEST", "PULM", "LUNG", "HEART", "MEDIASTIN", "ESTERN", "COSTEL", "ABDOM", "PELV", "BACIA", "FIGADO",
+                                    "HEPAT", "LIVER", "BILIAR", "COLANGIO", "PANCREA", "RENA", "KIDNEY", "URO", "URIN", "ADRENA", "SUPRARRENA", "ENTERO",
+                                    "INTESTIN", "PROSTAT", "UTERO", "OVARI", "ESCROT", "BEXIGA", "FETAL", "MAMA", "BREAST", "CORACAO", "CARDIAC", "CORONARI",
+                                    "AORTA", "MEMBRO", "EXTREMI", "JOELHO", "KNEE", "OMBRO", "SHOULDER", "COTOVELO", "ELBOW", "PUNHO", "WRIST", "TORNOZELO",
+                                    "ANKLE", "PERNA", "COXA", "FEMUR", "TIBIA", "BRACO", "ANTEBRACO", "UMERO", "ESCAPUL", "CLAVICUL", "SACROILIAC", "CALCAN",
+                                    "PLEXO", "PAREDE", "ARTICULA"]
+    private static let bodyWords: Set<String> = ["PE", "PES", "MAO", "MAOS", "QUADRIL", "QUADRIS", "HIP", "HIPS", "RIM", "RINS", "RETO", "ANAL", "PERIANAL",
+                                                 "DEDO", "DEDOS", "FOOT", "HAND", "LEG", "TEP", "ABD"]
+
+    private static func body(in words: [String]) -> Set<String> {
+        bodyWords.intersection(words).union(bodyStems.filter { stem in words.contains { $0.hasPrefix(stem) } })
+    }
+
+    /// As partes do corpo fora da neuro que um texto diz.
+    static func elsewhere(in text: String) -> Set<String> { body(in: SeriesClassifier.tokens(SeriesClassifier.normalize(text))) }
+
+    /// Se dois exames, pelo nome, podem ser da mesma parte do corpo. Um nome que não diz a parte não decide nada.
+    static func canMatch(_ one: String, _ other: String) -> Bool {
+        let mine = Set(found(in: one)), others = Set(found(in: other))
+        guard mine.isEmpty || others.isEmpty else { return mine.intersection(others).contains { StudyPart.canMatch(one, other, in: $0) } }
+        // Um dos dois não é de neuro: tórax só com tórax, e nunca com encéfalo.
+        let body = mine.isEmpty ? elsewhere(in: one) : [], otherBody = others.isEmpty ? elsewhere(in: other) : []
+        return (body.isEmpty && otherBody.isEmpty) || !body.isDisjoint(with: otherBody)
+    }
 
     /// As regiões ditas no nome de um exame ou de uma série, na ordem em que aparecem.
     static func found(in text: String) -> [StudyRegion] {
-        // Separa os exames somados: "TC de crânio + angio-TC de crânio e pescoço".
-        var marked = text.uppercased()
-        for separator in ["+", "/", ",", ";"] { marked = marked.replacingOccurrences(of: separator, with: " E ") }
+        // Separa os exames somados: "TC de crânio + angio-TC de crânio e pescoço". A tabela TUSS diz o que o exame não inclui.
+        var marked = text.uppercased().replacingOccurrences(of: "N[ÃA]O INCLUI[^)]*", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "NEURO[ -]?EIXO", with: "ENCEFALO E COLUNA", options: .regularExpression)
+        for separator in ["+", "/", ",", ";", " OU "] { marked = marked.replacingOccurrences(of: separator, with: " E ") }
         let clauses = SeriesClassifier.tokens(SeriesClassifier.normalize(marked)).split(separator: "E").map(Array.init)
         var found: [StudyRegion] = []
         var inAngio = false
@@ -49,11 +80,15 @@ enum StudyRegion: String, CaseIterable, Sendable {
             if isAngio { inAngio = true } else if clause.contains(where: examNouns.contains) { inAngio = false }
             let region: StudyRegion?
             if inAngio {
-                region = isAngio ? .vessels : nil
+                // «E pescoço» é da mesma angio. Aorta, tórax e membros não são de neuro.
+                region = (isAngio && body(in: clause).isEmpty) || StudyPart.isHeadOrNeck(clause) ? .vessels : nil
             } else if clause.contains(where: temporalWords.contains), clause.contains(where: boneWords.contains) {
                 region = .ears
+            } else if let known = words.first(where: { entry in clause.contains(where: entry.words.contains) })?.region {
+                // «Parede torácica» e «aorta torácica» não são de coluna.
+                region = known == .spine && !clause.contains(where: spineNouns.contains) && !body(in: clause).isEmpty ? nil : known
             } else {
-                region = words.first { entry in clause.contains(where: entry.words.contains) }?.region
+                region = nil
             }
             if let region, !found.contains(region) { found.append(region) }
         }
@@ -69,18 +104,95 @@ enum StudyRegion: String, CaseIterable, Sendable {
         return joined.contains("HEAD") || joined.contains("BRAIN") ? .brain : nil
     }
 
+    /// A tabela TUSS dá o mesmo nome a vários exames: «Coluna cervical ou dorsal ou lombar», «Crânio ou sela túrcica ou órbitas».
+    static func offersOptions(_ name: String) -> Bool { SeriesClassifier.tokens(SeriesClassifier.normalize(name)).contains("OU") }
+
+    /// Com um nome que só lista opções, quem diz o que foi feito são as séries, pelo nome ou, sem ele, pela parte do corpo do
+    /// cabeçalho. Devolve o nome do que foi feito, ou o mesmo de antes, se elas não dizem.
+    static func precise(_ name: String?, series: [SeriesInfo]) -> String? {
+        guard let name, offersOptions(name) else { return name }
+        let options = found(in: name), images = series.filter { SeriesClassifier.classify($0) != .localizer }
+        for texts in [images.map(\.description), images.compactMap { $0.header?.bodyPart }] {
+            if options == [.spine] {
+                if let levels = StudyPart.levels(in: texts) { return "COLUNA " + levels }
+            } else {
+                let said = options.filter { option in texts.contains { found(in: $0).contains(option) || bodyPart($0) == option } }
+                if options.count > 1, !said.isEmpty { return said.map(\.examName).joined(separator: " E ") }
+            }
+        }
+        return name
+    }
+
+    /// O nome da região no nome de um exame.
+    private var examName: String {
+        switch self {
+        case .brain: return "CRANIO"
+        case .sella: return "SELA TURCICA"
+        case .orbits: return "ORBITAS"
+        case .face: return "FACE"
+        case .ears: return "MASTOIDES"
+        case .neck: return "PESCOCO"
+        case .spine: return "COLUNA"
+        case .vessels: return "ANGIO"
+        }
+    }
+
     /// As regiões de um exame.
     static func regions(study: String?, series: [SeriesInfo]) -> [StudyRegion] {
-        let named = found(in: study ?? "")
-        if !named.isEmpty { return named }
+        let study = precise(study, series: series) ?? "", named = found(in: study)
+        // Sem pista nas séries, vale a primeira opção.
+        if !named.isEmpty { return offersOptions(study) ? Array(named.prefix(1)) : named }
+        if !elsewhere(in: study).isEmpty { return [] }
         var parts: [StudyRegion] = []
         for region in series.compactMap({ bodyPart($0.header?.bodyPart) }) where !parts.contains(region) { parts.append(region) }
         if !parts.isEmpty { return parts }
         for region in series.flatMap({ found(in: $0.description) }) where !parts.contains(region) { parts.append(region) }
         if !parts.isEmpty { return parts }
         let kinds = series.map(SeriesClassifier.classify)
-        if kinds.contains(where: { [.flair, .dwi, .swi, .perfusion].contains($0) }) { return [.brain] }
+        if kinds.contains(where: { [.flair, .swi, .perfusion].contains($0) }) { return [.brain] }
+        // Difusão, STIR e T2 também existem no abdome e no joelho.
+        guard elsewhere(in: series.compactMap { $0.header?.bodyPart }.joined(separator: " ")).isEmpty else { return [] }
+        if kinds.contains(.dwi) { return [.brain] }
         if kinds.contains(.stir), kinds.contains(.t2) { return [.spine] }
         return []
+    }
+}
+
+/// Dentro de uma região, a parte que o nome do exame diz: os níveis da coluna e, na angio, crânio ou pescoço, artérias ou veias.
+/// Cervical e lombar são da mesma região, com o mesmo protocolo, mas uma não serve para comparar com a outra.
+enum StudyPart {
+    private static let levels = [["CERVIC", "CSPINE", "CTSPINE"], ["TORAC", "THORAC", "DORSA", "DORSO", "TSPINE", "TLSPINE"],
+                                 ["LOMB", "LUMB", "LSPINE", "LSSPINE"], ["SACR", "COCC", "SSPINE"]]
+    private static let territories = [["INTRACRANI", "CRANIO", "CEREBR", "ENCEF", "CABECA", "HEAD", "BRAIN", "WILLIS", "POLIGONO"],
+                                      ["CERVIC", "PESCOCO", "NECK", "CAROTID", "VERTEBRA", "EXTRACRANI", "AORTICOS"]]
+    private static let phases = [["ARTERI", "CAROTID", "VERTEBRA", "WILLIS", "POLIGONO", "AORTICOS"], ["VENOS", "VENOG", "MRV", "CTV"]]
+
+    /// Falso se os dois nomes dizem partes diferentes de `region`. Um nome que não diz a parte vale para todas.
+    static func canMatch(_ one: String, _ other: String, in region: StudyRegion) -> Bool {
+        let mine = SeriesClassifier.tokens(SeriesClassifier.normalize(one)), others = SeriesClassifier.tokens(SeriesClassifier.normalize(other))
+        func meets(_ groups: [[String]], unsaid: Set<Int>) -> Bool {
+            let first = parts(mine, groups), second = parts(others, groups)
+            return !(first.isEmpty ? unsaid : first).isDisjoint(with: second.isEmpty ? unsaid : second)
+        }
+        switch region {
+        case .spine: return meets(levels, unsaid: Set(levels.indices))
+        // Sem dizer a fase, a angio é arterial.
+        case .vessels: return meets(territories, unsaid: Set(territories.indices)) && meets(phases, unsaid: [0])
+        default: return true
+        }
+    }
+
+    /// Os níveis da coluna ditos em vários textos, como no nome de um exame: "CERVICAL E TORACICA"; `nil` se nenhum diz.
+    static func levels(in texts: [String]) -> String? {
+        let said = texts.reduce(into: Set<Int>()) { $0.formUnion(parts(SeriesClassifier.tokens(SeriesClassifier.normalize($1)), levels)) }
+        var names = [(0, "CERVICAL"), (1, "TORACICA")].filter { said.contains($0.0) }.map(\.1)
+        if said.contains(2) { names.append(said.contains(3) ? "LOMBOSSACRA" : "LOMBAR") } else if said.contains(3) { names.append("SACRA") }
+        return names.isEmpty ? nil : names.joined(separator: " E ")
+    }
+
+    static func isHeadOrNeck(_ words: [String]) -> Bool { !parts(words, territories).isEmpty }
+
+    private static func parts(_ words: [String], _ groups: [[String]]) -> Set<Int> {
+        Set(groups.indices.filter { index in words.contains { word in groups[index].contains(where: word.contains) } })
     }
 }

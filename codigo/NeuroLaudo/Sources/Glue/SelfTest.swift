@@ -150,14 +150,17 @@ import IsiXPluginKit
     private static let bloodCentre = Vec3(x: -35, y: 10, z: 85)
     private static let bloodDiameters = (x: 28.0, y: 20.0, z: 24.0)
 
-    /// Mede o hematoma do fantoma como o usuário: dois eixos no axial e o terceiro no coronal, em outra janela. Na
-    /// primeira chamada só abre a série que falta; na segunda desenha as linhas (que ficam na tela) e mede.
+    /// Mede o hematoma do fantoma como o usuário: dois eixos no axial e o terceiro no coronal, em outra janela. Se falta
+    /// uma série na tela, só a abre; na chamada seguinte desenha as linhas (que ficam na tela) e mede. A série em que o
+    /// IsiX guarda as marcas ("OsiriX ROI SR") não é imagem.
     static func hematoma(front: IsiXViewer, context: IsiXPluginContext) throws -> Check {
         let name = "hematoma em duas janelas"
         guard let study = ReportCommands.study(of: front) else { throw PluginFailure("Exame não identificado.") }
         let database = try context.database()
         let open = ProtocolCommands.openSeriesUIDs(context)
-        let missing = try database.series(inStudy: study).filter { !open.contains($0.seriesInstanceUID) }
+        let missing = try database.series(inStudy: study).filter {
+            !open.contains($0.seriesInstanceUID) && !ProtocolCommands.nonImageModalities.contains(($0.modality ?? "").uppercased())
+        }
         if !missing.isEmpty {
             for series in missing { try database.openViewer(forSeries: series.seriesInstanceUID) }
             return Check(name: name, passed: false, detail: "séries abertas agora: \(missing.count); chame de novo")
@@ -175,6 +178,7 @@ import IsiXPluginKit
                 if distance < best.distance { best = (slice, distance) }
             }
             try viewer.setCurrentSlice(best.slice)
+            for old in try viewer.rois() { try viewer.removeROI(old.id) }
             let centre = bloodCentre, half = bloodDiameters
             let isAxial = abs(normal(of: try viewer.geometry()).z) > 0.9
             if isAxial {

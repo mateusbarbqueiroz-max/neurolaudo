@@ -20,6 +20,7 @@ import AppKit
     private var current = 0
     private var scales = VisualScales()
     private let helpLabel = NSTextField(wrappingLabelWithString: "")
+    private var onChange: (@MainActor @Sendable (VisualScales) -> Void)?
     private var onDone: (@MainActor @Sendable (VisualScales) -> Void)?
 
     override init() {
@@ -69,8 +70,10 @@ import AppKit
         panel.onKey = { [weak self] letter, code in self?.key(letter, code) ?? false }
     }
 
-    func show(_ start: VisualScales, onDone: @escaping @MainActor @Sendable (VisualScales) -> Void) {
+    func show(_ start: VisualScales, onChange: @escaping @MainActor @Sendable (VisualScales) -> Void,
+              onDone: @escaping @MainActor @Sendable (VisualScales) -> Void) {
         scales = start
+        self.onChange = onChange
         self.onDone = onDone
         current = rows.firstIndex { scales[keyPath: $0.path] == nil } ?? 0
         refresh()
@@ -78,11 +81,16 @@ import AppKit
     }
 
     func close() {
-        onDone = nil
+        forget()
         panel.orderOut(nil)
     }
 
-    func windowWillClose(_ notification: Notification) { onDone = nil }
+    func windowWillClose(_ notification: Notification) { forget() }
+
+    private func forget() {
+        onChange = nil
+        onDone = nil
+    }
 
     private func refresh() {
         for (index, row) in rows.enumerated() {
@@ -97,6 +105,7 @@ import AppKit
         scales[keyPath: rows[index].path] = grade
         current = grade == nil ? index : min(index + 1, rows.count - 1)
         refresh()
+        onChange?(scales)
     }
 
     private func key(_ letter: String, _ code: UInt16) -> Bool {
@@ -119,6 +128,7 @@ import AppKit
         scales = VisualScales()
         current = 0
         refresh()
+        onChange?(scales)
     }
 
     @objc private func finish(_ sender: Any?) {

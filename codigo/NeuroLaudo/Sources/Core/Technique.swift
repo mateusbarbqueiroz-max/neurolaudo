@@ -157,7 +157,8 @@ enum ExamName {
         let isMR = codes.contains("MR")
         guard isMR || codes.contains("CT") else { return "Exame" }
         let description = description ?? ""
-        let regions = StudyRegion.found(in: description)
+        // «Crânio ou sela túrcica ou órbitas» é o nome da tabela, e não o que foi feito: vale a primeira parte.
+        let found = StudyRegion.found(in: description), regions = StudyRegion.offersOptions(description) ? Array(found.prefix(1)) : found
         let places = regions.compactMap { place($0, isMR: isMR, description: description) }
         let plain = isMR ? "Ressonância magnética" : "Tomografia computadorizada"
         guard regions.contains(.vessels) else {
@@ -177,10 +178,11 @@ enum ExamName {
         case .brain: return isMR ? "do encéfalo" : "do crânio"
         case .sella: return "da sela túrcica"
         case .orbits: return "das órbitas"
-        case .face: return words.contains("SEIOS") ? "dos seios da face" : "da face"
+        case .face: return words.contains("SEIOS") && !StudyRegion.offersOptions(description) ? "dos seios da face" : "da face"
         case .ears: return isMR ? "dos ouvidos" : "dos ossos temporais"
         case .neck: return "do pescoço"
         case .spine:
+            guard !StudyRegion.offersOptions(description) else { return "da coluna" }
             var levels: [String] = []
             if words.contains("CERVICAL") { levels.append("cervical") }
             if words.contains("TORACICA") || words.contains("DORSAL") { levels.append("torácica") }

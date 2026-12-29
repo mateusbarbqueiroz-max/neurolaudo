@@ -28,6 +28,9 @@ import AppKit
         if let front = NSWorkspace.shared.frontmostApplication { remember(front) }
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(appActivated(_:)),
                                                           name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(willQuit(_:)), name: NSApplication.willTerminateNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged(_:)),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
     @objc private func appActivated(_ note: Notification) {
@@ -40,6 +43,52 @@ import AppKit
               app.bundleIdentifier != "com.apple.finder" else { return }
         previousApp = app
     }
+
+    // MARK: lugar do painel fixo
+
+    private static let reservedKey = "NeuroLaudoAreaDaTela"
+    /// A área das imagens mudou depois de `keepLayout`: os lugares guardados não servem mais.
+    private var isAreaNew = false
+    /// O lugar que o painel ocupa agora.
+    private var panelPlace: CGRect?
+
+    /// Muda a área do menu Visualizador 2D › Área da tela. A escolha que o usuário fez ali fica guardada, também se o IsiX cair, e volta
+    /// quando o painel sai ou o IsiX é encerrado.
+    func makeRoom(beside panel: CGRect?) -> Bool {
+        panelPlace = panel
+        let name = NSSelectorFromString("identifierForScreen:"), read = NSSelectorFromString("fractionsForScreen:"),
+            write = NSSelectorFromString("setFractions:forScreen:")
+        guard let area = NSClassFromString("HorosTilingArea") as? NSObject.Type,
+              [name, read, write].allSatisfy({ area.responds(to: $0) }) else { return false }
+        var reserved = UserDefaults.standard.dictionary(forKey: Self.reservedKey) as? [String: [Double]] ?? [:]
+        var isChanged = false
+        for screen in NSScreen.screens {
+            guard let id = area.perform(name, with: screen)?.takeUnretainedValue() as? String, !id.isEmpty else { continue }
+            let stored = area.perform(read, with: screen)?.takeUnretainedValue() as? [String: NSNumber] ?? [:]
+            let current = ScreenFractions(values: stored.mapValues(\.doubleValue))
+            let plan = PanelRoom.plan(visible: screen.visibleFrame, current: current, before: reserved[id].flatMap(ScreenReservation.init(numbers:)),
+                                      panel: panel)
+            reserved[id] = plan.reservation?.numbers
+            guard !plan.area.isClose(to: current) else { continue }
+            // Para a tela inteira, o IsiX não guarda nada.
+            let fractions: NSDictionary? = plan.area.isWhole ? nil : plan.area.values as NSDictionary
+            _ = area.perform(write, with: fractions, with: screen)
+            isChanged = true
+        }
+        UserDefaults.standard.set(reserved.isEmpty ? nil : reserved, forKey: Self.reservedKey)
+        guard isChanged else { return false }
+        isAreaNew = true
+        // Como faz o menu do IsiX: a barra de ferramentas e a coluna das miniaturas também mudam de lugar. Sem imagem na tela,
+        // elas já aparecem no lugar novo com o próximo exame.
+        if !shown.isEmpty { NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp) }
+        return true
+    }
+
+    @objc private func willQuit(_ note: Notification) { _ = makeRoom(beside: nil) }
+
+    /// O usuário escolheu outra área no menu, ou um monitor entrou ou saiu. O IsiX avisa antes de arrumar as janelas: o lugar do
+    /// painel é descontado da área nova a tempo.
+    @objc private func screensChanged(_ note: Notification) { _ = makeRoom(beside: panelPlace) }
 
     // MARK: transferências do PACS
 
@@ -259,6 +308,7 @@ import AppKit
     private var kept: [Kept] = []
 
     func keepLayout() {
+        isAreaNew = false
         kept = shown.map { item in
             let view = Self.image(item.window)
             return Kept(window: item.window, frame: item.window.frame, place: item.place, scale: view.flatMap { Self.number($0, "scaleValue") },
@@ -272,6 +322,11 @@ import AppKit
         kept = []
         guard !before.isEmpty, windows.count == before.count else { return false }
         for item in before where Self.place(of: item.window) != item.place { load(item.place.series, into: item.window) }
+        if isAreaNew {
+            // O painel apareceu ou saiu enquanto o par estava à mostra: as mesmas séries, na mesma ordem, na área de agora.
+            tile(focus: before.first?.place, order: ScreenOrder.reading(before.map { (screen: 0, frame: $0.frame) }).map { before[$0].place })
+            return true
+        }
         // Arruma já, no lugar da arrumação que o IsiX marcou ao fechar a janela do exame anterior.
         send("tileWindows:")
         settle {

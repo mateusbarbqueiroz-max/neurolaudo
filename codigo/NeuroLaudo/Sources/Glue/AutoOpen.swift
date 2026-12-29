@@ -135,11 +135,26 @@ import IsiXPluginKit
         return Set(images.map(\.studyInstanceUID))
     }
 
-    func imagesAdded(_ added: IsiXImagesAdded) {
+    /// Os exames que chegam com estas imagens. O que nasce neste Mac não é chegada, e sem isto traria de volta à tela o exame
+    /// que acabou de ser concluído: as marcas que o IsiX guarda no exame quando a janela fecha (uma série SR) e as séries
+    /// que o NeuroLaudo grava. Em um exame que já está chegando, tudo conta.
+    func arriving(_ added: IsiXImagesAdded) -> Set<String> {
+        Self.arrivingStudies(added).filter { study in
+            if isArriving(study) { return true }
+            let own = Set(((try? context.database().series(inStudy: study)) ?? [])
+                .filter { $0.seriesDescription?.hasPrefix("NeuroLaudo") == true }.map(\.seriesInstanceUID))
+            return added.images.contains {
+                $0.studyInstanceUID == study && !own.contains($0.seriesInstanceUID)
+                    && !ProtocolCommands.nonImageModalities.contains(($0.modality ?? "").uppercased())
+            }
+        }
+    }
+
+    /// Entraram imagens nestes exames (`arriving`); `isComplete`: todas as que o IsiX leu desta vez.
+    func imagesAdded(to studies: Set<String>, isComplete: Bool) {
         let moment = now()
-        let studies = Self.arrivingStudies(added)
         for study in studies { lastImage[study] = moment }
-        guard added.isComplete else { return }
+        guard isComplete, !studies.isEmpty else { return }
         for study in studies { transferChanged(study) }
         after(timing.quiet) { [weak self] in self?.checkArrivals() }
     }
@@ -256,6 +271,12 @@ import IsiXPluginKit
         openedWhileArriving.remove(study)
         started.remove(study)
         if isArriving(study) { dismissed.insert(study) }
+    }
+
+    /// O outro exame do paciente saiu da tela, concluído: este é arrumado como se fosse aberto agora.
+    func studyLeftAlone(_ study: String) {
+        studyClosed(study)
+        studyOpened(study)
     }
 
     private func arrange(_ study: String) {
