@@ -41,7 +41,12 @@ final class ReturnTests: XCTestCase {
         _ = try h.context.stubDatabase.openViewer(forSeries: series)
     }
 
-    @MainActor private func onScreen(_ h: Harness) -> Set<String> { Set(h.context.stubViewers.compactMap(\.stubSeries.seriesInstanceUID)) }
+    /// As séries à mostra; nenhuma pode estar em duas janelas.
+    @MainActor private func onScreen(_ h: Harness) -> Set<String> {
+        let all = h.context.stubViewers.compactMap(\.stubSeries.seriesInstanceUID)
+        XCTAssertEqual(Set(all).count, all.count, "série em dobro: \(all)")
+        return Set(all)
+    }
 
     @MainActor private func viewer(_ h: Harness, _ series: String) throws -> IsiXViewer {
         try XCTUnwrap(h.context.stubViewers.first { $0.stubSeries.seriesInstanceUID == series }, series)
@@ -337,6 +342,53 @@ final class ReturnTests: XCTestCase {
         XCTAssertEqual(h.desk.focus, SeriesPlace(study: "hoje", series: "h-flair"))
         try press(h, "nz")
         XCTAssertEqual(onScreen(h), ["o-flair", "o-dwi"])
+        }
+    }
+
+    /// O exame que acabou de voltar é o que se lê, mesmo que ninguém tenha mexido nele ainda.
+    func testZBringsTheExamThatHadJustComeBack() throws {
+        try onMain { h in
+        load(h)
+        try link(h, "h-loc")
+        try link(h, "o-loc")
+        try press(h, "nz")
+        XCTAssertEqual(onScreen(h), today)
+        try link(h, "c-t2")
+        try press(h, "nz")
+        XCTAssertEqual(onScreen(h), today)
+        }
+    }
+
+    func testZAfterComparingAndAskingForThePriorAlone() throws {
+        try onMain { h in
+        load(h)
+        try link(h, "h-loc")
+        try scroll(h, "h-dwi", to: 12)
+        try link(h, "a-loc")
+        try press(h, "u")
+        XCTAssertEqual(onScreen(h), today)
+        try link(h, "a-loc")
+        XCTAssertEqual(onScreen(h), ["a-flair", "a-dwi"])
+        try press(h, "nz")
+        XCTAssertEqual(onScreen(h), today)
+        }
+    }
+
+    /// O exame que ia voltar não abre: o que estava na tela continua nela.
+    func testZThatFailsLeavesTheScreenAsItWas() throws {
+        try onMain { h in
+        load(h)
+        try link(h, "h-loc")
+        try scroll(h, "h-dwi", to: 12)
+        try link(h, "o-loc")
+        h.context.stubDatabase.stubUnopenable = today
+        try press(h, "nz")
+        XCTAssertEqual(onScreen(h), ["o-flair", "o-dwi"])
+        XCTAssertEqual(h.presenter.shown.last?.style, .problem)
+        h.context.stubDatabase.stubUnopenable = []
+        try press(h, "nz")
+        XCTAssertEqual(onScreen(h), today)
+        XCTAssertEqual(try slice(h, "h-dwi"), 12)
         }
     }
 

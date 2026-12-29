@@ -441,6 +441,7 @@ extension NeuroLaudoPlugin {
         } else if desk?.restoreLayout() != true {
             desk?.tile()
         }
+        noteFront(isCertain: true)
     }
 
     // MARK: exame que volta
@@ -475,9 +476,17 @@ extension NeuroLaudoPlugin {
         let here = studiesOnScreen().subtracting([exam.study])
         levelTask?.cancel()
         pairShown = nil
-        guard bring(exam.windows, of: exam.study) else { throw PluginFailure("O IsiX não conseguiu abrir de novo as séries do exame.") }
+        // O que está na tela sai antes: com os dois exames abertos, o IsiX leva o triplo do tempo para abrir cada janela.
         if !here.isEmpty { desk?.close(studies: here) }
+        guard bring(exam.windows, of: exam.study) else {
+            for study in here {
+                if let left = memory.gone(study), bring(left.windows, of: study) { tile(study, focus: left.focus?.series) }
+            }
+            throw PluginFailure("O IsiX não conseguiu abrir de novo as séries do exame.")
+        }
         tile(exam.study, focus: exam.focus?.series)
+        noteFront(isCertain: true)
+        PluginLog.note("exame de volta: \(exam.windows.count) janela(s)")
         presenter?.show(MeasureOutcome(title: "Exame de volta", text: (ReportCommands.examLabel(exam.study, database: database) ?? "O último que saiu da tela")
             + "." + (here.isEmpty ? "" : " Repita para voltar ao outro."), copyText: ""), in: nil)
     }

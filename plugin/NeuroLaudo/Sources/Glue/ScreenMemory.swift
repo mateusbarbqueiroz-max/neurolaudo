@@ -79,6 +79,8 @@ struct ScreenMemory: Sendable {
             concluded.remove(place.study)
         }
         windows[id] = Shown(place: place)
+        // De volta à tela, a série não conta mais como uma das que saíram.
+        closed.removeAll { $0.shown.place == place }
         return before?.study
     }
 
