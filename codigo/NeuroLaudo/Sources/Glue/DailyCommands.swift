@@ -729,17 +729,29 @@ extension NeuroLaudoPlugin {
         let kept = stillToReport(besides: study), closing = samePatient(as: study).subtracting(kept)
         let names = kept.compactMap { ReportCommands.examLabel($0, database: try? context?.database()) }
         let note = kept.isEmpty ? nil : "Continua na tela: " + names.joined(separator: "; ") + "."
+        let ahead = nextToReport(after: study, closing: closing)
+        let hint = ahead.flatMap { ReportCommands.examLabel($0, database: try? context?.database()) }.map { "No IsiX, Enter abre o próximo: \($0)." }
         presenter?.show(MeasureOutcome(title: "Exame concluído",
-                                       text: [text, text == nil ? nil : "", count, note].compactMap { $0 }.joined(separator: "\n"),
+                                       text: [text, text == nil ? nil : "", count, note, hint].compactMap { $0 }.joined(separator: "\n"),
                                        copyText: text ?? ""), in: nil)
         memory.conclude(closing)
         desk?.close(studies: closing)
         markDictated(study)
         if let next = kept.first ?? studiesOnScreen().subtracting(closing).min() { tile(next) }
         PluginLog.note("exame concluído, \(today) hoje")
-        desk?.returnToPreviousApp()
+        desk?.returnToPreviousApp(next: ahead)
         // Por trás do programa do laudo, enquanto o usuário cola o texto.
         if let next = kept.first { autoOpen?.studyLeftAlone(next) }
+    }
+
+    /// O próximo exame por laudar da lista do IsiX. A linha de baixo não serve: costuma ser o exame antigo do mesmo paciente, ou
+    /// um já ditado. Com algum exame ainda na tela, o próximo é ele.
+    private func nextToReport(after study: String, closing: Set<String>) -> String? {
+        guard studiesOnScreen().isSubset(of: closing), let database = try? context?.database() else { return nil }
+        return desk?.nextInList(after: study) { uid in
+            guard !finished.contains(uid), let exam = (try? database.study(withInstanceUID: uid)) ?? nil, exam.state < Self.dictated else { return false }
+            return !CompareCommand.isOld(exam, database: database)
+        }
     }
 
     /// Os outros exames deste paciente que estão na tela e ainda não foram concluídos.

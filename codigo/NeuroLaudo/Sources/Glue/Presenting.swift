@@ -213,8 +213,12 @@ struct Transfer: Equatable, Sendable {
     func watchTransfers(_ handler: (@MainActor @Sendable (String) -> Void)?)
     /// O IsiX está trazendo exames do PACS sozinho, pela consulta automática dele.
     var fetchesAlone: Bool { get }
-    /// Volta ao programa que estava na frente antes do IsiX (o do laudo, em geral).
-    func returnToPreviousApp()
+    /// O próximo exame da lista do IsiX, na ordem e com o filtro que estão na tela, que responde a `isWaiting`: de `study` para
+    /// baixo e, sem nenhum, do começo da lista.
+    func nextInList(after study: String, where isWaiting: (String) -> Bool) -> String?
+    /// Volta ao programa que estava na frente antes do IsiX (o do laudo, em geral). Sem imagens na tela, a lista de exames fica
+    /// aberta no IsiX, com o foco e com `next` marcado: Enter abre.
+    func returnToPreviousApp(next: String?)
     /// As letras que o usuário deu a ferramentas do IsiX.
     func keysTakenByIsiX() -> Set<String>
     /// A janela com este número (o de um evento de teclado).
@@ -228,7 +232,7 @@ extension DeskManaging {
 }
 
 @MainActor final class SilentDesk: DeskManaging {
-    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), swap(SeriesPlace, String), lock, close(Set<String>), previousApp, retrieve(String, String) }
+    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), swap(SeriesPlace, String), lock, close(Set<String>), select(String), previousApp, retrieve(String, String) }
     var requests: [Request] = []
     var takenKeys: Set<String> = []
     /// Chamado ao fechar exames, para o teste tirar as janelas.
@@ -271,7 +275,12 @@ extension DeskManaging {
     func transfer(of study: String) -> Transfer? { transfers[study] }
     func watchTransfers(_ handler: (@MainActor @Sendable (String) -> Void)?) { onTransfer = handler }
     var fetchesAlone = false
-    func returnToPreviousApp() { requests.append(.previousApp) }
+    /// Os exames da lista do IsiX, na ordem da tela.
+    var list: [String] = []
+    func nextInList(after study: String, where isWaiting: (String) -> Bool) -> String? {
+        ListOrder.rows(after: list.firstIndex(of: study), count: list.count).map { list[$0] }.first(where: isWaiting)
+    }
+    func returnToPreviousApp(next: String?) { requests += (next.map { [.select($0)] } ?? []) + [.previousApp] }
     func keysTakenByIsiX() -> Set<String> { takenKeys }
     func window(number: Int) -> NSWindow? { nil }
     var isDatabaseInFront = false

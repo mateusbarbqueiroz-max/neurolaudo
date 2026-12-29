@@ -323,6 +323,15 @@ enum PriorStudies {
         }
     }
 
+    /// O paciente tem outro exame, bem mais novo: este veio para comparar e não está à espera de laudo. Com menos de meio dia
+    /// entre eles, os dois são do mesmo plantão, mesmo que a meia-noite fique no meio.
+    static func isOld(_ study: StudyInfo, among all: [StudyInfo]) -> Bool {
+        guard let date = study.date else { return false }
+        return all.contains { other in other.date.map { $0.timeIntervalSince(date) >= shiftSeconds } ?? false }
+    }
+
+    private static let shiftSeconds: TimeInterval = 43_200
+
     /// Dois exames com menos de uma hora entre eles são da mesma sessão (sem e com contraste, por exemplo): nenhum é o anterior.
     private static let sessionSeconds: TimeInterval = 3_600
 
