@@ -54,7 +54,7 @@ import AppKit
               let center = type.perform(shared)?.takeUnretainedValue() as? NSObject, center.responds(to: state),
               let found = center.perform(state, with: study, with: "")?.takeUnretainedValue() as? NSObject,
               let phase = Self.number(found, "phase"), let expected = Self.number(found, "expectedCount") else { return nil }
-        return Transfer(isRunning: Self.runningPhases.contains(phase), expected: expected)
+        return Transfer(isRunning: Self.runningPhases.contains(Int(phase)), expected: Int(expected))
     }
 
     func watchTransfers(_ handler: (@MainActor @Sendable (String) -> Void)?) {
@@ -66,11 +66,6 @@ import AppKit
 
     @objc private func transferChanged(_ note: Notification) {
         if let study = note.object as? String { onTransfer?(study) }
-    }
-
-    private static func number(_ object: NSObject, _ key: String) -> Int? {
-        guard object.responds(to: NSSelectorFromString(key)) else { return nil }
-        return (object.value(forKey: key) as? NSNumber)?.intValue
     }
 
     // MARK: janelas
