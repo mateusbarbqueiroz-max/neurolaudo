@@ -441,6 +441,7 @@ extension NeuroLaudoPlugin {
         } else if desk?.restoreLayout() != true {
             desk?.tile()
         }
+        noteFront(isCertain: true)
     }
 
     // MARK: exame que volta
@@ -478,6 +479,8 @@ extension NeuroLaudoPlugin {
         guard bring(exam.windows, of: exam.study) else { throw PluginFailure("O IsiX não conseguiu abrir de novo as séries do exame.") }
         if !here.isEmpty { desk?.close(studies: here) }
         tile(exam.study, focus: exam.focus?.series)
+        noteFront(isCertain: true)
+        PluginLog.note("exame de volta: \(exam.windows.count) janela(s)")
         presenter?.show(MeasureOutcome(title: "Exame de volta", text: (ReportCommands.examLabel(exam.study, database: database) ?? "O último que saiu da tela")
             + "." + (here.isEmpty ? "" : " Repita para voltar ao outro."), copyText: ""), in: nil)
     }

@@ -180,6 +180,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     /// Executa um comando, venha ele do menu, de uma tecla ou do painel. Um erro vira aviso na tela, sem alerta do IsiX.
     func perform(_ id: String, viewer given: IsiXViewer?, window: NSWindow?) {
         guard let entry = handlers[id], let context else { return }
+        PluginLog.note("comando \(id)")
         router.disarm()
         noticeStudy = nil
         presenter?.showKeys(for: nil, in: window)
