@@ -22,7 +22,8 @@ func janelasDoIsiX() -> [(nome: String, camada: Int, r: CGRect)] {
 
 func numeros(_ s: String) -> [Double] { s.replacingOccurrences(of: "@", with: "").split(separator: ",").compactMap { Double($0) } }
 
-let frente = janelasDoIsiX().first { $0.camada == 0 && $0.r.height > 120 }
+// A lista de miniaturas (119 pontos de largura) e a barra de ferramentas não contam como janela de imagem.
+let frente = janelasDoIsiX().first { $0.camada == 0 && $0.r.height > 120 && $0.r.width > 200 }
 
 func ponto(_ x: Double, _ y: Double, _ s: String) -> CGPoint {
     if s.hasPrefix("@") { return CGPoint(x: x, y: y) }

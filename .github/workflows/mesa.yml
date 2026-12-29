@@ -54,20 +54,27 @@ jobs:
 
       - name: Passos
         run: |
+          set +e   # um comando de um passo que não acha nada não pode encerrar a sessão
           source mac/teste/ui.sh
           export APP EXAMES="$RUNNER_TEMP/exames" BANCO="$RUNNER_TEMP/banco" RAIZ="$GITHUB_WORKSPACE"
           mkdir -p "$BANCO" "$RUNNER_TEMP/passos" && cd "$RUNNER_TEMP/passos"
           git init -q . && git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY"
-          n=0; ultimo=$SECONDS
+          buscar() { git fetch -q --depth 1 origin refs/heads/mesa 2>/dev/null && git checkout -q -f FETCH_HEAD 2>/dev/null; }
+          executar() {   # arquivo do passo, nome da saída
+            local saida="$RUNNER_TEMP/saida/$2" inicio=$SECONDS; mkdir -p "$saida"
+            ( cd "$saida" && perl -e 'alarm shift; exec @ARGV' 420 bash -c "source '$RAIZ/mac/teste/ui.sh'; source '$RUNNER_TEMP/passos/$1'" > saida.txt 2>&1 )
+            [ -s "$saida/saida.txt" ] || echo "(sem texto)" > "$saida/saida.txt"
+            ditto -c -k "$saida" "$RUNNER_TEMP/$2.zip"
+            gh release upload mesa "$RUNNER_TEMP/$2.zip" --clobber --repo "$GITHUB_REPOSITORY" && echo "passo $2: $((SECONDS - inicio)) s"
+          }
+          # 001.sh prepara o IsiX em toda sessão. Os passos que já estão no ramo são de sessões anteriores.
+          buscar; n=$(ls [0-9][0-9][0-9].sh | wc -l); executar 001.sh "inicio-$GITHUB_RUN_ID"
+          ultimo=$SECONDS
           while [ ! -f fim ] && [ $((SECONDS - ultimo)) -lt 1500 ]; do
-            git fetch -q --depth 1 origin refs/heads/mesa 2>/dev/null && git checkout -q -f FETCH_HEAD 2>/dev/null
+            buscar
             passo="$(printf %03d $((n + 1)))"
             if [ ! -f "$passo.sh" ]; then sleep 2; continue; fi
-            n=$((n + 1)); ultimo=$SECONDS
-            saida="$RUNNER_TEMP/saida/$passo"; mkdir -p "$saida"
-            ( cd "$saida" && perl -e 'alarm shift; exec @ARGV' ${LIMITE_PASSO:-420} bash -c "source '$RAIZ/mac/teste/ui.sh'; source '$RUNNER_TEMP/passos/$passo.sh'" > saida.txt 2>&1 )
-            [ -s "$saida/saida.txt" ] || echo "(sem texto)" > "$saida/saida.txt"
-            ditto -c -k "$saida" "$RUNNER_TEMP/$passo.zip"
-            gh release upload mesa "$RUNNER_TEMP/$passo.zip" --clobber --repo "$GITHUB_REPOSITORY" && echo "passo $passo: $((SECONDS - ultimo)) s"
+            n=$((n + 1)); executar "$passo.sh" "$passo"; ultimo=$SECONDS
           done
-          echo "fim da mesa depois de $n passo(s)"
+          echo "fim da mesa no passo $n"
+          exit 0
