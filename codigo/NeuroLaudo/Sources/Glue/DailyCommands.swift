@@ -733,7 +733,9 @@ extension NeuroLaudoPlugin {
         let names = kept.compactMap { ReportCommands.examLabel($0, database: try? context?.database()) }
         let note = kept.isEmpty ? nil : "Continua na tela: " + names.joined(separator: "; ") + "."
         let ahead = nextToReport(after: study, closing: closing)
-        let hint = ahead.flatMap { ReportCommands.examLabel($0, database: try? context?.database()) }.map { "No IsiX, Enter abre o próximo: \($0)." }
+        let hint = ahead.flatMap { ReportCommands.examLabel($0, database: try? context?.database()) }.map {
+            "\(listensEverywhere ? "⌃⌥P" : "No IsiX, Enter") abre o próximo: \($0)."
+        }
         presenter?.show(MeasureOutcome(title: "Exame concluído",
                                        text: [text, text == nil ? nil : "", count, note, hint].compactMap { $0 }.joined(separator: "\n"),
                                        copyText: text ?? ""), in: nil)
@@ -750,13 +752,39 @@ extension NeuroLaudoPlugin {
     /// O próximo exame por laudar da lista do IsiX. A linha de baixo não serve: costuma ser o exame antigo do mesmo paciente, ou
     /// um já ditado. Com algum exame ainda na tela, o próximo é ele.
     private func nextToReport(after study: String, closing: Set<String>) -> String? {
-        guard studiesOnScreen().isSubset(of: closing), let database = try? context?.database() else { return nil }
-        let reported = ((try? database.study(withInstanceUID: study)) ?? nil)?.studyDate
-        return desk?.nextInList(after: study) { uid in
-            guard !finished.contains(uid), let exam = (try? database.study(withInstanceUID: uid)) ?? nil, exam.state < Self.dictated,
-                  ListOrder.mayBeWaiting(exam.studyDate, after: reported) else { return false }
+        studiesOnScreen().isSubset(of: closing) ? waiting(after: study) : nil
+    }
+
+    /// O primeiro exame da lista, a partir de `study`, ainda por laudar e fora da tela.
+    private func waiting(after study: String?) -> String? {
+        guard let database = try? context?.database() else { return nil }
+        let here = studiesOnScreen(), read = study.flatMap { (try? database.study(withInstanceUID: $0)) ?? nil }
+        let date = read == nil ? now() : read?.studyDate
+        return desk?.nextInList(after: study ?? "") { uid in
+            guard !finished.contains(uid), !here.contains(uid), let exam = (try? database.study(withInstanceUID: uid)) ?? nil,
+                  exam.state < Self.dictated, ListOrder.mayBeWaiting(exam.studyDate, after: date) else { return false }
             return !CompareCommand.isOld(exam, database: database)
         }
+    }
+
+    /// P: o próximo por laudar, aberto como Enter na lista o abriria. O que está na tela sai sem ser concluído, e Z volta a ele.
+    func openNext(_ viewer: IsiXViewer?) throws {
+        guard let database = try context?.database() else { return }
+        let here = studiesOnScreen()
+        guard let next = waiting(after: ReportCommands.study(of: viewer) ?? memory.latest(where: { _ in true })?.study) else {
+            throw PluginFailure("Nenhum outro exame por laudar na lista do IsiX.")
+        }
+        let label = ReportCommands.examLabel(next, database: database) ?? "O próximo da lista"
+        guard let first = ProtocolCommands.firstSeries(try database.series(inStudy: next)) else {
+            throw PluginFailure("\(label): ainda sem imagens neste Mac.")
+        }
+        levelTask?.cancel()
+        pairShown = nil
+        if !here.isEmpty { desk?.close(studies: here) }
+        desk?.releaseKeys()
+        try database.openViewer(forSeries: first.seriesInstanceUID)
+        let left = here.isSubset(of: finished) ? "" : " O que estava na tela ficou por concluir: Z volta a ele."
+        presenter?.show(MeasureOutcome(title: "Próximo exame", text: "\(label).\(left)", copyText: ""), in: nil)
     }
 
     /// Os outros exames deste paciente que estão na tela e ainda não foram concluídos.
@@ -946,7 +974,7 @@ extension NeuroLaudoPlugin {
             text = isOn ? "Ligado: ao abrir um exame, o anterior que só está no PACS já vem para este Mac. U compara quando ele chegar."
                 : "Desligado: o exame anterior só vem do PACS com U."
         case Self.globalKeysOption:
-            let isOn = !(store.bool(forKey: Self.globalKeysKey) ?? false)
+            let isOn = !listensEverywhere
             store.set(isOn, forKey: Self.globalKeysKey)
             listenEverywhere()
             title = "Teclas com o Laudite na frente"
@@ -967,19 +995,18 @@ extension NeuroLaudoPlugin {
          PanelOption(id: Self.fetchPriorOption, title: "Trazer sozinho o exame anterior do PACS",
                      isOn: settingsInUse?.bool(forKey: Self.fetchPriorKey) ?? false),
          PanelOption(id: Self.globalKeysOption, title: "Teclas ⌃⌥ também com o Laudite na frente",
-                     isOn: settingsInUse?.bool(forKey: Self.globalKeysKey) ?? false)]
+                     isOn: listensEverywhere)]
     }
+
+    private var listensEverywhere: Bool { settingsInUse?.bool(forKey: Self.globalKeysKey) == true }
 
     /// As teclas ⌃⌥ com o programa do laudo na frente, se o usuário quis.
     func listenEverywhere() {
-        guard settingsInUse?.bool(forKey: Self.globalKeysKey) == true else {
-            desk?.captureGlobalKeys(nil)
-            return
-        }
-        desk?.captureGlobalKeys { [weak self] code in
+        let press: @MainActor @Sendable (UInt16) -> Void = { [weak self] code in
             guard let id = GlobalKeys.commands[code] else { return }
             self?.perform(id, viewer: nil, window: nil)
         }
+        desk?.captureGlobalKeys(listensEverywhere ? press : nil)
     }
 
     // MARK: painel
