@@ -343,6 +343,10 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
   de abertura. O zoom de séries travadas passa para as outras do mesmo plano.
 - O primeiro clique em uma janela inativa só a ativa: a linha desenhada direto na outra janela se perde.
 - Dois cliques na imagem ligam a tela cheia, e nela "Fechar todos os visualizadores" não age.
+- **Visualizador 2D > Área da tela** (código: `TilingArea.swift`, preferência `TilingArea`) diz em que parte de cada monitor o
+  IsiX põe as imagens, em frações da área visível; a barra de ferramentas e a coluna das miniaturas acompanham. Serve para
+  deixar o Laudite ao lado das imagens. O complemento usa o mesmo ajuste (classe `HorosTilingArea`) para as imagens ficarem ao
+  lado do painel fixo, e devolve a escolha do usuário quando o painel sai ou o IsiX é encerrado (`Core/PanelRoom.swift`).
 - Um segundo monitor não foi testado: o servidor só tem um.
 
 **Séries e exames**
@@ -375,6 +379,9 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
   exame, série ou lista de trabalho; pede a capacidade `network.query` no `Info.plist`). Não traz exames: para isso, o link
   `Retrieve` **sem** `then=Open`, que não fecha janela nenhuma. O IsiX executa os links fora da linha principal, um por vez,
   ignora o mesmo link repetido dentro de 1 s e não pede confirmação para `Retrieve`.
+- A busca de séries (`IsiXNetworkQuery(level: .series, studyInstanceUID: …)`) responde número, data, modalidade, nome e
+  quantidade de imagens de cada série, sem a parte do corpo. É por ela que o complemento sabe o nível da coluna quando o nome
+  do exame é o da tabela TUSS ("RM - Coluna cervical ou dorsal ou lombar").
 - O IsiX tem uma busca própria de exames comparativos, o "PACS On-Demand" (preferência
   `searchForComparativeStudiesOnDICOMNodes`, desligada de fábrica; servidores em `comparativeSearchDICOMNodes`): lista os
   exames do paciente que estão no PACS no painel de histórico e na coluna de miniaturas. O kit não a alcança.
