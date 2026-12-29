@@ -48,8 +48,9 @@ import IsiXPluginKit
             if pieces.count < 3 {
                 let others = freshLines(in: viewers.filter { $0.id != front.id }, reconstructions: reconstructions)
                     .filter { other in !pieces.contains { ViewerMeasures.isSame($0, other) } }
-                if pieces.count == 2, others.count == 1 { pieces += others }
-                if pieces.count == 1, others.count == 2, others[0].window == others[1].window, others[0].cut == others[1].cut { pieces = others + pieces }
+                let isCrossed = others.count == 2 && others[0].window == others[1].window && others[0].cut == others[1].cut
+                if pieces.count == 2, others.count == 1 { pieces = longestFirst(pieces) + others }
+                if pieces.count == 1, isCrossed { pieces = longestFirst(others) + pieces }
             }
             return try lesion(pieces, number: lesionNumber)
         case nil:
@@ -113,17 +114,21 @@ import IsiXPluginKit
         return bySlice.count == 1 ? bySlice.values.first ?? [] : []
     }
 
-    /// O maior número de lesão já marcado nas séries abertas do exame.
-    static func lastLesionNumber(in viewers: [IsiXViewer]) -> Int {
-        var last = 0
+    private static func longestFirst(_ pieces: [ViewerMeasures.HematomaLine]) -> [ViewerMeasures.HematomaLine] {
+        pieces.sorted { $0.line.segment.lengthMM > $1.line.segment.lengthMM }
+    }
+
+    /// Os números das lesões marcadas nas séries abertas do exame.
+    static func lesionNumbers(in viewers: [IsiXViewer]) -> Set<Int> {
+        var found: Set<Int> = []
         for viewer in viewers {
             for slice in 0..<((try? viewer.series().sliceCount) ?? 0) {
                 for roi in (try? viewer.rois(slice: slice)) ?? [] where roi.name.hasPrefix(lesionPrefix) {
-                    last = max(last, Int(roi.name.dropFirst(lesionPrefix.count)) ?? 0)
+                    if let number = Int(roi.name.dropFirst(lesionPrefix.count)) { found.insert(number) }
                 }
             }
         }
-        return last
+        return found
     }
 
     private static func labelledLines(_ name: String, in viewers: [IsiXViewer]) -> [ViewerMeasures.HematomaLine] {
