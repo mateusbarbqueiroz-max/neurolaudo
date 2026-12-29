@@ -31,6 +31,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         static let finish = Palette.finish
         static let closeOthers = Palette.closeOthers
         static let saveArrangement = Palette.saveArrangement
+        static let next = Palette.next
         static let reopen = Palette.reopen
         static let autoOpenToggle = "abrir-ao-chegar"
         static let digitsToggle = "numeros-tc"
@@ -266,6 +267,9 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         try add(Command.comparePrior, "Comparar com exame anterior", .database, needsViewer: false, to: context) { try $0.compare($1, $2) }
         try add(Command.finish, "Concluir o exame", .database, to: context) { try $0.finish($1, $2) }
         try add(Command.closeOthers, "Fechar janelas de outros pacientes", .database, to: context) { try $0.closeOthers($1, $2) }
+        try add(Command.next, "Próximo exame da lista", .database, needsViewer: false, to: context) { plugin, viewer, _ in
+            try plugin.openNext(viewer)
+        }
         try add(Command.reopen, "Voltar ao exame que estava aberto", .database, needsViewer: false, to: context) { plugin, _, window in
             try plugin.reopen(window)
         }

@@ -184,6 +184,9 @@ final class DailyTests: XCTestCase {
         done.state = 3
         h.context.stubDatabase.stubStudies += [done, IsiXStudy(stubUID: "ct", patientID: "P4", studyDescription: "TC CRANIO",
                                                                studyDate: date, modalities: ["CT"])]
+        h.context.stubDatabase.stubSeries += [
+            IsiXSeries(stubUID: "ct-relatorio", studyUID: "ct", description: "Dose Report", modality: "SR", number: 1, imageCount: 1),
+            IsiXSeries(stubUID: "ct-cranio", studyUID: "ct", description: "Cranio 5.0", modality: "CT", number: 2, imageCount: 30)]
         h.desk.list = ["other", "study-1", "study-0", "done", "ct"]
     }
 
@@ -231,6 +234,69 @@ final class DailyTests: XCTestCase {
         let text = try finishFirst(h)
         XCTAssertFalse(h.desk.requests.contains(.select("ct")))
         XCTAssertFalse(text.contains("próximo"), text)
+        }
+    }
+
+    // MARK: P, o próximo
+
+    /// Depois de concluir, o mesmo que Enter na lista, sem sair do laudo.
+    func testNextOpensTheExamThatFinishMarked() throws {
+        try onMain { h in
+        fillList(h)
+        _ = try finishFirst(h)
+        try h.context.stubRun(Command.next)
+        XCTAssertEqual(onScreen(h), ["ct-cranio"], "o relatório de dose não é imagem")
+        XCTAssertEqual(h.presenter.shown.last?.title, "Próximo exame")
+        XCTAssertEqual(h.presenter.shown.last?.text, "TC CRANIO de 11/04/1970.")
+        }
+    }
+
+    /// Pular um exame: ele sai da tela sem ser concluído, e Z volta a ele.
+    func testNextLeavesTheExamOnScreenUnfinished() throws {
+        try onMain { h in
+        fillList(h)
+        try open(h, "s1-flair", "s0-flair")
+        h.desk.holdsKeys = true
+        try h.context.stubRun(Command.next, viewer: try viewer(h, "s1-flair"))
+        XCTAssertEqual(h.desk.requests.last, .close(["study-1", "study-0"]))
+        XCTAssertEqual(onScreen(h), ["ct-cranio"])
+        XCTAssertFalse(h.desk.holdsKeys, "com ⌃⌥ apertadas, o IsiX pediria um intervalo de cortes")
+        XCTAssertEqual(try state(h, "study-1"), 0)
+        XCTAssertEqual(h.plugin.dayCount?.today, 0)
+        XCTAssertEqual(h.presenter.shown.last?.text, "TC CRANIO de 11/04/1970. O que estava na tela ficou por concluir: Z volta a ele.")
+        try h.context.stubRun(Command.reopen)
+        XCTAssertTrue(onScreen(h).contains("s1-flair"))
+        XCTAssertFalse(onScreen(h).contains("ct-cranio"))
+        }
+    }
+
+    func testNextLeavesTheScreenAsItIsWhenTheListIsDone() throws {
+        try onMain { h in
+        fillList(h)
+        h.desk.list = ["study-1", "study-0", "done"]
+        try open(h, "s1-flair")
+        XCTAssertTrue(try h.problem(Command.next, viewer: try viewer(h, "s1-flair")).contains("Nenhum outro exame por laudar"))
+        XCTAssertEqual(onScreen(h), ["s1-flair"])
+        }
+    }
+
+    /// Com o IsiX recém-aberto não há exame de que partir: vale o primeiro da lista, se não for de outra semana.
+    func testNextStartsTheDay() throws {
+        try onMain { h in
+        fillList(h)
+        h.advance(100 * 86_400 - 1_000_000)
+        try h.context.stubRun(Command.next)
+        XCTAssertEqual(onScreen(h), ["s1-loc"], "o de 1º de abril ficou de outra semana")
+        }
+    }
+
+    /// Com as teclas valendo no Laudite, não é preciso ir ao IsiX.
+    func testFinishTellsTheKeyThatWorksFromTheReport() throws {
+        try onMain { h in
+        fillList(h)
+        h.plugin.toggleOption(NeuroLaudoPlugin.globalKeysOption, window: nil)
+        let text = try finishFirst(h)
+        XCTAssertTrue(text.hasSuffix("⌃⌥P abre o próximo: TC CRANIO de 11/04/1970."), text)
         }
     }
 

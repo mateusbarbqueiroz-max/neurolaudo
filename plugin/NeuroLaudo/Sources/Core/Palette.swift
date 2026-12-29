@@ -29,6 +29,7 @@ enum Palette {
     static let stenosis = "medida-nascet"
     static let closeOthers = "fechar-outros"
     static let saveArrangement = "guardar-arrumacao"
+    static let next = "proximo-exame"
     static let reopen = "voltar-exame"
     static let panel = "painel"
 
@@ -40,6 +41,7 @@ enum Palette {
         PaletteAction(id: comparePrior, key: "u", title: "Comparar com o último exame", short: "Comparar", isDirect: true),
         PaletteAction(id: technique, key: "t", title: "Técnica e exame anterior", short: "Técnica e anterior"),
         PaletteAction(id: finish, key: "x", title: "Concluir o exame", short: "Concluir"),
+        PaletteAction(id: next, key: "p", title: "Próximo exame da lista", short: "Próximo exame"),
         PaletteAction(id: closeOthers, key: "j", title: "Fechar outros pacientes", isDirect: true),
         PaletteAction(id: reopen, key: "z", title: "Voltar ao exame que estava aberto", short: "Voltar ao exame"),
         PaletteAction(id: "medida-aspects", key: "a", title: "ASPECTS"),
@@ -58,7 +60,7 @@ enum Palette {
     static func action(id: String) -> PaletteAction? { actions.first { $0.id == id } }
 
     /// As ações sobre o exame inteiro, e não sobre a janela: com o anterior ao lado, valem sempre para o exame atual.
-    static let aboutExam: Set<String> = [findings, nextSeries, technique, finish, closeOthers, "medida-aspects", scales, saveArrangement]
+    static let aboutExam: Set<String> = [findings, nextSeries, technique, finish, next, closeOthers, "medida-aspects", scales, saveArrangement]
 }
 
 /// Uma tecla apertada sobre a imagem.

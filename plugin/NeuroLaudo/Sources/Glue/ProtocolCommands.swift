@@ -88,12 +88,15 @@ struct ArrangedExam: Sendable {
                                 missing: applied?.missing ?? [], unopened: applied?.unopened ?? [], focus: applied?.focus)
         }
         if series.contains(where: { now.contains($0.seriesInstanceUID) }) { return ArrangedExam(title: title) }
-        let candidates = series
-            .filter { $0.imageCount > 0 && !nonImageModalities.contains(($0.modality ?? "").uppercased()) }
-            .sorted { ($0.seriesNumber ?? Int.max) < ($1.seriesNumber ?? Int.max) }
-        guard let first = candidates.first else { return ArrangedExam(title: title) }
+        guard let first = firstSeries(series) else { return ArrangedExam(title: title) }
         try database.openViewer(forSeries: first.seriesInstanceUID)
         return ArrangedExam(title: title, opened: [first.seriesDescription ?? ""])
+    }
+
+    /// A primeira série de imagens de um exame.
+    static func firstSeries(_ series: [IsiXSeries]) -> IsiXSeries? {
+        series.filter { $0.imageCount > 0 && !nonImageModalities.contains(($0.modality ?? "").uppercased()) }
+            .min { ($0.seriesNumber ?? Int.max) < ($1.seriesNumber ?? Int.max) }
     }
 
     /// Quantas séries sem posição no protocolo abrem de cada vez.
