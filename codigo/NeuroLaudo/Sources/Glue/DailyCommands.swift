@@ -58,7 +58,9 @@ extension NeuroLaudoPlugin {
               var outcome = try? measuredOnce(current, run) else {
             return present(try measuredOnce(viewer, run), study: ReportCommands.study(of: viewer), in: window)
         }
-        if let before = try? run(prior, sameStudy(as: prior), outcome.entry?.number), !Self.isElsewhere(before, than: outcome, in: current) {
+        // Só as lesões e as curvaturas têm número: com outra medida no exame atual, a do anterior recebe o dela.
+        let number = outcome.entry.flatMap { $0.kind == .lesion || $0.kind == .cobb ? $0.number : nil }
+        if let before = try? run(prior, sameStudy(as: prior), number), !Self.isElsewhere(before, than: outcome, in: current) {
             let date = (try? context?.database().study(withInstanceUID: pair.prior.study))?.studyDate
             outcome = outcome.compared(with: before, on: date.map(Fmt.date))
         }
@@ -67,10 +69,10 @@ extension NeuroLaudoPlugin {
 
     /// G tomou por lesão o que era outra medida (N H depois de G): as linhas mudam de nome, e a frase da lesão sai do texto.
     private func measuredOnce(_ viewer: IsiXViewer, _ run: (IsiXViewer, [IsiXViewer], Int?) throws -> MeasureOutcome) throws -> MeasureOutcome {
-        let viewers = sameStudy(as: viewer), lesions = MeasureCommand.lesionNumbers(in: viewers)
+        let viewers = sameStudy(as: viewer), lesions = MeasureCommand.numbersInUse(in: viewers).lesions
         let outcome = try run(viewer, viewers, nil)
         if outcome.entry?.kind != .lesion, !lesions.isEmpty, let study = ReportCommands.study(of: viewer) {
-            for number in lesions.subtracting(MeasureCommand.lesionNumbers(in: viewers)) { reports.remove(.lesion, number: number, study: study) }
+            for number in lesions.subtracting(MeasureCommand.numbersInUse(in: viewers).lesions) { reports.remove(.lesion, number: number, study: study) }
         }
         return outcome
     }
@@ -84,13 +86,33 @@ extension NeuroLaudoPlugin {
     }
 
     func measure(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
-        let reconstructions = (try? context?.mprWindows()) ?? []
         try measured(viewer, window) { front, viewers, number in
-            let last = ReportCommands.study(of: front).flatMap { reports.book(for: $0) }?.numbers(of: .lesion).last ?? 0
+            let book = ReportCommands.study(of: front).flatMap { reports.book(for: $0) }, marked = MeasureCommand.numbersInUse(in: viewers)
             // As marcas ficam guardadas no IsiX, mesmo depois de fechado: o número delas não se repete.
-            return try MeasureCommand.run(front: front, viewers: viewers, reconstructions: reconstructions,
-                                          lesionNumber: number ?? max(last, MeasureCommand.lesionNumbers(in: viewers).max() ?? 0) + 1)
+            func next(_ kind: ReportEntry.Kind, _ marked: Set<Int>) -> Int { number ?? max(book?.numbers(of: kind).last ?? 0, marked.max() ?? 0) + 1 }
+            var scene = measureScene(front, viewers)
+            scene.nextLesion = next(.lesion, marked.lesions)
+            scene.nextCurve = next(.cobb, marked.curves)
+            return try MeasureCommand.run(scene)
         }
+    }
+
+    /// O que está aberto do exame desta janela, para medir.
+    func measureScene(_ front: IsiXViewer, _ viewers: [IsiXViewer]) -> MeasureCommand.Scene {
+        MeasureCommand.Scene(front: front, viewers: viewers, reconstructions: (try? context?.mprWindows()) ?? [],
+                             isReconstructionInFront: desk?.isReconstructionInFront ?? false) { [weak self] in self?.regions(of: front) ?? [] }
+    }
+
+    /// As regiões do exame de uma janela: pelo nome dele, pelas séries ou, sem o banco de dados, pelo nome da série aberta.
+    private func regions(of viewer: IsiXViewer) -> [StudyRegion] {
+        if let study = ReportCommands.study(of: viewer), let database = try? context?.database(),
+           let exam = try? database.study(withInstanceUID: study) {
+            let name = CompareCommand.info(exam, database: database).description, named = StudyRegion.regions(study: name, series: [])
+            // O nome costuma bastar; sem ele, é preciso ler os cabeçalhos das séries.
+            let found = named.isEmpty ? StudyRegion.regions(study: name, series: (try? HeaderReader.series(inStudy: study, database: database)) ?? []) : named
+            if !found.isEmpty { return found }
+        }
+        return StudyRegion.found(in: (try? viewer.series().seriesDescription) ?? "")
     }
 
     func hematoma(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
@@ -99,7 +121,7 @@ extension NeuroLaudoPlugin {
     }
 
     func stenosis(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
-        try measured(viewer, window) { front, viewers, _ in try MeasureCommand.stenosis(front: front, viewers: viewers) }
+        try measured(viewer, window) { front, viewers, _ in try MeasureCommand.stenosis(measureScene(front, viewers)) }
     }
 
     func openAspects(_ viewer: IsiXViewer?) {
@@ -774,9 +796,10 @@ extension NeuroLaudoPlugin {
         guard let next = waiting(after: ReportCommands.study(of: viewer) ?? memory.latest(where: { _ in true })?.study) else {
             throw PluginFailure("Nenhum outro exame por laudar na lista do IsiX.")
         }
-        let label = ReportCommands.examLabel(next, database: database) ?? "O próximo da lista"
+        // Com o nome: o laudo aberto no outro programa pode ser o do paciente que acaba de sair.
+        let whose = owner(of: next)
         guard let first = ProtocolCommands.firstSeries(try database.series(inStudy: next)) else {
-            throw PluginFailure("\(label): ainda sem imagens neste Mac.")
+            throw PluginFailure("O próximo da lista ainda não tem imagens neste Mac: \(whose).")
         }
         levelTask?.cancel()
         pairShown = nil
@@ -784,7 +807,7 @@ extension NeuroLaudoPlugin {
         desk?.releaseKeys()
         try database.openViewer(forSeries: first.seriesInstanceUID)
         let left = here.isSubset(of: finished) ? "" : " O que estava na tela ficou por concluir: Z volta a ele."
-        presenter?.show(MeasureOutcome(title: "Próximo exame", text: "\(label).\(left)", copyText: ""), in: nil)
+        presenter?.show(MeasureOutcome(title: "Próximo exame", text: "\(whose).\(left)", copyText: ""), in: nil)
     }
 
     /// Os outros exames deste paciente que estão na tela e ainda não foram concluídos.

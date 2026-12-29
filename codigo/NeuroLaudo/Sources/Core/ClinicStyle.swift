@@ -54,6 +54,18 @@ enum ClinicPhrases {
                 .dfStar: "Sistema ventricular: \(value) (\(verdict))."]
     }
 
+    static func callosalAngle(_ r: CallosalAngleResult) -> [ClinicStyle: String] {
+        let value = "ngulo caloso de \(r.value) (\(r.isNarrow ? "reduzido, abaixo de 90°" : "não reduzido"))."
+        return [.sabin: "Â" + value, .dfStar: "Sistema ventricular: â" + value]
+    }
+
+    /// Os níveis são ditados. Com `number`, a frase que vale quando o exame tem mais de uma curvatura.
+    static func cobb(_ value: String, number: Int? = nil) -> [ClinicStyle: String] {
+        guard let number else { return [.sabin: "Ângulo de Cobb de \(value).", .dfStar: "Alinhamento: ângulo de Cobb de \(value)."] }
+        return [.sabin: "Curvatura \(number): ângulo de Cobb de \(value).",
+                .dfStar: "Alinhamento, curvatura \(number): ângulo de Cobb de \(value)."]
+    }
+
     /// A máscara estruturada de EM do Sabin tem a linha "Índice do corpo caloso (1):", com a referência (1).
     static func callosal(_ r: CallosalIndexResult) -> [ClinicStyle: String] {
         let value = Fmt.number(r.index, decimals: 2)

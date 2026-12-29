@@ -27,7 +27,7 @@ extension MeasureError: LocalizedError {
         case .needsFourLines(let found):
             return "Preciso de quatro medidas de comprimento no corte sagital médio (encontrei \(found)): o maior "
                 + "diâmetro anteroposterior do corpo caloso e as espessuras do joelho, do corpo e do esplênio. "
-                + "Se houver mais de quatro, selecione as quatro que valem."
+                + "Se houver mais de quatro, selecione as quatro que valem. Para o ângulo caloso: ferramenta Ângulo (tecla A), no coronal."
         case .needsLineAndPoint:
             return "Preciso de uma linha sobre a linha média ideal e de um ponto (ou de uma segunda linha) "
                 + "no septo pelúcido, neste corte."
@@ -69,6 +69,33 @@ struct CallosalIndexResult: Equatable, Sendable {
     var summary: String {
         "Índice do corpo caloso: \(Fmt.number(index, decimals: 2)). Soma das espessuras do joelho, do corpo e do esplênio "
             + "\(Fmt.mm(thicknessesMM.reduce(0, +))); diâmetro anteroposterior \(Fmt.mm(lengthMM))."
+    }
+}
+
+/// Ângulo caloso: no coronal perpendicular à linha que une as comissuras anterior e posterior (CA-CP), na altura da comissura
+/// posterior, com o vértice no corpo caloso e um lado sobre o teto de cada ventrículo lateral.
+struct CallosalAngleResult: Equatable, Sendable {
+    /// Ishii et al., Eur Radiol 2008: abaixo deste valor separou a hidrocefalia de pressão normal idiopática da doença de Alzheimer.
+    static let threshold = 90
+    /// Uma inclinação maior que esta, em relação à mesa, é mais comum no coronal perpendicular ao hipocampo.
+    static let maximumTilt = 20.0
+
+    var angleDegrees: Double
+    /// Quanto o coronal está inclinado em relação ao da mesa, em graus.
+    var tiltDegrees = 0.0
+
+    var value: String { Fmt.degrees(angleDegrees) }
+    /// Decide pelo número mostrado.
+    var isNarrow: Bool { Int(angleDegrees.rounded()) < Self.threshold }
+
+    var summary: String {
+        isNarrow ? "Ângulo caloso: \(value), abaixo de 90°, o que favorece hidrocefalia de pressão normal."
+            : "Ângulo caloso: \(value), não reduzido (limite de 90°)."
+    }
+
+    var warning: String? {
+        guard tiltDegrees > Self.maximumTilt else { return nil }
+        return "Este coronal está inclinado \(Fmt.degrees(tiltDegrees)): confira se é perpendicular à linha CA-CP, e não ao hipocampo."
     }
 }
 

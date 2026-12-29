@@ -64,7 +64,88 @@ struct MeasuredLine: Sendable {
     var segment: Segment
 }
 
+/// Um ângulo desenhado com uma ferramenta do IsiX: Ângulo (três pontos, com o vértice no meio) ou Ângulo de Cobb (duas linhas).
+struct MeasuredAngle: Sendable {
+    var roi: IsiXROI
+    var first: Segment
+    var second: Segment
+    var isTwoLines: Bool
+}
+
+/// O que está desenhado em uma imagem: um corte de uma série ou um plano de uma janela de reconstrução (MPR).
+struct Drawing {
+    /// A janela da série; `nil` no MPR, onde o IsiX não deixa mudar o nome das marcas.
+    var viewer: IsiXViewer?
+    var window: UUID
+    var cut: String
+    var geometry: IsiXImageGeometry
+    var lines: [MeasuredLine]
+    var points: [(roi: IsiXROI, point: Vec3)]
+    var angles: [MeasuredAngle]
+
+    var isEmpty: Bool { lines.isEmpty && points.isEmpty && angles.isEmpty }
+    var plane: ImagePlane? { ImagePlane.of(row: Vec3(geometry.rowDirection), column: Vec3(geometry.columnDirection)) }
+    /// Quanto o plano está inclinado em relação ao coronal da mesa, em graus.
+    var tiltFromCoronal: Double {
+        let normal = Vec3(geometry.rowDirection).cross(Vec3(geometry.columnDirection))
+        return normal.length > 1e-9 ? acos(min(1, abs(normal.y) / normal.length)) * 180 / .pi : 0
+    }
+}
+
 @MainActor enum ViewerMeasures {
+    // MARK: o que está desenhado
+
+    /// No corte à mostra de uma janela, ou no corte `slice`.
+    static func drawing(in viewer: IsiXViewer, slice: Int? = nil) throws -> Drawing {
+        let rois = try viewer.rois(slice: slice)
+        let cut = rois.first.map { "\($0.phase)/\($0.slice)" } ?? ""
+        return drawing(rois, geometry: try viewer.geometry(slice: slice), viewer: viewer, window: viewer.id.rawValue, cut: cut)
+    }
+
+    /// Nos planos à mostra das janelas de MPR abertas a partir destas séries.
+    static func drawings(in windows: [IsiXMPRWindow], from viewers: [IsiXViewer]) -> [Drawing] {
+        windows.flatMap { window -> [Drawing] in
+            guard let snapshot = try? window.snapshot(), viewers.contains(where: { $0.id == snapshot.source }) else { return [] }
+            return snapshot.planes.filter(\.isInteractive).map {
+                drawing($0.measurements.map(named), geometry: $0.geometry, viewer: nil, window: window.id, cut: "plano \($0.index)")
+            }
+        }
+    }
+
+    private static func drawing(_ rois: [IsiXROI], geometry: IsiXImageGeometry, viewer: IsiXViewer?, window: UUID, cut: String) -> Drawing {
+        Drawing(viewer: viewer, window: window, cut: cut, geometry: geometry, lines: rois.compactMap { measured($0, geometry: geometry) },
+                points: rois.compactMap { roi in roi.kind == .point ? endpoints(of: roi, geometry: geometry).first.map { (roi, $0) } : nil },
+                angles: rois.compactMap { angle($0, geometry: geometry) })
+    }
+
+    /// No MPR o IsiX não deixa mudar o nome das marcas: o complemento lembra o nome que deu a cada uma, para não medir a mesma duas vezes.
+    private static var reconstructionNames: [IsiXROIID: String] = [:]
+
+    private static func named(_ roi: IsiXROI) -> IsiXROI {
+        guard let name = reconstructionNames[roi.id] else { return roi }
+        var known = roi
+        known.name = name
+        return known
+    }
+
+    private static func angle(_ roi: IsiXROI, geometry: IsiXImageGeometry) -> MeasuredAngle? {
+        let isTwoLines = isCobbTool(roi)
+        guard roi.kind == .angle || isTwoLines else { return nil }
+        let p = endpoints(of: roi, geometry: geometry)
+        if isTwoLines, p.count == 4 {
+            return MeasuredAngle(roi: roi, first: Segment(start: p[0], end: p[1]), second: Segment(start: p[2], end: p[3]), isTwoLines: true)
+        }
+        guard !isTwoLines, p.count == 3 else { return nil }
+        return MeasuredAngle(roi: roi, first: Segment(start: p[1], end: p[0]), second: Segment(start: p[1], end: p[2]), isTwoLines: false)
+    }
+
+    /// O IsiX não diz qual é a ferramenta, e outras também fazem marcas de quatro pontos: vale o nome que ele dá à marca, o mesmo em
+    /// todas as línguas, ou o que o complemento já deu.
+    private static func isCobbTool(_ roi: IsiXROI) -> Bool {
+        roi.kind == .other && roi.points.count == 4
+            && (roi.name.range(of: "cobb", options: .caseInsensitive) != nil || MeasureCommand.isAngleName(roi.name))
+    }
+
     /// As linhas de medida do corte atual, ou do corte `slice`.
     static func lines(in viewer: IsiXViewer, slice: Int? = nil) throws -> [MeasuredLine] {
         let rois = try viewer.rois(slice: slice)
@@ -80,15 +161,6 @@ struct MeasuredLine: Sendable {
         return MeasuredLine(roi: roi, segment: Segment(start: first, end: last))
     }
 
-    /// Os pontos (ROI de ponto) do corte atual.
-    static func points(in viewer: IsiXViewer) throws -> [(roi: IsiXROI, point: Vec3)] {
-        let geometry = try viewer.geometry()
-        return try viewer.rois().compactMap { roi in
-            guard roi.kind == .point, let point = endpoints(of: roi, geometry: geometry).first else { return nil }
-            return (roi, point)
-        }
-    }
-
     /// Coordenadas do paciente de uma ROI; se o visualizador não as deu, calcula
     /// pelos pixels e pela geometria da imagem.
     private static func endpoints(of roi: IsiXROI, geometry: IsiXImageGeometry) -> [Vec3] {
@@ -99,24 +171,32 @@ struct MeasuredLine: Sendable {
     }
 
     /// As duas linhas que valem: as duas selecionadas, se houver exatamente duas
-    /// selecionadas; senão, as duas únicas do corte (ou de `lines`).
-    static func twoLines(in viewer: IsiXViewer, lines given: [MeasuredLine]? = nil) throws -> (MeasuredLine, MeasuredLine) {
-        let all = try given ?? lines(in: viewer)
-        let selected = all.filter(\.roi.isSelected)
-        if selected.count == 2 { return (selected[0], selected[1]) }
-        guard all.count == 2 else { throw MeasureError.needsTwoLines(found: all.count) }
-        return (all[0], all[1])
+    /// selecionadas; senão, as duas únicas do corte.
+    static func twoLines(in viewer: IsiXViewer) throws -> (MeasuredLine, MeasuredLine) { try two(of: lines(in: viewer), names: []) }
+
+    private static func two(of all: [MeasuredLine], names: Set<String>) throws -> (MeasuredLine, MeasuredLine) {
+        let two = chosen(2, of: all, names: names)
+        guard two.count == 2 else { throw MeasureError.needsTwoLines(found: all.count) }
+        return (two[0], two[1])
     }
 
-    static func rename(_ roi: IsiXROI, to name: String, in viewer: IsiXViewer) {
-        // Rotular a medida na imagem é um extra: se falhar, o resultado continua valendo.
+    /// As linhas de uma medida que pede `count` delas: as selecionadas, as que ainda não têm nome de medida, as que já têm o desta
+    /// (`names`) ou todas, o primeiro grupo que tiver esse número. Assim, outra medida no mesmo corte não atrapalha.
+    private static func chosen(_ count: Int, of all: [MeasuredLine], names: Set<String>) -> [MeasuredLine] {
+        [all.filter(\.roi.isSelected), all.filter { !MeasureCommand.isLabelled($0.roi.name) }, all.filter { names.contains($0.roi.name) }]
+            .first { $0.count == count } ?? all
+    }
+
+    /// Rotular a medida na imagem é um extra: se falhar, o resultado continua valendo.
+    static func rename(_ roi: IsiXROI, to name: String, in viewer: IsiXViewer?) {
+        guard let viewer else { return reconstructionNames[roi.id] = name }
         _ = try? viewer.updateROI(roi.id, IsiXROIUpdate(name: name))
     }
 
     // MARK: Índice de Evans
 
-    static func evans(in viewer: IsiXViewer, lines given: [MeasuredLine]? = nil) throws -> MeasureOutcome {
-        let (a, b) = try twoLines(in: viewer, lines: given)
+    static func evans(_ all: [MeasuredLine], in viewer: IsiXViewer?) throws -> MeasureOutcome {
+        let (a, b) = try two(of: all, names: evansNames)
         let result = try NeuroMeasures.evans(a.segment, b.segment)
         let horns = a.segment.lengthMM <= b.segment.lengthMM ? a : b
         let skull = a.segment.lengthMM <= b.segment.lengthMM ? b : a
@@ -129,10 +209,8 @@ struct MeasuredLine: Sendable {
 
     // MARK: Índice do corpo caloso
 
-    static func callosalIndex(in viewer: IsiXViewer, lines given: [MeasuredLine]? = nil) throws -> MeasureOutcome {
-        let all = try given ?? lines(in: viewer)
-        let selected = all.filter(\.roi.isSelected)
-        let chosen = selected.count == 4 ? selected : all
+    static func callosalIndex(_ all: [MeasuredLine], in viewer: IsiXViewer?) throws -> MeasureOutcome {
+        let chosen = chosen(4, of: all, names: callosalNames)
         let result = try NeuroMeasures.callosalIndex(chosen.map(\.segment))
         let longest = chosen.max { $0.segment.lengthMM < $1.segment.lengthMM }
         for line in chosen {
@@ -148,10 +226,11 @@ struct MeasuredLine: Sendable {
     /// Uma linha sobre a linha média ideal e um ponto no septo pelúcido. Sem
     /// ponto, vale uma segunda linha: a mais longa é a linha média, e o septo é
     /// a ponta da outra que fica mais longe dela.
-    static func midlineShift(in viewer: IsiXViewer, lines given: [MeasuredLine]? = nil,
-                             marks givenMarks: [(roi: IsiXROI, point: Vec3)]? = nil) throws -> MeasureOutcome {
-        let all = try given ?? lines(in: viewer)
-        let marks = try givenMarks ?? points(in: viewer)
+    static func midlineShift(_ given: [MeasuredLine], marks givenMarks: [(roi: IsiXROI, point: Vec3)], in viewer: IsiXViewer?) throws -> MeasureOutcome {
+        // As linhas de outra medida no mesmo corte só valem se não houver mais nada; um ponto novo vale mais que o antigo.
+        let own = given.filter { !MeasureCommand.isLabelled($0.roi.name) || midlineNames.contains($0.roi.name) }
+        let fresh = givenMarks.filter { !MeasureCommand.isLabelled($0.roi.name) }
+        let all = own.isEmpty ? given : own, marks = fresh.isEmpty ? givenMarks : fresh
         guard let longest = all.max(by: { $0.segment.lengthMM < $1.segment.lengthMM }) else {
             throw MeasureError.needsLineAndPoint
         }
@@ -185,11 +264,14 @@ struct MeasuredLine: Sendable {
     /// Uma linha candidata a eixo do hematoma, de um corte de uma série ou de um plano de uma janela de MPR.
     struct HematomaLine {
         var line: MeasuredLine
-        /// A janela da série; `nil` no MPR, onde o IsiX não deixa mudar o nome da linha.
+        /// A janela da série; `nil` no MPR.
         var viewer: IsiXViewer?
         /// A janela e o corte (ou o plano) em que a linha está.
         var window: UUID
         var cut: String
+
+        /// As duas estão na mesma imagem.
+        func isBeside(_ other: HematomaLine) -> Bool { window == other.window && cut == other.cut }
     }
 
     /// As linhas dos planos à mostra nas janelas de reconstrução (MPR) abertas a partir destas séries.
@@ -200,7 +282,7 @@ struct MeasuredLine: Sendable {
             guard let snapshot = try? window.snapshot(), viewers.contains(where: { $0.id == snapshot.source }) else { continue }
             var count = 0
             for plane in snapshot.planes where plane.isInteractive {
-                for roi in plane.measurements where !otherMeasureNames.contains(roi.name) {
+                for roi in plane.measurements.map(named) where !isOtherMeasure(roi.name) {
                     guard let line = measured(roi, geometry: plane.geometry) else { continue }
                     count += 1
                     found.append(HematomaLine(line: line, viewer: nil, window: window.id, cut: "plano \(plane.index)"))
@@ -211,9 +293,14 @@ struct MeasuredLine: Sendable {
         return (found, report)
     }
 
-    /// Os nomes que os outros comandos dão às suas linhas: não são eixos de hematoma.
-    static let otherMeasureNames: Set<String> = ["Cornos frontais", "Crânio (interno)", "Corpo caloso (AP)", "Espessura",
-                                                 "Linha média", "Septo pelúcido"]
+    static let evansNames: Set<String> = ["Cornos frontais", "Crânio (interno)"]
+    static let callosalNames: Set<String> = ["Corpo caloso (AP)", "Espessura"]
+    static let midlineNames: Set<String> = ["Linha média", "Septo pelúcido"]
+
+    /// O nome que outra medida deu às linhas dela, que não são eixos de hematoma.
+    static func isOtherMeasure(_ name: String) -> Bool {
+        evansNames.contains(name) || callosalNames.contains(name) || midlineNames.contains(name) || name.hasPrefix(MeasureCommand.curvePrefix)
+    }
 
     /// As três linhas do hematoma, na ordem A, B, C: A e B são as do mesmo corte, e C a do outro.
     ///
@@ -232,7 +319,7 @@ struct MeasuredLine: Sendable {
             }
             var count = 0
             for slice in 0..<series.sliceCount {
-                for line in (try? lines(in: viewer, slice: slice)) ?? [] where !otherMeasureNames.contains(line.roi.name) {
+                for line in (try? lines(in: viewer, slice: slice)) ?? [] where !isOtherMeasure(line.roi.name) {
                     count += 1
                     let item = HematomaLine(line: line, viewer: viewer, window: viewer.id.rawValue, cut: "\(line.roi.phase)/\(slice)")
                     // A mesma série aberta em duas janelas mostra a mesma linha duas vezes: conta uma só.
@@ -255,22 +342,24 @@ struct MeasuredLine: Sendable {
         guard let chosen = [selected, current, mpr.lines, all].first(where: { $0.count == 3 }) else {
             throw MeasureError.needsThreeLines(found: all.count, windows: report)
         }
-        let longestFirst = chosen.sorted { $0.line.segment.lengthMM > $1.line.segment.lengthMM }
-        func sameSlice(_ x: HematomaLine, _ y: HematomaLine) -> Bool {
-            x.window == y.window && x.cut == y.cut
-        }
+        return sameCutFirst(chosen)
+    }
+
+    /// Três diâmetros na ordem do laudo: os dois do mesmo corte, do maior ao menor, e o do outro plano.
+    static func sameCutFirst(_ lines: [HematomaLine]) -> [HematomaLine] {
+        let longestFirst = lines.sorted { $0.line.segment.lengthMM > $1.line.segment.lengthMM }
         for item in longestFirst {
-            let together = longestFirst.filter { sameSlice($0, item) }
-            if together.count == 2 { return together + longestFirst.filter { !sameSlice($0, item) } }
+            let together = longestFirst.filter { $0.isBeside(item) }
+            if together.count == 2 { return together + longestFirst.filter { !$0.isBeside(item) } }
         }
         return longestFirst
     }
 
     static func isSame(_ a: HematomaLine, _ b: HematomaLine) -> Bool {
-        a.line.roi.id == b.line.roi.id || sameLine(a.line.segment, b.line.segment)
+        a.line.roi.id == b.line.roi.id || isSameLine(a.line.segment, b.line.segment)
     }
 
-    private static func sameLine(_ a: Segment, _ b: Segment) -> Bool {
+    static func isSameLine(_ a: Segment, _ b: Segment) -> Bool {
         func near(_ p: Vec3, _ q: Vec3) -> Bool { (p - q).length < 0.1 }
         return (near(a.start, b.start) && near(a.end, b.end)) || (near(a.start, b.end) && near(a.end, b.start))
     }
@@ -279,7 +368,7 @@ struct MeasuredLine: Sendable {
         let axes = try hematomaLines(in: viewers, reconstructions: reconstructions)
         let result = try NeuroMeasures.hematoma(a: axes[0].line.segment, b: axes[1].line.segment, c: axes[2].line.segment)
         for (item, name) in zip(axes, ["Hematoma A", "Hematoma B", "Hematoma C"]) {
-            if let viewer = item.viewer { rename(item.line.roi, to: name, in: viewer) }
+            rename(item.line.roi, to: name, in: item.viewer)
         }
         return MeasureOutcome(title: "Volume de hematoma", text: result.summary,
                               entry: ReportEntry(kind: .hematoma, sentence: result.sentence, warning: result.warning,
