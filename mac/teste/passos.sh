@@ -53,6 +53,51 @@ meio() { rato clique @$1,$2; sleep 0.3; for i in $(seq 1 ${3:-19}); do rato tecl
 agora() { python3 -c "import datetime; print(datetime.datetime.now().strftime('%H:%M:%S.%f')[:-3])"; }
 diario() { log show --last "${1:-1m}" --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | cut -c12-24,81-230 | tail -"${2:-8}"; }
 
+# PACS de teste com uma RM de encéfalo de hoje e a anterior, de um paciente novo: pacs P7001 [segundos entre as imagens].
+# `link atual` e `link anterior` imitam o botão do PACS do hospital.
+pacs() {
+  pkill -f fake_pacs.py; rm -rf "$RUNNER_TEMP/pacs"; python "$RAIZ/engine/scripts/make_phantom.py" --rm "$RUNNER_TEMP/pacs" >/dev/null 2>&1
+  python - "$RUNNER_TEMP/pacs" "$1" <<'PY'
+import pathlib, sys, pydicom
+for f in pathlib.Path(sys.argv[1]).rglob("*.dcm"):
+    d = pydicom.dcmread(f); d.PatientID = sys.argv[2]; d.PatientName = "FANTOMA^" + sys.argv[2]; d.save_as(f)
+PY
+  nohup python "$RAIZ/engine/scripts/fake_pacs.py" "$RUNNER_TEMP/pacs" --ae PACSFALSO --porta 11112 --pausa "${2:-0.05}" \
+    --destino ISIXTESTE=127.0.0.1:11113 > "$RUNNER_TEMP/pacs.txt" 2>&1 &
+  sleep 3
+}
+link() {
+  local uid; uid=$(python -c "import glob, pydicom; print(pydicom.dcmread(sorted(glob.glob('$RUNNER_TEMP/pacs/$1/01/*.dcm'))[0]).StudyInstanceUID)")
+  open "osirix://?methodName='Retrieve'&retrieveOnlyIfNeeded='yes'&ServerName='PACSFALSO'&filterKey='StudyInstanceUID'&filterValue='$uid'&then=Open"
+}
+
+# Lê N exames seguidos só pelo teclado, a partir da linha da lista na altura Y (plantao Y N): Enter, N T, U, U, N X e seta.
+# Mostra os tempos, as janelas que sobraram e a memória do IsiX. Uns 11 s por exame: até 8 por passo.
+plantao() {
+  local i a t abre par fim r ouvinte fluxo="$RUNNER_TEMP/fluxo.txt"
+  segundo() { python3 -c "import datetime as d; t = d.datetime.now(); print(f'{t.hour * 3600 + t.minute * 60 + t.second + t.microsecond / 1e6:.1f}')"; }
+  linhas() { wc -l < "$fluxo" | tr -d ' '; }
+  # Quantos segundos depois do instante $1 saiu no registro, da linha $2 em diante, algo que case com $3.
+  depois() {
+    local j l; for j in $(seq 1 "${4:-60}"); do
+      l=$(tail -n +$(($2 + 1)) "$fluxo" | grep -m1 -E "$3") && { echo "$l" | cut -c12-23 | awk -F: -v t="$1" '{printf "%.1f", $1 * 3600 + $2 * 60 + $3 - t}'; return 0; }
+      sleep 0.15
+    done; echo "sem"; return 1
+  }
+  : > "$fluxo"; log stream --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' > "$fluxo" 2>/dev/null & ouvinte=$!
+  frente; fechar; menu "Arquivo|File" "Mostrar janela do banco de dados|Show Database Window" >/dev/null; sleep 1.5; rato clique @300,$1; sleep 0.6
+  for i in $(seq 1 "$2"); do
+    a=$(linhas); t=$(segundo); rato tecla 36; abre=$(depois $t $a "protocolo protocolo-" 70); sleep 0.4
+    frente; a=$(linhas); teclar n; sleep 0.12; teclar t; depois 0 $a "comando tecnica" 30 >/dev/null; sleep 0.25
+    a=$(linhas); t=$(segundo); teclar u; par=$(depois $t $a "comparação: mesmo nível|no PACS: " 34); sleep 0.6; teclar u; sleep 1.6
+    a=$(linhas); t=$(segundo); r=1; teclar n; sleep 0.12; teclar x
+    fim=$(depois $t $a "exame concluído" 10) || { r=2; teclar n; sleep 0.12; teclar x; fim=$(depois $t $a "exame concluído" 20); }; sleep 0.7
+    echo "$i: abriu em $abre s, U em $par s, concluiu em $fim s (${r}x), restam $(imagens) janelas, $(ps axo rss,comm | awk '/IsiX DICOM Viewer$/ {print int($1 / 1024)}') MB: $(pbpaste | tr '\n' ' ' | cut -c1-60)"
+    rato tecla 125; sleep 0.4
+  done
+  kill $ouvinte; wait $ouvinte 2>/dev/null
+}
+
 # Primeira vez: aceita os avisos do macOS e põe no IsiX os exames sintéticos.
 preparar() {
   local r; for r in 1920x1080 1680x1050 1600x900; do rato resolucao $r | grep -q "troca: 0" && { echo "tela: $r"; break; }; done

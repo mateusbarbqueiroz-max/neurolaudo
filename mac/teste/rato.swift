@@ -38,8 +38,20 @@ func mouse(_ t: CGEventType, _ p: CGPoint, cliques: Int64 = 1) {
     usleep(40000)
 }
 
-let modificadores: CGEventFlags = [("ctrl", CGEventFlags.maskControl), ("opt", .maskAlternate), ("cmd", .maskCommand), ("shift", .maskShift)]
-    .reduce(into: []) { if args.contains($1.0) { $0.insert($1.1) } }
+let teclasModificadoras: [(nome: String, codigo: UInt16, marca: CGEventFlags)] = [
+    ("ctrl", 59, CGEventFlags.maskControl), ("opt", 58, .maskAlternate), ("cmd", 55, .maskCommand), ("shift", 56, .maskShift),
+].filter { args.contains($0.0) }
+let modificadores = teclasModificadoras.reduce(into: CGEventFlags()) { $0.insert($1.marca) }
+
+/// Aperta ou solta de verdade as teclas pedidas: com a roda do mouse, o IsiX não vê as que só vêm marcadas no evento.
+func segurar(_ baixo: Bool) {
+    for tecla in teclasModificadoras {
+        let e = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: tecla.codigo, keyDown: baixo)
+        if baixo { e?.flags = modificadores }
+        e?.post(tap: .cghidEventTap)
+        usleep(200000)
+    }
+}
 
 switch verbo {
 case "linha":
@@ -60,12 +72,14 @@ case "clique", "duplo", "mover":
 case "rolar":
     let a = args[1], n = numeros(a)
     mouse(.mouseMoved, ponto(n[0], n[1], a))
+    segurar(true)
     for _ in 0..<Int(n[3]) {
         let e = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: Int32(n[2]), wheel2: 0, wheel3: 0)
         if !modificadores.isEmpty { e?.flags = modificadores }
         e?.post(tap: .cghidEventTap)
         usleep(60000)
     }
+    segurar(false)
 case "tecla":
     guard args.count > 1, let codigo = UInt16(args[1]) else { exit(2) }
     for baixo in [true, false] {
