@@ -58,9 +58,11 @@ testar() {
   [ -f "$guardado" ] || ligacao "$1" "$2" > "$guardado"
   cat "$guardado"
 }
+# Como o programa se apresenta ao PACS (AETITLE ou AEPORT); sem o valor nas preferências, vale o de fábrica.
+apresenta() { valor "$1" "$2" || { [ "$2" = AEPORT ] && echo 11112 || echo "(AE Title de fábrica)"; }; }
 listar() {
   local i por marcas
-  echo "  Este Mac se apresenta como $(valor "$1" AETITLE || echo "(AE Title de fábrica)"), porta $(valor "$1" AEPORT || echo 11112)."
+  echo "  Este Mac se apresenta como $(apresenta "$1" AETITLE), porta $(apresenta "$1" AEPORT)."
   [ "$(quantos "$1")" != 0 ] || echo "  Nenhum servidor cadastrado."
   for ((i = 0; i < $(quantos "$1"); i++)); do
     por="$(route -n get "$(item "$1" "$i" Address)" 2>/dev/null | awk '/interface:/{print $2}')"
@@ -84,14 +86,14 @@ conclusao() {
     [ "$(testar "$(item osirix "$i" Address)" "$(item osirix "$i" Port)")" = responde ] && algum=1
     if j="$(igual "$i")"; then
       [ "$(item isix "$j" Description)" = "$nome" ] \
-        || echo "  «$nome» se chama «$(item isix "$j" Description)» no IsiX. O botão do PACS procura pelo nome: use o do OsiriX."
+        || echo "  «${nome}» se chama «$(item isix "$j" Description)» no IsiX. O botão do PACS procura pelo nome: use o do OsiriX."
     else
-      falta=1; echo "  «$nome» do OsiriX não está no IsiX com o mesmo AE Title, endereço e porta."
+      falta=1; echo "  «${nome}» do OsiriX não está no IsiX com o mesmo AE Title, endereço e porta."
     fi
   done
   for i in AETITLE AEPORT; do
-    [ "$(valor osirix "$i")" = "$(valor isix "$i")" ] || { falta=1
-      echo "  $([ $i = AETITLE ] && echo "O nome" || echo "A porta") com que o Mac se apresenta é diferente: $(valor osirix "$i") no OsiriX, $(valor isix "$i") no IsiX. O PACS só entrega a quem ele conhece."; }
+    [ "$(apresenta osirix "$i")" = "$(apresenta isix "$i")" ] || { falta=1
+      echo "  $([ $i = AETITLE ] && echo "O nome" || echo "A porta") com que o Mac se apresenta é diferente: $(apresenta osirix "$i") no OsiriX, $(apresenta isix "$i") no IsiX. O PACS só entrega a quem ele conhece."; }
   done
   if [ -z "$algum" ]; then
     echo "  Nenhum servidor do OsiriX responde agora. Confira se a VPN está ligada e se o OsiriX busca neste momento; se ele busca,"
