@@ -162,6 +162,65 @@ final class DailyTests: XCTestCase {
         }
     }
 
+    // MARK: o próximo da lista
+
+    /// A lista do IsiX na ordem da tela: um por laudar, o exame que se lê, o antigo dele, um já ditado e outro por laudar.
+    @MainActor private func fillList(_ h: Harness) {
+        let date = Date(timeIntervalSince1970: 100 * 86_400)
+        var done = IsiXStudy(stubUID: "done", patientID: "P3", studyDescription: "TC FACE", studyDate: date, modalities: ["CT"])
+        done.state = 3
+        h.context.stubDatabase.stubStudies += [done, IsiXStudy(stubUID: "ct", patientID: "P4", studyDescription: "TC CRANIO",
+                                                               studyDate: date, modalities: ["CT"])]
+        h.desk.list = ["other", "study-1", "study-0", "done", "ct"]
+    }
+
+    @MainActor private func finishFirst(_ h: Harness) throws -> String {
+        try open(h, all[0], all[1], all[2], all[3])
+        try h.context.stubRun(Command.finish, viewer: try viewer(h, "s1-t1"))
+        return try XCTUnwrap(h.presenter.shown.last?.text)
+    }
+
+    /// Na linha de baixo costuma estar o exame antigo do mesmo paciente, ou um já ditado: a lista fica no próximo por laudar.
+    func testFinishMarksTheNextExamToReportInTheList() throws {
+        try onMain { h in
+        fillList(h)
+        let text = try finishFirst(h)
+        XCTAssertEqual(h.desk.requests.suffix(3), [.close(["study-1"]), .select("ct"), .previousApp])
+        XCTAssertTrue(text.hasSuffix("No IsiX, Enter abre o próximo: TC CRANIO de 11/04/1970."), text)
+        }
+    }
+
+    /// Os exames que chegaram acima do que se lia não ficam para trás.
+    func testTheNextExamIsLookedForFromTheTopWhenTheListEnds() throws {
+        try onMain { h in
+        fillList(h)
+        h.desk.list = ["other", "study-0", "done", "study-1"]
+        _ = try finishFirst(h)
+        XCTAssertEqual(h.desk.requests.suffix(2), [.select("other"), .previousApp])
+        }
+    }
+
+    func testNoNextExamWhenTheWholeListIsDone() throws {
+        try onMain { h in
+        fillList(h)
+        h.desk.list = ["study-1", "study-0", "done"]
+        let text = try finishFirst(h)
+        XCTAssertEqual(h.desk.requests.suffix(2), [.close(["study-1"]), .previousApp])
+        XCTAssertFalse(text.contains("próximo"), text)
+        }
+    }
+
+    /// Com outro exame na tela, o próximo é ele, e a lista não vem para a frente.
+    func testNoNextExamWhileAnotherOneIsOnScreen() throws {
+        try onMain { h in
+        fillList(h)
+        try open(h, "o-flair")
+        let text = try finishFirst(h)
+        XCTAssertFalse(h.desk.requests.contains(.select("ct")))
+        XCTAssertFalse(text.contains("próximo"), text)
+        }
+    }
+
     func testFinishCopiesOnlySentencesStillNotCopied() throws {
         try onMain { h in
         try open(h, "s1-t1", "s1-flair", "s1-dwi", "s1-adc")

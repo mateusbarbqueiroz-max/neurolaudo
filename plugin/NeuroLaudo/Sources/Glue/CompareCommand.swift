@@ -36,10 +36,18 @@ import IsiXPluginKit
 
     /// Os exames neste Mac do paciente deste exame, inclusive ele.
     static func studies(ofPatient study: IsiXStudy, database: IsiXDatabase) throws -> [StudyInfo] {
+        try exams(ofPatient: study, database: database).map { info($0, database: database) }
+    }
+
+    private static func exams(ofPatient study: IsiXStudy, database: IsiXDatabase) throws -> [IsiXStudy] {
         guard let id = study.patientID, !id.isEmpty else { return [] }
         let patient = PatientIdentity(study)
         return try database.studies(matching: IsiXStudyQuery(patientID: id)).filter { PatientIdentity($0).isSame(as: patient) }
-            .map { info($0, database: database) }
+    }
+
+    /// Este é o exame antigo de um paciente que tem outro bem mais novo neste Mac? Só olha as datas, sem ler as séries.
+    static func isOld(_ study: IsiXStudy, database: IsiXDatabase) -> Bool {
+        PriorStudies.isOld(StudyInfo(study), among: ((try? exams(ofPatient: study, database: database)) ?? []).map { StudyInfo($0) })
     }
 
     /// A janela da frente é do exame antigo (`prior`): a série do atual é a equivalente à dela, a que se lia (`reading`) ou,

@@ -455,17 +455,48 @@ import AppKit
         }
     }
 
-    func returnToPreviousApp() {
+    func nextInList(after study: String, where isWaiting: (String) -> Bool) -> String? {
+        guard let list = Self.examList else { return nil }
+        for row in ListOrder.rows(after: Self.row(of: study, in: list), count: list.numberOfRows) {
+            if let next = Self.study(at: row, of: list), next != study, isWaiting(next) { return next }
+        }
+        return nil
+    }
+
+    func returnToPreviousApp(next: String?) {
         if shown.isEmpty {
-            // A lista de exames fica aberta no IsiX e com o foco: seta para baixo e Enter abrem o próximo. O IsiX deixa o foco na
-            // miniatura da última série, e ali Enter abriria de novo o exame que acabou de ser concluído.
+            // A lista de exames fica aberta no IsiX, com o foco e com o próximo exame marcado. O IsiX deixa o foco na miniatura da
+            // última série, e ali Enter abriria de novo o exame que acabou de ser concluído.
             send("showDatabase:")
-            let list = NSSelectorFromString("selectDatabaseOutline")
-            if let browser = Self.browser, browser.responds(to: list) { browser.perform(list) }
+            let focus = NSSelectorFromString("selectDatabaseOutline")
+            if let browser = Self.browser, browser.responds(to: focus) { browser.perform(focus) }
+            if let next, let list = Self.examList, let row = Self.row(of: next, in: list) {
+                list.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+                list.scrollRowToVisible(row)
+            }
         }
         guard let app = previousApp, !app.isTerminated else { return }
         NSApp.yieldActivation(to: app)
         app.activate(from: .current, options: [])
+    }
+
+    // MARK: lista de exames
+
+    /// A lista de exames do IsiX, com a ordem, o álbum e a busca que estão na tela.
+    private static var examList: NSOutlineView? {
+        guard let browser, browser.responds(to: NSSelectorFromString("databaseOutline")) else { return nil }
+        return browser.value(forKey: "databaseOutline") as? NSOutlineView
+    }
+
+    private static func study(at row: Int, of list: NSOutlineView) -> String? {
+        (list.item(atRow: row) as? NSObject).flatMap { text($0, "studyInstanceUID") }
+    }
+
+    /// A linha de um exame; em geral, a que está marcada.
+    private static func row(of study: String, in list: NSOutlineView) -> Int? {
+        let marked = list.selectedRow
+        if marked >= 0, self.study(at: marked, of: list) == study { return marked }
+        return (0..<list.numberOfRows).first { self.study(at: $0, of: list) == study }
     }
 
     func keysTakenByIsiX() -> Set<String> {
