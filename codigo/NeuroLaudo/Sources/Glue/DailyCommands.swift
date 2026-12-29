@@ -144,14 +144,31 @@ extension NeuroLaudoPlugin {
             try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study))
         }
         desk?.tile()
+        startAtMidline(study)
         if !otherPatients(than: study).isEmpty { outcome.text += " Há outro paciente na tela: J fecha." }
         presenter?.show(outcome, in: nil)
+    }
+
+    /// As séries sagitais começam no corte do meio: o primeiro costuma ser só ar, e a leitura começa pela linha média.
+    private func startAtMidline(_ study: String) {
+        soon { [weak self] in
+            guard let self else { return }
+            for viewer in (try? self.context?.openViewers()) ?? [] {
+                guard let place = self.place(of: viewer), place.study == study, !self.startedAtMidline.contains(place.series),
+                      let count = try? viewer.series().sliceCount, count > 4, (try? viewer.currentPosition().slice) == 0,
+                      let geometry = try? viewer.geometry(slice: 0),
+                      ImagePlane.of(row: Vec3(geometry.rowDirection), column: Vec3(geometry.columnDirection)) == .sagittal else { continue }
+                self.startedAtMidline.insert(place.series)
+                try? viewer.setCurrentSlice(count / 2)
+            }
+        }
     }
 
     /// O exame aberto foi arrumado sozinho (`applied`) ou acabou de chegar com a leitura já começada (`nil`).
     func arranged(study: String, applied: MeasureOutcome?) {
         if var outcome = applied {
             desk?.tile()
+            startAtMidline(study)
             if !otherPatients(than: study).isEmpty { outcome.text += " Há outro paciente na tela: J fecha." }
             presenter?.show(outcome, in: nil)
         } else if case let left = unseenSeries(of: study), !left.isEmpty {

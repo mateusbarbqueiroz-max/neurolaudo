@@ -19,6 +19,8 @@ import AppKit
     private var seriesKeys: Any?
     /// Mantém o arranjo pedido enquanto o IsiX termina de arrumar as janelas por conta própria.
     private var settling: Task<Void, Never>?
+    /// Onde as janelas estavam quando as imagens foram enquadradas.
+    private var framed: [NSRect] = []
 
     override init() {
         super.init()
@@ -109,11 +111,17 @@ import AppKit
         for item in windows.reversed() { item.window.orderFront(nil) }
         first.window.makeKeyAndOrderFront(nil)
         send("tileWindows:")
-        // Várias séries abertas de uma vez: às vezes uma nasce com zoom absurdo e o passa às outras do mesmo plano. Ao abrir,
-        // o IsiX amplia no máximo 3 vezes; fora disso, a imagem volta a caber inteira.
+        // Mudar o tamanho da janela multiplica o zoom, e o de várias séries abertas de uma vez sai ao acaso: a cabeça fica cortada
+        // ou pequena. Depois que as janelas param, o IsiX enquadra de novo, como quando abre uma série.
+        framed = []
         settle { [weak self] in
-            for item in self?.shown ?? [] {
-                if let zoom = Self.magnification(item.window), !(0.7...3.2).contains(zoom) { Self.fit(item.window) }
+            guard let self else { return }
+            let windows = self.shown.map(\.window), frames = windows.map(\.frame)
+            if frames != self.framed {
+                self.framed = frames
+                Self.frame(windows)
+            } else {
+                for window in windows where Self.isZoomAbsurd(window) { Self.fit(window) }
             }
         }
     }
@@ -142,6 +150,15 @@ import AppKit
         let size = view.convertToBacking(view.bounds).size, ratio = number(pixels, "pixelRatio") ?? 1
         let whole = min(Double(size.width) / width, Double(size.height) / (height * (ratio > 0 ? ratio : 1)))
         return whole > 0 ? scale / whole : nil
+    }
+
+    /// O IsiX amplia no máximo 3 vezes ao enquadrar: fora disso, o zoom se perdeu.
+    private static func isZoomAbsurd(_ window: NSWindow) -> Bool { magnification(window).map { !(0.7...3.2).contains($0) } ?? false }
+
+    /// O enquadramento que o IsiX faz ao abrir uma série: o que tem imagem ocupa a janela, na mesma escala em todas.
+    private static func frame(_ windows: [NSWindow]) {
+        let selector = NSSelectorFromString("requestOpeningScaleToFit")
+        for controller in windows.compactMap(\.windowController) where controller.responds(to: selector) { controller.perform(selector) }
     }
 
     /// A imagem inteira na janela.
@@ -182,7 +199,6 @@ import AppKit
         settle {
             // O IsiX muda o zoom quando a janela muda de tamanho, às vezes só ao desenhar, e o zoom do par passa para as outras
             // janelas do mesmo plano: por isso o zoom é conferido em todas as vezes, e não só quando a janela saiu do lugar.
-            PluginLog.note("DEBUG zoom " + before.map { item in String(format: "%.0f/%.0f", (Self.image(item.window).flatMap { Self.number($0, "scaleValue") } ?? 0) * 100, (item.scale ?? 0) * 100) }.joined(separator: " "))
             for item in before where item.window.isVisible {
                 if item.window.frame != item.frame { item.window.setFrame(item.frame, display: true) }
                 guard let view = Self.image(item.window), let scale = item.scale, scale > 0,
