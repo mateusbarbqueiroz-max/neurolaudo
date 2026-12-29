@@ -228,8 +228,10 @@ estão disponíveis.
 
 ### Exame que chega pela rede
 
-O exame do botão do PACS é arrumado quando para de chegar. Um exame que o PACS envia por conta própria só
-abre sozinho se não houver nenhum outro na tela.
+O exame do botão do PACS abre na primeira série que chega. Quando chega a última imagem, o NeuroLaudo abre as
+outras séries e arruma as janelas. Se você já começou a ler (rolou a série ou usou uma tecla), ele não mexe em
+nada: avisa que o exame está completo, e **K** abre o resto. Um exame que o PACS envia por conta própria só abre
+sozinho se não houver nenhum outro na tela.
 
 ## Passo 8 — Volumetria cerebral (opcional, uso em pesquisa)
 

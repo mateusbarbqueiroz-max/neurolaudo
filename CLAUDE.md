@@ -40,6 +40,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - `NeuroLaudo/Sources/UI`: telas em AppKit; só compila em macOS.
   - A lista de ações e teclas é uma só, `Core/Palette.swift`: a mesma letra vale com N, com ⌃⌥ e no painel. Ação nova entra
     ali, em `Glue/DailyCommands.swift`, em `Glue/HelpText.swift`, no guia e na folha de teclas.
+  - Abrir séries sempre dentro de `AutoOpen.quietly` (sem as arrumações do IsiX e sem as teclas do atalho apertadas) e arrumar
+    uma vez no fim. `Glue/ScreenMemory.swift` guarda o que saiu da tela, para as teclas U e N Z.
   - `Glue/Presenting.swift`: o que as telas precisam fazer (avisos, painéis, `DeskManaging` para as janelas), com versões
     silenciosas para os testes; `UI/AppKitDesk.swift` faz isso no Mac com os comandos de menu do IsiX.
   - `SDK/`: kit do IsiX 6.1.8 (`kit.yml` busca um mais novo). Não editar. Trocar o kit pode exigir um IsiX mais novo:

@@ -320,12 +320,25 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - Ao fechar tudo, o IsiX esconde as janelas antes de avisar que vão fechar: nessa hora já não há "janela da frente", e uma
   janela que está fechando não responde mais em que corte está. O complemento anota os dois enquanto se lê.
 - `openViewer(forSeries:)` do kit abre só a série pedida: não restaura janelas guardadas nem fecha as que estão abertas.
-- Cada lote que chega pela rede é dado como completo: o fim da chegada é um intervalo sem imagens novas.
+- Cada lote que chega pela rede é dado como completo pelo kit. Quem sabe se a transferência acabou é o próprio IsiX
+  (código: `RetrieveViewing.swift`; é o que ele escreve sobre a imagem, "Recebendo: 20 of 96 instâncias"): a classe
+  `HorosRetrieveViewing` responde a fase e o total prometido, e o aviso `HorosRetrieveViewingStateDidChange` sai a cada
+  mudança. O complemento os usa e, sem eles, espera 10 s sem imagem nova.
+- O IsiX pode abrir o exame antes de avisar o complemento de que as imagens estão chegando. A janela aberta com a série
+  incompleta é recarregada por ele enquanto o resto chega.
+- Ao abrir uma série, o IsiX olha as teclas do último evento: Option pede um intervalo de cortes, Control abre em 4D, Shift
+  junta séries (código: `ViewerSeriesLoader.swift`). As teclas de um atalho com ⌃⌥ ainda estão apertadas nessa hora; o
+  complemento passa ao IsiX um evento neutro antes de abrir (`AppKitDesk.releaseKeys`).
 
 **Janelas**
 
 - A cada série que abre ou fecha, o IsiX arruma todas de novo, pela posição em que as encontra: a mesma sequência cai em
   um lugar diferente a cada exame. Fechar uma janela arruma de novo 0,3 s depois.
+- Cada arrumação é uma animação que segura o IsiX por até 0,4 s, em qualquer Mac: um exame de sete séries perdia cerca de
+  3 s só nisso. O complemento abre as séries sem essa arrumação, arruma uma vez no fim e desliga a animação enquanto está
+  ativo, sem gravar nada nas preferências (`Glue/QuickWindows.swift`). No servidor, a RM de encéfalo passou de 9 s para 3 s.
+- Cada janela que abre ou fecha refaz as listas de miniaturas de todas as outras: com dois exames na tela, abrir cada série
+  leva cerca do triplo do tempo.
 - Mudar o tamanho da janela multiplica o zoom, às vezes só ao desenhar; `requestOpeningScaleToFit` refaz o enquadramento
   de abertura. O zoom de séries travadas passa para as outras do mesmo plano.
 - O primeiro clique em uma janela inativa só a ativa: a linha desenhada direto na outra janela se perde.

@@ -183,6 +183,8 @@ struct Transfer: Equatable, Sendable {
     func lockSeries()
     /// Fecha as janelas destes exames.
     func close(studies: Set<String>)
+    /// Antes de abrir séries: para o IsiX, as teclas do atalho deixam de estar apertadas.
+    func releaseKeys()
     /// O que o IsiX sabe da transferência de um exame que vem do PACS; `nil` se nenhuma está em andamento.
     func transfer(of study: String) -> Transfer?
     /// Chama `handler` com o exame quando a transferência dele anda ou termina.
@@ -230,6 +232,9 @@ extension DeskManaging {
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) { seriesKeys = handler }
     func lockSeries() { requests.append(.lock) }
     func close(studies: Set<String>) { requests.append(.close(studies)); onClose?(studies) }
+    /// O usuário ainda está com as teclas do atalho apertadas.
+    var holdsKeys = false
+    func releaseKeys() { holdsKeys = false }
     var transfers: [String: Transfer] = [:]
     var onTransfer: (@MainActor @Sendable (String) -> Void)?
     func transfer(of study: String) -> Transfer? { transfers[study] }

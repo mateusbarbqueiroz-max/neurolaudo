@@ -78,11 +78,15 @@ import IsiXPluginKit
 
     /// O que o IsiX sabe da transferência de um exame.
     var transfer: ((_ study: String) -> Transfer?)?
+    /// Antes de abrir séries: para o IsiX, as teclas do atalho deixam de estar apertadas.
+    var releaseKeys: (() -> Void)?
 
     /// Exames chegando e a hora da última imagem de cada um.
     private var lastImage: [String: Date] = [:]
     /// Quantas imagens o PACS prometeu de cada exame que está vindo.
     private var promised: [String: Int] = [:]
+    /// Exames que o usuário fechou enquanto chegavam: não voltam sozinhos para a tela.
+    private var dismissed: Set<String> = []
     /// Exames em que o usuário já mexeu enquanto chegavam, e o número de cortes de cada janela da última vez.
     private var started: Set<String> = []
     private var sliceCounts: [IsiXViewerID: Int] = [:]
@@ -117,6 +121,7 @@ import IsiXPluginKit
     func quietly<T>(_ body: () throws -> T) rethrows -> T {
         quietDepth += 1
         defer { quietDepth -= 1 }
+        releaseKeys?()
         return try QuickWindows.without([QuickWindows.tiling], body)
     }
 
@@ -191,6 +196,7 @@ import IsiXPluginKit
 
     private func arrived(_ study: String, isAlone: Bool) {
         let wasOpened = openedWhileArriving.remove(study) != nil, isBeingRead = started.remove(study) != nil
+        let wasClosed = dismissed.remove(study) != nil
         if openedWhileArriving.isEmpty { sliceCounts = [:] }
         let viewers = (try? context.openViewers()) ?? [], isShown = viewers.contains { ReportCommands.study(of: $0) == study }
         if isShown, didComplete?(study) == true { return }
@@ -199,7 +205,7 @@ import IsiXPluginKit
         if isShown {
             guard wasOpened else { return }
             if isBeingRead { didArrange?(study, nil) } else { arrange(study) }
-        } else if isAlone, viewers.isEmpty {
+        } else if isAlone, !wasClosed, viewers.isEmpty {
             open(study)
         }
     }
@@ -225,6 +231,7 @@ import IsiXPluginKit
         settled.insert(study)
         guard isArriving(study) else { return after(timing.window) { [weak self] in self?.arrange(study) } }
         openedWhileArriving.insert(study)
+        dismissed.remove(study)
         if lastImage[study] == nil {
             // O IsiX abriu o exame antes de avisar que ele está chegando.
             lastImage[study] = now()
@@ -243,6 +250,7 @@ import IsiXPluginKit
         settled.remove(study)
         openedWhileArriving.remove(study)
         started.remove(study)
+        if isArriving(study) { dismissed.insert(study) }
     }
 
     private func arrange(_ study: String) {

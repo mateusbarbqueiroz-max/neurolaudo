@@ -69,6 +69,21 @@ final class QuickWindowsTests: XCTestCase {
         }
     }
 
+    /// O IsiX olha as teclas apertadas ao abrir uma série: Option pede um intervalo de cortes, Control abre em 4D. As teclas
+    /// de um atalho com ⌃⌥ ainda estão apertadas quando o comando começa.
+    func testKeysOfTheShortcutAreLetGoBeforeOpening() throws {
+        try onMain { h in
+            h.loadStudies()
+            var heldWhileOpening: [Bool] = []
+            h.context.stubDatabase.stubWillOpen = { _ in heldWhileOpening.append(h.desk.holdsKeys) }
+            h.desk.holdsKeys = true
+            h.context.stubDatabase.stubSelection = IsiXDatabaseSelection(stubStudies: [h.context.stubDatabase.stubStudies[0]])
+            try h.context.stubRun(NeuroLaudoPlugin.Command.protocolAuto)
+            XCTAssertGreaterThan(heldWhileOpening.count, 1)
+            XCTAssertFalse(heldWhileOpening.contains(true))
+        }
+    }
+
     /// Uma série que o IsiX não consegue abrir não impede as outras.
     func testOneSeriesThatDoesNotOpenDoesNotStopTheOthers() throws {
         try onMain { h in

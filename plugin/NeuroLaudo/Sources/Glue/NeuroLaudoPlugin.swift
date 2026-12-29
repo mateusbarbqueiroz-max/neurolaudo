@@ -128,6 +128,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             return true
         }
         arranger.takeOver = { [weak self] in self?.joinReplaced($0) ?? false }
+        arranger.releaseKeys = { [weak self] in self?.desk?.releaseKeys() }
         arranger.transfer = { [weak self] in self?.desk?.transfer(of: $0) }
         desk?.watchTransfers { [weak self] in self?.autoOpen?.transferChanged($0) }
         arranger.didArrive = { [weak self] in self?.arrivedAside($0) }
@@ -380,6 +381,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             PluginLog.note("\(tag): concluída, relatório \(stored.reportSeriesUID ?? "-") (\(stored.pages) página(s)\(compared)), "
                 + "mapa \(stored.mapSeriesUID ?? "-")")
             // Abre o mapa colorido ao lado do T1. O IsiX já o posiciona no mesmo corte em que o T1 está.
+            desk?.releaseKeys()
             if let map = stored.mapSeriesUID { _ = try? context.database().openViewer(forSeries: map) }
         } else {
             PluginLog.note("\(tag): não concluída. \(outcome.text.prefix(300))")
