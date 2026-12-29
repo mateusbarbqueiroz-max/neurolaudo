@@ -222,6 +222,31 @@ final class VolumetryTests: XCTestCase {
         }
     }
 
+    /// O motor leva minutos. Se o exame já saiu da tela, o mapa não abre por cima do exame de outra pessoa.
+    func testResultThatArrivesAfterTheExamLeftTheScreen() async throws {
+        let engine = FakeEngine()
+        let (harness, task) = try await MainActor.run { () -> (Harness, IsiXTask) in
+            let harness = try Harness()
+            harness.loadPatient()
+            harness.plugin.engine = engine
+            let viewer = try harness.addT1Viewer()
+            let task = try harness.plugin.startVolumetry(in: viewer, context: harness.context)
+            harness.context.stubViewers = []
+            return (harness, task)
+        }
+        try await task.value()
+        try await MainActor.run {
+            XCTAssertTrue(harness.context.stubDatabase.stubOpened.isEmpty)
+            let shown = try XCTUnwrap(harness.presenter.shown.last)
+            XCTAssertEqual(shown.style, .window)
+            XCTAssertTrue(shown.text.hasPrefix("FANTOMA^TESTE"), "de quem é o resultado: \(shown.text)")
+            XCTAssertTrue(shown.text.contains("já saiu da tela"), shown.text)
+            XCTAssertFalse(shown.takesKeys, "quem está lendo outro exame continua com as teclas")
+            // Copiar leva só a frase, sem o nome nem as explicações da janela.
+            XCTAssertEqual(shown.copied, "Volumetria cerebral automática: hipocampo esquerdo 3,7 mL (percentil 2).")
+        }
+    }
+
     func testFailuresLeaveTheStudyUntouched() async throws {
         for scenario in ["motor", "orientacao"] {
             let engine = FakeEngine()

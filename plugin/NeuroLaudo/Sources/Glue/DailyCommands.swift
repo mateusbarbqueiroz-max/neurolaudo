@@ -102,6 +102,7 @@ extension NeuroLaudoPlugin {
         let study = ReportCommands.study(of: viewer)
         let label = study.flatMap { ReportCommands.examLabel($0, database: try? context?.database()) }
         let note = ReportCommands.aspectsNote(ReportCommands.aspectsDestination(panel: study, front: study), label: label)
+        toolStudy = study
         presenter?.showAspects(for: study, note: note, actions: AspectsActions(
             changed: { [weak self] choice in
                 guard let self else { return "" }
@@ -136,18 +137,26 @@ extension NeuroLaudoPlugin {
 
     func openScales(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
         let study = ReportCommands.study(of: viewer)
-        presenter?.askScales(study.flatMap { scales[$0] } ?? VisualScales(), in: window) { [weak self] scales in
+        toolStudy = study
+        presenter?.askScales(study.flatMap { scales[$0] } ?? VisualScales(), in: window, onChange: { [weak self] scales in
+            self?.keepScales(scales, study: study)
+        }, onDone: { [weak self] scales in
             self?.scalesDone(scales, study: study, window: window)
-        }
+        })
+    }
+
+    /// Guarda as notas no exame do painel e refaz as frases delas.
+    private func keepScales(_ given: VisualScales, study: String?) {
+        guard let study else { return }
+        scales[study] = given
+        for kind in [ReportEntry.Kind.fazekas, .gca, .koedam, .mta] { reports.remove(kind, study: study) }
+        for entry in given.entries { record(entry, study: study) }
+        refreshPanel()
     }
 
     private func scalesDone(_ given: VisualScales, study: String?, window: NSWindow?) {
         let entries = given.entries
-        if let study {
-            scales[study] = given
-            for kind in [ReportEntry.Kind.fazekas, .gca, .koedam, .mta] { reports.remove(kind, study: study) }
-            for entry in entries { record(entry, study: study) }
-        }
+        keepScales(given, study: study)
         let sentences = entries.map { $0.sentence(for: clinic) }.joined(separator: "\n")
         var notes: [String] = []
         if !given.incomplete.isEmpty { notes.append("Falta a nota de um lado: " + given.incomplete.joined(separator: ", ") + ".") }
@@ -156,7 +165,12 @@ extension NeuroLaudoPlugin {
         guard !entries.isEmpty || !notes.isEmpty else { return }
         presenter?.show(MeasureOutcome(title: "Escalas visuais", text: ([sentences] + notes).filter { !$0.isEmpty }.joined(separator: "\n"),
                                        copyText: sentences), in: window)
-        refreshPanel()
+    }
+
+    /// O exame do painel das escalas ou do ASPECTS não é mais o que se lê. As notas dadas já estão no texto dele.
+    private func closeTools() {
+        toolStudy = nil
+        presenter?.closeTools()
     }
 
     // MARK: texto
@@ -770,6 +784,20 @@ extension NeuroLaudoPlugin {
         return studiesOnScreen().filter { !patient(of: $0).isSame(as: mine) }
     }
 
+    func isInFront(_ study: String) -> Bool { ReportCommands.study(of: frontExamViewer) == study }
+
+    /// De quem é o exame, para mostrar na tela. O nome do paciente nunca é copiado nem vai para o registro.
+    func owner(of study: String) -> String {
+        let database = try? context?.database(), name = ((try? database?.study(withInstanceUID: study)) ?? nil)?.patientName ?? ""
+        return [name, ReportCommands.examLabel(study, database: database) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// O aviso de um resultado que chega com outro exame na frente.
+    func whereabouts(of study: String) -> String {
+        if isInFront(study) { return "" }
+        return studiesOnScreen().contains(study) ? "Este exame não está na frente." : "Este exame já saiu da tela: para conferir as imagens, abra-o de novo."
+    }
+
     private func samePatient(as study: String) -> Set<String> {
         let mine = patient(of: study)
         return studiesOnScreen().filter { patient(of: $0).isSame(as: mine) }.union([study])
@@ -822,6 +850,7 @@ extension NeuroLaudoPlugin {
         if let before { left(before) }
         let others = memory.studies(besides: id)
         let mine = patient(of: place.study)
+        if let toolStudy, !patient(of: toolStudy).isSame(as: mine) { closeTools() }
         if others.union(before.map { [$0] } ?? []).contains(where: { patient(of: $0).isSame(as: mine) }) {
             // Outro exame do mesmo paciente, para comparar: o usuário escolhe o que abrir dele.
             autoOpen?.leaveAlone(place.study)
@@ -847,6 +876,7 @@ extension NeuroLaudoPlugin {
             noticeStudy = nil
             presenter?.hideNotice()
         }
+        if toolStudy == study { closeTools() }
         autoOpen?.studyClosed(study)
         // Aberto de novo, o exame é arrumado de novo, e as sagitais voltam a começar no meio.
         arrangedStudies.remove(study)

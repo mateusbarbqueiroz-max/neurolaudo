@@ -320,6 +320,24 @@ final class DailyTests: XCTestCase {
         }
     }
 
+    /// Os painéis das escalas e do ASPECTS são de um exame: não ficam abertos por cima do próximo paciente.
+    func testToolPanelsCloseWithTheirExam() throws {
+        try onMain { h in
+        try open(h, "s1-flair")
+        try h.context.stubRun(Command.scales, viewer: try viewer(h, "s1-flair"))
+        try open(h, "s1-dwi")
+        XCTAssertEqual(h.presenter.toolsClosed, 0, "outra série do mesmo exame")
+        try open(h, "o-flair")
+        XCTAssertEqual(h.presenter.toolsClosed, 1, "outro paciente")
+        try h.context.stubRun(Command.closeOthers, viewer: try viewer(h, "s1-dwi"))
+        try h.context.stubRun(Command.aspects, viewer: try viewer(h, "s1-dwi"))
+        for uid in all where !onScreen(h).contains(uid) { try open(h, uid) }
+        try h.context.stubRun(Command.finish, viewer: try viewer(h, "s1-dwi"))
+        XCTAssertTrue(onScreen(h).isEmpty)
+        XCTAssertEqual(h.presenter.toolsClosed, 2, "exame concluído")
+        }
+    }
+
     // MARK: painel
 
     func testPanelShowsCopiesAndRemovesSentences() throws {

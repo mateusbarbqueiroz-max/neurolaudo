@@ -70,8 +70,12 @@ struct AspectsActions: Sendable {
     func copy(_ text: String)
     /// Abre o painel do ASPECTS do exame `study`, com o aviso `note` (para que exame vai a pontuação).
     func showAspects(for study: String?, note: String, actions: AspectsActions)
-    /// Abre o painel das escalas visuais com as notas já dadas; `onDone` recebe as notas quando o usuário termina.
-    func askScales(_ scales: VisualScales, in window: NSWindow?, onDone: @escaping @MainActor @Sendable (VisualScales) -> Void)
+    /// Abre o painel das escalas visuais com as notas já dadas. `onChange` recebe cada mudança; `onDone`, as notas quando o
+    /// usuário termina.
+    func askScales(_ scales: VisualScales, in window: NSWindow?, onChange: @escaping @MainActor @Sendable (VisualScales) -> Void,
+                   onDone: @escaping @MainActor @Sendable (VisualScales) -> Void)
+    /// Fecha os painéis das escalas e do ASPECTS: o exame deles saiu da frente.
+    func closeTools()
     /// Mostra as letras dos comandos enquanto a próxima tecla é esperada; `nil` esconde.
     func showKeys(for seconds: TimeInterval?, in window: NSWindow?)
     /// O painel fixo.
@@ -97,6 +101,8 @@ struct AspectsActions: Sendable {
     /// As notas que o usuário daria; `nil`: ele fecha o painel sem terminar.
     var scalesAnswer: VisualScales?
     var scalesShown: VisualScales?
+    /// O que o painel das escalas chamaria a cada nota.
+    var scalesChanged: (@MainActor @Sendable (VisualScales) -> Void)?
     var keysShown = false
     var panel: PanelState?
     var panelActions: PanelActions?
@@ -119,10 +125,16 @@ struct AspectsActions: Sendable {
         aspectsActions = actions
     }
 
-    func askScales(_ scales: VisualScales, in window: NSWindow?, onDone: @escaping @MainActor @Sendable (VisualScales) -> Void) {
+    func askScales(_ scales: VisualScales, in window: NSWindow?, onChange: @escaping @MainActor @Sendable (VisualScales) -> Void,
+                   onDone: @escaping @MainActor @Sendable (VisualScales) -> Void) {
         scalesShown = scales
+        scalesChanged = onChange
         if let scalesAnswer { onDone(scalesAnswer) }
     }
+
+    /// Quantas vezes os painéis das escalas e do ASPECTS foram fechados pelo complemento.
+    var toolsClosed = 0
+    func closeTools() { toolsClosed += 1 }
 
     func showKeys(for seconds: TimeInterval?, in window: NSWindow?) { keysShown = seconds != nil }
 

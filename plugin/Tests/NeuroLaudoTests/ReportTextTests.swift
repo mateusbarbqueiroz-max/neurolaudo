@@ -348,4 +348,22 @@ final class ReportTextTests: XCTestCase {
         XCTAssertEqual(h.presenter.shown.last?.copyText, "Corpo caloso: índice do corpo caloso de 0,40.")
         }
     }
+
+    /// Cada nota entra no texto do exame na hora, como no ASPECTS: fechar o painel sem Enter não perde o que foi dado.
+    func testScalesAreKeptAsTheyAreGiven() throws {
+        try onMain { h in
+        h.addViewer(modality: "MR")
+        try h.context.stubRun(NeuroLaudoPlugin.Command.scales)
+        let changed = try XCTUnwrap(h.presenter.scalesChanged)
+        var given = VisualScales()
+        given.fazekasPeriventricular = 1
+        given.fazekasDeep = 2
+        changed(given)
+        XCTAssertEqual(h.plugin.scales["study-1"], given)
+        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.ordered.map(\.kind), [.fazekas])
+        XCTAssertTrue(h.presenter.shown.isEmpty && h.presenter.copied.isEmpty, "sem aviso a cada nota")
+        changed(VisualScales())
+        XCTAssertTrue(h.plugin.reports.book(for: "study-1")?.ordered.isEmpty ?? true)
+        }
+    }
 }

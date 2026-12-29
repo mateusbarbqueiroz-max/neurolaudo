@@ -33,7 +33,7 @@ import AppKit
             results.removeAll { !$0.isVisible }
             let result = ResultWindow(outcome)
             results.append(result)
-            result.show()
+            result.show(takesKeys: outcome.takesKeys)
             return
         }
         if let text = outcome.copied { Self.copy(text) }
@@ -46,10 +46,16 @@ import AppKit
         keys.present(near: window, for: seconds)
     }
 
-    func askScales(_ start: VisualScales, in window: NSWindow?, onDone: @escaping @MainActor @Sendable (VisualScales) -> Void) {
+    func askScales(_ start: VisualScales, in window: NSWindow?, onChange: @escaping @MainActor @Sendable (VisualScales) -> Void,
+                   onDone: @escaping @MainActor @Sendable (VisualScales) -> Void) {
         let panel = scales ?? ScalesPanelController()
         scales = panel
-        panel.show(start, onDone: onDone)
+        panel.show(start, onChange: onChange, onDone: onDone)
+    }
+
+    func closeTools() {
+        scales?.close()
+        aspectsPanel?.close()
     }
 
     func showAspects(for study: String?, note: String, actions: AspectsActions) {
@@ -107,10 +113,15 @@ import AppKit
             view.textContainerInset = NSSize(width: 10, height: 10)
             view.string = outcome.text
         }
-        let copy = NSButton(title: "Copiar", target: self, action: #selector(copyText(_:)))
+        // Um clique basta, mesmo com as teclas em outra janela.
+        let copy = PanelButton("Copiar") { [weak self] in self?.copyText() }
         copy.isHidden = text.isEmpty
-        let close = NSButton(title: "Fechar", target: self, action: #selector(closeWindow(_:)))
+        let close = PanelButton("Fechar") { [weak self] in self?.close() }
         close.keyEquivalent = "\r"
+        for button in [copy, close] {
+            button.controlSize = .regular
+            button.font = .systemFont(ofSize: NSFont.systemFontSize)
+        }
         let buttons = NSStackView(views: [copy, close])
         buttons.spacing = 12
         let stack = NSStackView(views: [scroll, buttons])
@@ -134,18 +145,16 @@ import AppKit
     }
 
     /// Com outro programa na frente, aparece sem tirar o foco dele.
-    func show() {
-        if NSApp.isActive { panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
+    func show(takesKeys: Bool) {
+        if takesKeys, NSApp.isActive { panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
     }
 
     func close() { panel.orderOut(nil) }
 
-    @objc private func copyText(_ sender: Any?) {
+    private func copyText() {
         AppKitPresenter.copy(text)
         close()
     }
-
-    @objc private func closeWindow(_ sender: Any?) { close() }
 }
 
 /// Painel flutuante com as dez regiões do ASPECTS e a frase pronta para o laudo. Cada mudança também vai para o texto

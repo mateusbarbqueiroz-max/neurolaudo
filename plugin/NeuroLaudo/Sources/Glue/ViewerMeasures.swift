@@ -17,6 +17,8 @@ struct MeasureOutcome: Equatable, Sendable {
     var center: Vec3? = nil
     /// As linhas já tinham nome: foram medidas antes, talvez em outro dia.
     var isKnownMark = false
+    /// Falso para o que chega sem ninguém ter pedido agora: a janela aparece, e as teclas continuam onde estavam.
+    var takesKeys = true
 
     /// Como o resultado aparece.
     enum Style: Equatable, Sendable {

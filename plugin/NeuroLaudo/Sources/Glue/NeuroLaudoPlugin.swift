@@ -66,6 +66,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var reports = ReportStore()
     /// As notas das escalas visuais, por exame, para o painel delas reabrir como ficou.
     var scales: [String: VisualScales] = [:]
+    /// O exame do painel das escalas ou do ASPECTS que pode estar aberto.
+    var toolStudy: String?
     var tracker = StudyTracker()
     var router = KeyRouter()
     /// Exames com frases que ainda não foram copiadas juntas.
@@ -388,15 +390,22 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             let compared = stored.comparedWith.map { ", comparado com o exame de \($0)" } ?? ""
             PluginLog.note("\(tag): concluída, relatório \(stored.reportSeriesUID ?? "-") (\(stored.pages) página(s)\(compared)), "
                 + "mapa \(stored.mapSeriesUID ?? "-")")
-            // Abre o mapa colorido ao lado do T1. O IsiX já o posiciona no mesmo corte em que o T1 está.
-            desk?.releaseKeys()
-            if let map = stored.mapSeriesUID { _ = try? context.database().openViewer(forSeries: map) }
+            // Abre o mapa colorido ao lado do T1. O IsiX já o posiciona no mesmo corte em que o T1 está. Com outro exame na
+            // frente, não: o mapa entraria por cima dele.
+            if isInFront(study), let map = stored.mapSeriesUID {
+                desk?.releaseKeys()
+                _ = try? context.database().openViewer(forSeries: map)
+            }
         } else {
             PluginLog.note("\(tag): não concluída. \(outcome.text.prefix(300))")
         }
-        // Chega minutos depois, com o usuário em outro exame: uma janela que espera, sem trocar o que ele copiou.
+        // Chega minutos depois, com o usuário em outro exame: uma janela que espera e diz de quem é o resultado, sem trocar o
+        // que ele copiou nem pegar as teclas. O nome do paciente fica só na tela.
         var shown = outcome
         shown.style = .window
+        shown.takesKeys = false
+        shown.copyText = stored.map { $0.clinicSentences[clinic] ?? $0.sentence } ?? outcome.text
+        shown.text = [owner(of: study), whereabouts(of: study)].filter { !$0.isEmpty }.joined(separator: "\n") + "\n\n" + outcome.text
         presenter?.show(shown, in: nil)
         refreshPanel()
     }
