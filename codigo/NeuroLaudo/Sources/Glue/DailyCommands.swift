@@ -152,7 +152,6 @@ extension NeuroLaudoPlugin {
     /// As séries sagitais do exame arrumado começam no corte do meio: o primeiro costuma ser só ar, e a leitura começa
     /// pela linha média. Só vale depois que a série termina de carregar, e uma vez por série.
     private func startAtMidline(_ viewer: IsiXViewer, _ place: SeriesPlace) {
-        PluginLog.note("DEBUG meio \(place.series.suffix(6)) arrumado \(arrangedStudies.contains(place.study)) visto \(tracker.seenSeries(of: place.study).contains(place.series)) já \(startedAtMidline.contains(place.series)) corte \(String(describing: try? viewer.currentPosition().slice)) de \(String(describing: try? viewer.series().sliceCount)) geo \(String(describing: (try? viewer.geometry(slice: 0)).map { ImagePlane.of(row: Vec3($0.rowDirection), column: Vec3($0.columnDirection)) }))")
         guard arrangedStudies.contains(place.study), tracker.seenSeries(of: place.study).contains(place.series),
               startedAtMidline.insert(place.series).inserted, let count = try? viewer.series().sliceCount, count > 4,
               (try? viewer.currentPosition().slice) == 0, let geometry = try? viewer.geometry(slice: 0),

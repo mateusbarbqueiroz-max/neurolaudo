@@ -26,3 +26,5 @@ meio() { rato clique @$1,$2; sleep 0.3; for i in $(seq 1 ${3:-19}); do rato tecl
 fechar() { frente; rato janelas | grep -q "^myWindow" && { rato clique @600,600; sleep 0.2; sete 53 ""; sleep 0.8; }; fechar_tudo >/dev/null; local i; for i in 1 2 3 4 5 6 7 8; do [ "$(imagens)" = 0 ] && return 0; sleep 0.4; done; echo "ainda há $(imagens) janelas"; }
 # Abre um exame pelo número de acesso (PL03261229) por link e espera as janelas pararem de aparecer.
 abrir() { local a=0 b=-1 i; open "isix://?methodName=DisplayStudy&AccessionNumber=$1"; for i in $(seq 1 14); do sleep 0.7; a=$(imagens); [ "$a" -gt ${2:-1} ] && [ "$a" = "$b" ] && break; b=$a; done; echo "$1: $(imagens) janelas em $i voltas"; }
+# O IsiX reabre um exame com as janelas de quando ele foi fechado; para testar a primeira abertura, isso fica desligado.
+renovar() { compilar 2>&1 | grep -E "error:|warning:|compilado|COMPILOU" | sort | uniq | sed "s|$RAIZ/plugin/NeuroLaudo/Sources/||" | head -30; defaults write "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" automaticWorkspaceLoad -bool NO; bash "$RUNNER_TEMP/abrir.sh"; sleep 7; frente; }
