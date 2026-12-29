@@ -48,6 +48,22 @@ osirix://?methodName=Retrieve&retrieveOnlyIfNeeded=yes&ServerName=XXX&filterKey=
 
 Por isso o IsiX precisa conhecer o servidor, como o OsiriX MD conhece.
 
+**Jeito rápido**, no Mac em que o OsiriX já funciona, com a VPN ligada. Cole no Terminal:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/mateusbarbqueiroz-max/neurolaudo/main/mac/conferir-pacs.sh)
+```
+
+Ele não muda nada: mostra os servidores do OsiriX e do IsiX, testa a ligação com cada um e diz o que está diferente. O texto
+já fica copiado; cole-o na conversa com o Claude e em mais nenhum lugar, porque tem endereços do hospital. Para o IsiX ficar
+igual ao OsiriX (servidores, AE Title e porta), feche o IsiX e rode:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/mateusbarbqueiroz-max/neurolaudo/main/mac/conferir-pacs.sh) copiar
+```
+
+**À mão:**
+
 1. No OsiriX MD, abra **Preferências > Locations** e anote do servidor do
    hospital: nome, endereço, AE Title e porta.
 2. Ainda no OsiriX MD, em **Preferências > Listener**, anote o AE Title e a
@@ -122,6 +138,7 @@ O que pode acontecer:
 | Aviso de servidor não encontrado | O nome do servidor em Settings > Locations não é o mesmo do OsiriX MD (Passo 2). |
 | Aviso de que o pedido não foi enviado | O link pede algo que o IsiX não consegue buscar. Me avise, sem mandar o número do exame. |
 | Aviso de que nada foi encontrado ou de falha na consulta | O servidor recusou o IsiX. Confira o AE Title e a porta do Passo 2. |
+| **Não há rota…** ou tempo esgotado | O IsiX não alcança o servidor. Rode o comando do jeito rápido do Passo 2 e me mande o texto. |
 | O exame chega, mas não abre (aviso de que não chegou em 30 segundos) | A primeira série demorou. O exame fica na lista do IsiX. |
 | Abre o OsiriX | O Passo 4 não pegou. |
 

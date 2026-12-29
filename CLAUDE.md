@@ -58,7 +58,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     `data/repeticao.json`: limite de repetição medido por `volumetria.yml -f onde=repeticao`.
   - `tests/fakes/`: segmentador de mentira no lugar do SynthSeg.
   - `scripts/`: fantomas (`make_phantom.py`, `--rm`, `--t1`), validação e diagnóstico da volumetria.
-- `mac/`: scripts para o Mac do usuário (`instalar.sh`, `botao-pacs.sh`, `instalar-volumetria.sh`).
+- `mac/`: scripts para o Mac do usuário (`instalar.sh`, `botao-pacs.sh`, `instalar-volumetria.sh`, `conferir-pacs.sh`: compara os
+  servidores do OsiriX e do IsiX e testa a ligação; a saída tem endereços do hospital e nunca entra no repositório).
   `mac/teste/`: a mesa de leitura, para usar o IsiX do servidor Mac passo a passo, com telas e registro (`mesa.sh` manda um
   passo e espera a resposta; `passos.sh` e `ui.sh` têm os comandos, entre eles
   `plantao`, que lê vários exames seguidos pelo teclado e mede os tempos; exames sintéticos de `engine/scripts/make_worklist.py`).
