@@ -82,6 +82,8 @@ struct Drawing {
     var lines: [MeasuredLine]
     var points: [(roi: IsiXROI, point: Vec3)]
     var angles: [MeasuredAngle]
+    /// Os ângulos em que faltou um clique.
+    var unfinished: [IsiXROI] = []
 
     var isEmpty: Bool { lines.isEmpty && points.isEmpty && angles.isEmpty }
     var plane: ImagePlane? { ImagePlane.of(row: Vec3(geometry.rowDirection), column: Vec3(geometry.columnDirection)) }
@@ -115,7 +117,8 @@ struct Drawing {
     private static func drawing(_ rois: [IsiXROI], geometry: IsiXImageGeometry, viewer: IsiXViewer?, window: UUID, cut: String) -> Drawing {
         Drawing(viewer: viewer, window: window, cut: cut, geometry: geometry, lines: rois.compactMap { measured($0, geometry: geometry) },
                 points: rois.compactMap { roi in roi.kind == .point ? endpoints(of: roi, geometry: geometry).first.map { (roi, $0) } : nil },
-                angles: rois.compactMap { angle($0, geometry: geometry) })
+                angles: rois.compactMap { angle($0, geometry: geometry) },
+                unfinished: rois.filter { ($0.kind == .angle && $0.points.count < 3) || (isCobbTool($0) && $0.points.count < 4) })
     }
 
     /// No MPR o IsiX não deixa mudar o nome das marcas: o complemento lembra o nome que deu a cada uma, para não medir a mesma duas vezes.
@@ -135,15 +138,14 @@ struct Drawing {
         if isTwoLines, p.count == 4 {
             return MeasuredAngle(roi: roi, first: Segment(start: p[0], end: p[1]), second: Segment(start: p[2], end: p[3]), isTwoLines: true)
         }
-        guard !isTwoLines, p.count == 3 else { return nil }
+        guard !isTwoLines, p.count == 3 else { return nil } // Com menos pontos, falta um clique (`unfinished`).
         return MeasuredAngle(roi: roi, first: Segment(start: p[1], end: p[0]), second: Segment(start: p[1], end: p[2]), isTwoLines: false)
     }
 
-    /// O IsiX não diz qual é a ferramenta, e outras também fazem marcas de quatro pontos: vale o nome que ele dá à marca, o mesmo em
-    /// todas as línguas, ou o que o complemento já deu.
+    /// O IsiX não diz qual é a ferramenta, e outras também fazem marcas de quatro pontos: vale o nome que ele dá à marca ("Cobb" em
+    /// todas as línguas) ou o que o complemento já deu.
     private static func isCobbTool(_ roi: IsiXROI) -> Bool {
-        roi.kind == .other && roi.points.count == 4
-            && (roi.name.range(of: "cobb", options: .caseInsensitive) != nil || MeasureCommand.isAngleName(roi.name))
+        roi.kind == .other && (roi.name.range(of: "cobb", options: .caseInsensitive) != nil || MeasureCommand.isAngleName(roi.name))
     }
 
     /// As linhas de medida do corte atual, ou do corte `slice`.
