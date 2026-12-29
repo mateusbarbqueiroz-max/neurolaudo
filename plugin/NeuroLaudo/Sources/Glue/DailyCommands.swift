@@ -181,8 +181,16 @@ extension NeuroLaudoPlugin {
         guard let lines = try techniqueLines(of: study, database: database) else {
             throw PluginFailure("Este exame não é de ressonância nem de tomografia.")
         }
-        presenter?.show(MeasureOutcome(title: "Técnica e exame anterior", text: lines.block(for: clinic) + "\n\n" + lines.note,
+        presenter?.show(MeasureOutcome(title: "Técnica e exame anterior", text: lines.block(for: clinic) + "\n\n" + priorNote(study),
                                        copyText: lines.block(for: clinic)), in: window)
+    }
+
+    /// Onde o exame anterior foi procurado.
+    private func priorNote(_ study: String) -> String {
+        if let remote = remotePrior(of: study) {
+            return "No PACS há um exame anterior mais recente,\(CompareCommand.dateText(remote.info.date)): U traz."
+        }
+        return priors?.isAnswered(study) == true ? "Exame anterior procurado neste Mac e no PACS." : "Exame anterior procurado só neste Mac, não no PACS."
     }
 
     /// As linhas de técnica e de exame anterior, guardadas até o exame receber mais imagens.
@@ -251,30 +259,56 @@ extension NeuroLaudoPlugin {
         if let exam {
             tile(study, focus: exam.focus)
             startAtMidline(study)
-            // As janelas falam por si: o aviso só diz o que não dá para ver nelas.
-            let notes = [comparisonNote(study), exam.missingText, otherPatients(than: study).isEmpty ? "" : "Há outro paciente na tela: J fecha."]
-                .filter { !$0.isEmpty }
-            if !notes.isEmpty { tell(MeasureOutcome(title: exam.title, text: notes.joined(separator: "\n"), copyText: ""), about: study) }
-        } else {
-            let left = missedSeries(of: study).count
-            let notes = [left == 0 ? "" : "Chegaram todas as séries; \(left) por abrir. K abre.", comparisonNote(study)].filter { !$0.isEmpty }
-            if !notes.isEmpty { tell(MeasureOutcome(title: "Exame completo", text: notes.joined(separator: "\n"), copyText: ""), about: study) }
         }
+        lastArranged = (study, exam)
+        tellArranged()
         noteFront(isCertain: true)
         refreshPanel()
     }
 
+    /// O aviso do último exame arrumado. As janelas falam por si: ele só diz o que não dá para ver nelas.
+    private func tellArranged() {
+        guard let (study, exam) = lastArranged else { return }
+        var notes = [comparisonNote(study)]
+        if let exam {
+            notes += [exam.missingText, otherPatients(than: study).isEmpty ? "" : "Há outro paciente na tela: J fecha."]
+        } else {
+            let left = missedSeries(of: study).count
+            notes.insert(left == 0 ? "" : "Chegaram todas as séries; \(left) por abrir. K abre.", at: 0)
+        }
+        notes.removeAll(where: \.isEmpty)
+        guard !notes.isEmpty else { return }
+        tell(MeasureOutcome(title: exam?.title ?? "Exame completo", text: notes.joined(separator: "\n"), copyText: ""), about: study)
+    }
+
     /// Com que exame dá para comparar este.
     private func comparisonNote(_ study: String) -> String {
-        guard let sides = try? sides(of: study) else { return "" }
+        let sides = try? sides(of: study)
+        if let remote = remotePrior(of: study), sides.map({ $0.current.uid == study }) ?? true {
+            return "Exame anterior\(CompareCommand.dateText(remote.info.date)) no PACS: U traz e compara."
+        }
+        guard let sides else { return "" }
         return sides.current.uid == study ? "Exame anterior\(CompareCommand.dateText(sides.prior.date)): U compara."
             : "Há um exame mais novo, \(CompareCommand.dateText(sides.current.date).dropFirst()): U põe os dois lado a lado."
     }
 
     /// Um exame que não está na tela terminou de chegar: se é o anterior do que se lê, vale dizer.
     func arrivedAside(_ study: String) {
-        guard pairShown == nil, let front = ReportCommands.study(of: frontExamViewer), let sides = try? sides(of: front),
+        let asked = priors?.arrived(study)
+        if let pair = pairShown {
+            // Enquanto ele vinha, o usuário comparou com um mais antigo.
+            guard asked == pair.current.study else { return }
+            return tell(MeasureOutcome(title: "Chegou o exame anterior", text: "É mais recente que o da tela. U volta ao exame inteiro, e U de novo "
+                + "compara com ele.", copyText: ""), about: pair.current.study)
+        }
+        guard let viewer = frontExamViewer, let front = ReportCommands.study(of: viewer), let sides = try? sides(of: front),
               sides.current.uid == front, sides.prior.uid == study else { return }
+        if asked == front {
+            // U pediu este exame: ele entra ao lado da série que se lê agora.
+            do { return try putSideBySide(viewer, sides, nil, isAsked: true) } catch {
+                PluginLog.note("exame anterior que chegou, sem comparação: \(Self.describe(error))")
+            }
+        }
         tell(MeasureOutcome(title: "Chegou o exame anterior", text: "É\(CompareCommand.dateText(sides.prior.date)): U compara.", copyText: ""), about: front)
     }
 
@@ -316,14 +350,77 @@ extension NeuroLaudoPlugin {
             }
         }
         guard let study = place(of: front)?.study else { throw PluginFailure("Esta janela não está ligada a um exame do banco de dados.") }
-        guard let sides = try sides(of: study) else {
-            throw PluginFailure("Não há exame anterior deste paciente, da mesma modalidade e região, no banco local. "
-                + "Traga o exame anterior do PACS e repita o comando.")
+        let found = try sides(of: study)
+        // O último exame anterior só está no PACS: U o traz, e ele entra ao lado quando chegar.
+        if found.map({ $0.current.uid == study }) ?? true, let remote = remotePrior(of: study) {
+            if priors?.isRequested(remote) != true, autoOpen?.isArriving(remote.info.uid) != true {
+                return fetch(remote, for: study, here: found?.prior)
+            }
+            guard found != nil else {
+                throw PluginFailure("O exame anterior ainda está chegando do PACS. Ele entra ao lado quando terminar.")
+            }
+        }
+        guard let sides = found else {
+            guard priors?.isAnswered(study) != true else { throw PluginFailure(Self.noPriorAnywhere) }
+            return try searchPrior(of: study)
         }
         do {
             try putSideBySide(front, sides, window, isAsked: true)
         } catch where [sides.current.uid, sides.prior.uid].contains(where: { autoOpen?.isArriving($0) == true }) {
             throw PluginFailure("O outro exame ainda está chegando do PACS. Espere alguns segundos e repita o comando.")
+        }
+    }
+
+    static let noPriorAnywhere = "Não há exame anterior deste paciente, da mesma modalidade e região, nem neste Mac nem no PACS."
+    static let noPriorHere = "Não há exame anterior deste paciente, da mesma modalidade e região, neste Mac"
+
+    /// O exame anterior que está no PACS e ainda não chegou inteiro a este Mac.
+    private func remotePrior(of study: String) -> RemoteStudy? {
+        guard let remote = priors?.prior(of: study) else { return nil }
+        let here = (try? context?.database().study(withInstanceUID: remote.info.uid)) ?? nil
+        return here != nil && autoOpen?.isArriving(remote.info.uid) != true ? nil : remote
+    }
+
+    /// Pergunta ao PACS pelo exame anterior e, se ele existe, o traz.
+    private func searchPrior(of study: String) throws {
+        let isAsking = priors?.search(study) { [weak self] answer in
+            guard let self, self.studiesOnScreen().contains(study) else { return }
+            switch answer {
+            case .found(let remote): self.fetch(remote, for: study, here: nil)
+            case .nothing: self.problem(Self.noPriorAnywhere)
+            case .silent: self.problem(Self.noPriorHere + ", e o PACS não respondeu. Traga o exame anterior pelo sistema do hospital.")
+            }
+        }
+        guard isAsking == true else { throw PluginFailure(Self.noPriorHere + ". Traga o exame anterior do PACS e repita o comando.") }
+        presenter?.show(MeasureOutcome(title: "Exame anterior", text: "Não está neste Mac. Procurando no PACS…", copyText: ""), in: nil)
+    }
+
+    private func problem(_ text: String) {
+        presenter?.show(MeasureOutcome(title: "Exame anterior", text: text, style: .problem), in: nil)
+    }
+
+    /// Pede ao PACS o exame anterior. `here`: um mais antigo, que já está neste Mac.
+    private func fetch(_ remote: RemoteStudy, for study: String, here: StudyInfo?) {
+        autoOpen?.expectAside(remote.info.uid)
+        priors?.requested(remote, for: study)
+        desk?.retrieve(remote.info.uid, from: remote.server)
+        let name = ExamName.text(description: remote.info.description, modalities: remote.info.modalities)
+        var text = "\(name)\(CompareCommand.dateText(remote.info.date)), do PACS. Entra ao lado quando chegar; pode seguir lendo."
+        if let here { text += " U de novo compara com o\(CompareCommand.dateText(here.date)), que já está neste Mac." }
+        tell(MeasureOutcome(title: "Buscando o exame anterior", text: text, copyText: ""), about: study)
+    }
+
+    /// O exame da tela veio do PACS agora: já pergunta pelo anterior dele, uma vez.
+    private func searchPriorQuietly(_ study: String) {
+        guard received.contains(study), let priors, !priors.asked.contains(study), studiesOnScreen().contains(study) else { return }
+        priors.search(study) { [weak self] answer in
+            guard let self, case .found = answer, self.pairShown == nil, ReportCommands.study(of: self.frontExamViewer) == study else { return }
+            if self.lastArranged?.study == study {
+                self.tellArranged()
+            } else if self.autoOpen?.isEnabled != true || self.autoOpen?.isArriving(study) != true {
+                self.tell(MeasureOutcome(title: "Exame anterior", text: self.comparisonNote(study), copyText: ""), about: study)
+            }
+            // Senão, quem conta é o aviso da arrumação, que vem quando o exame acabar de chegar.
         }
     }
 
@@ -624,12 +721,13 @@ extension NeuroLaudoPlugin {
     // MARK: pacientes na tela
 
     /// Quem é o paciente de um exame. Sem identificação, cada exame conta como um paciente.
-    private func patient(of study: String) -> String {
+    private func patient(of study: String) -> PatientIdentity {
         if let known = patientOfStudy[study] { return known }
-        let found = (try? context?.database().study(withInstanceUID: study)) ?? nil, id = found?.patientID ?? ""
-        let key = id.isEmpty ? "exame " + study : "paciente " + id
-        if found != nil { patientOfStudy[study] = key }
-        return key
+        let found = (try? context?.database().study(withInstanceUID: study)) ?? nil
+        var patient = found.map(PatientIdentity.init) ?? PatientIdentity(id: "")
+        if patient.id.isEmpty { patient = PatientIdentity(id: "exame " + study) }
+        if found != nil { patientOfStudy[study] = patient }
+        return patient
     }
 
     private func studiesOnScreen() -> Set<String> {
@@ -639,12 +737,12 @@ extension NeuroLaudoPlugin {
 
     func otherPatients(than study: String) -> Set<String> {
         let mine = patient(of: study)
-        return studiesOnScreen().filter { patient(of: $0) != mine }
+        return studiesOnScreen().filter { !patient(of: $0).isSame(as: mine) }
     }
 
     private func samePatient(as study: String) -> Set<String> {
         let mine = patient(of: study)
-        return studiesOnScreen().filter { patient(of: $0) == mine }.union([study])
+        return studiesOnScreen().filter { patient(of: $0).isSame(as: mine) }.union([study])
     }
 
     // MARK: eventos
@@ -653,9 +751,12 @@ extension NeuroLaudoPlugin {
         switch event {
         case .imagesAdded(let added):
             // As linhas do cabeçalho citam o exame anterior: mudam também quando chega outro exame do mesmo paciente.
-            let patients = Set(Set(added.images.map(\.studyInstanceUID)).map(patient(of:)))
-            techniqueCache = techniqueCache.filter { !patients.contains(patient(of: $0.key)) }
+            let patients = Set(added.images.map(\.studyInstanceUID)).map(patient(of:))
+            techniqueCache = techniqueCache.filter { item in !patients.contains { $0.isSame(as: patient(of: item.key)) } }
+            let arriving = added.sopInstanceUIDsByCallingAETitle.isEmpty ? [] : AutoOpen.arrivingStudies(added)
+            received.formUnion(arriving)
             autoOpen?.imagesAdded(added)
+            arriving.forEach(searchPriorQuietly)
         case .viewerOpened(let id):
             viewerOpened(id)
         case .viewerWillClose(let id):
@@ -691,13 +792,14 @@ extension NeuroLaudoPlugin {
         if let before { left(before) }
         let others = memory.studies(besides: id)
         let mine = patient(of: place.study)
-        if others.union(before.map { [$0] } ?? []).contains(where: { patient(of: $0) == mine }) {
+        if others.union(before.map { [$0] } ?? []).contains(where: { patient(of: $0).isSame(as: mine) }) {
             // Outro exame do mesmo paciente, para comparar: o usuário escolhe o que abrir dele.
             autoOpen?.leaveAlone(place.study)
         } else {
             if settingsInUse?.bool(forKey: Self.closePreviousKey) == true { closePrevious(than: place.study) }
             autoOpen?.studyOpened(place.study)
         }
+        searchPriorQuietly(place.study)
         if settingsInUse?.bool(forKey: Self.panelOpenKey) == true, presenter?.isPanelVisible == false { openPanel() }
     }
 
@@ -805,7 +907,8 @@ extension NeuroLaudoPlugin {
         state.exam = ReportCommands.examLabel(study, database: database) ?? ""
         if let lines = (try? techniqueLines(of: study, database: database)) ?? nil {
             state.lines.append(PanelLine(id: Self.techniqueLine, label: "Técnica", text: lines.technique[clinic] ?? ""))
-            state.lines.append(PanelLine(id: Self.priorLine, label: "Exame anterior", text: lines.prior[clinic] ?? ""))
+            state.lines.append(PanelLine(id: Self.priorLine, label: "Exame anterior", text: lines.prior[clinic] ?? "",
+                                         warning: remotePrior(of: study).map { "No PACS há um\(CompareCommand.dateText($0.info.date)): U traz." }))
         }
         if let book = reports.book(for: study) {
             state.lines += book.ordered.map { entry in
@@ -814,7 +917,10 @@ extension NeuroLaudoPlugin {
             }
         }
         state.unopened = missedSeries(of: study).map(\.description)
-        state.otherPatients = Set(otherPatients(than: study).map { patient(of: $0) }).count
+        state.otherPatients = otherPatients(than: study).reduce(into: [PatientIdentity]()) { patients, other in
+            let who = patient(of: other)
+            if !patients.contains(where: { $0.isSame(as: who) }) { patients.append(who) }
+        }.count
         return state
     }
 
@@ -837,7 +943,6 @@ extension NeuroLaudoPlugin {
 struct TechniqueLines: Sendable {
     var technique: [ClinicStyle: String]
     var prior: [ClinicStyle: String]
-    var note: String
 
     /// `nil` se o exame não é de RM nem de TC.
     @MainActor init?(study uid: String, database: IsiXDatabase) throws {
@@ -846,13 +951,7 @@ struct TechniqueLines: Sendable {
             return nil
         }
         technique = facts.styled
-        var before: StudyInfo?
-        if let patientID = study.patientID, !patientID.isEmpty {
-            let candidates = try database.studies(matching: IsiXStudyQuery(patientID: patientID)).map(StudyInfo.init)
-            before = PriorStudies.mentioned(for: StudyInfo(study), among: candidates)
-        }
-        prior = PriorStudies.line(before)
-        note = "Exame anterior procurado só neste Mac, não no PACS."
+        prior = PriorStudies.line(PriorStudies.mentioned(for: StudyInfo(study), among: try CompareCommand.studies(ofPatient: study, database: database)))
     }
 
     /// As duas linhas juntas, com os títulos que as máscaras do DF Star têm: uma seleção e uma colagem trocam as duas.

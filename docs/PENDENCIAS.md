@@ -59,7 +59,7 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
 | Pendência | Depende de |
 | --- | --- |
 | Com a lista do comando Nomes das séries: ensinar ao NeuroLaudo os nomes "não reconhecidos" | a lista colada pelo usuário |
-| Buscar no PACS o exame anterior que não está no Mac (hoje a comparação e a frase do exame anterior só usam o que já está no Mac) | o IsiX alcançar o PACS |
+| Conferir com o PACS do hospital que U acha e traz o exame anterior (com o PACS de teste, funciona) | o IsiX alcançar o PACS |
 | Volumetria em exame real: ajustar o que o primeiro teste no Mac mostrar (tempo, memória, nomes de série) | teste do usuário no Mac novo |
 | Volumetria: ver se as notas automáticas de qualidade cabem na memória do Mac novo e, se couberem, oferecê-las como conferência extra | Mac novo |
 | Volumetria: ajustar a página de comparação com o exame anterior (palavras, estruturas, limites) | opinião do usuário e primeiro uso em exame real |
@@ -79,7 +79,9 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
   - G reconhece a medida desenhada e, com os dois exames na tela, escreve o valor de hoje e o de antes;
   - técnica e exame anterior copiados com N T; escalas visuais e ASPECTS pelo teclado; NASCET;
   - N X conclui o exame (avisa de série não vista, copia, fecha, volta ao Laudite) e N Z traz de volta o último;
-  - exame que chega devagar do PACS se arruma quando a transferência termina, sem mexer nas janelas de quem já lê.
+  - exame que chega devagar do PACS se arruma quando a transferência termina, sem mexer nas janelas de quem já lê;
+  - U traz do PACS o exame anterior que não está no Mac, e o aviso do exame diz que ele existe;
+  - o mesmo número de paciente só vale com o mesmo nascimento ou nome (clínicas diferentes repetem números).
   Conferido em Linux (testes do complemento) e à mão dentro do IsiX no servidor. Falta o uso em exame real, o PACS do
   hospital e dois monitores.
 

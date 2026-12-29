@@ -185,6 +185,8 @@ struct Transfer: Equatable, Sendable {
     func close(studies: Set<String>)
     /// Antes de abrir séries: para o IsiX, as teclas do atalho deixam de estar apertadas.
     func releaseKeys()
+    /// Pede ao IsiX que traga um exame do servidor `server`, sem abri-lo.
+    func retrieve(_ study: String, from server: String)
     /// O que o IsiX sabe da transferência de um exame que vem do PACS; `nil` se nenhuma está em andamento.
     func transfer(of study: String) -> Transfer?
     /// Chama `handler` com o exame quando a transferência dele anda ou termina.
@@ -204,7 +206,7 @@ extension DeskManaging {
 }
 
 @MainActor final class SilentDesk: DeskManaging {
-    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), swap(SeriesPlace, String), lock, close(Set<String>), previousApp }
+    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), swap(SeriesPlace, String), lock, close(Set<String>), previousApp, retrieve(String, String) }
     var requests: [Request] = []
     var takenKeys: Set<String> = []
     /// Chamado ao fechar exames, para o teste tirar as janelas.
@@ -235,6 +237,7 @@ extension DeskManaging {
     /// O usuário ainda está com as teclas do atalho apertadas.
     var holdsKeys = false
     func releaseKeys() { holdsKeys = false }
+    func retrieve(_ study: String, from server: String) { requests.append(.retrieve(study, server)) }
     var transfers: [String: Transfer] = [:]
     var onTransfer: (@MainActor @Sendable (String) -> Void)?
     func transfer(of study: String) -> Transfer? { transfers[study] }

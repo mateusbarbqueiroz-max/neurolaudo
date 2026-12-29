@@ -364,3 +364,10 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - Os menus em português: **Plug-ins** > **Filtros de imagem**, **Ferramentas de ROI**, **Banco de dados**, **Outros**.
 - Se a permissão de rede local do macOS for negada na primeira abertura, o IsiX não alcança o PACS. Fica em Ajustes >
   Privacidade e Segurança > Rede Local.
+- Rede no kit: `context.network()` lista os servidores (`nodes()`, com `acceptsQuery`) e busca exames (`find`, nível de
+  exame, série ou lista de trabalho; pede a capacidade `network.query` no `Info.plist`). Não traz exames: para isso, o link
+  `Retrieve` **sem** `then=Open`, que não fecha janela nenhuma. O IsiX executa os links fora da linha principal, um por vez,
+  ignora o mesmo link repetido dentro de 1 s e não pede confirmação para `Retrieve`.
+- O IsiX tem uma busca própria de exames comparativos, o "PACS On-Demand" (preferência
+  `searchForComparativeStudiesOnDICOMNodes`, desligada de fábrica; servidores em `comparativeSearchDICOMNodes`): lista os
+  exames do paciente que estão no PACS no painel de histórico e na coluna de miniaturas. O kit não a alcança.

@@ -158,13 +158,14 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
 
 1. **Abra o exame** (botão do PACS ou dois cliques na lista). As séries abrem lado a lado, na ordem do
    protocolo da região: encéfalo, coluna, sela, angio, órbitas, face, ouvidos ou pescoço, em RM ou TC. A
-   mesma sequência fica sempre no mesmo lugar. Se houver exame anterior neste Mac, um aviso dá a data.
+   mesma sequência fica sempre no mesmo lugar. Se houver exame anterior, neste Mac ou no PACS, um aviso dá a data.
 2. **N T** copia a linha da técnica e a do exame anterior. Cole no Laudite.
 3. **U** põe o exame anterior ao lado, na mesma sequência e no mesmo corte, com as duas rolando juntas.
    **⌘→** e **⌘←** passam os dois para a sequência seguinte ou a anterior. **U** de novo volta.
-   Se o anterior ainda está no PACS, clique no botão do PACS no exame antigo: o IsiX fecha as janelas para
-   abri-lo, e o NeuroLaudo põe de volta o exame que você lia, com o antigo ao lado. **U** devolve o exame
-   inteiro, cada série no corte em que estava. Para ver só o antigo, clique no botão mais uma vez.
+   Se o anterior só está no PACS, **U** o traz: siga lendo, e ele entra ao lado quando terminar de chegar.
+   O botão do PACS no exame antigo também serve: o IsiX fecha as janelas para abri-lo, e o NeuroLaudo põe
+   de volta o exame que você lia, com o antigo ao lado. **U** devolve o exame inteiro, cada série no corte
+   em que estava. Para ver só o antigo, clique no botão mais uma vez.
 4. **Meça**: tecla **L** (ferramenta de comprimento do IsiX), desenhe e aperte **G**. O número já fica
    copiado, e a frase entra no texto do exame.
 5. **F** copia todas as frases do exame, na ordem do laudo.
@@ -223,8 +224,13 @@ mesmo tipo. Os avisos aparecem na tela e não vão para o texto. O texto não é
 fecha. Confira sempre cada frase antes de assinar o laudo.
 
 A técnica sai do que o exame informa (aparelho, sequências, contraste); o que ele não informa fica como
-"___". O exame anterior é procurado **só neste Mac**: se não estiver aqui, a frase diz que as imagens não
-estão disponíveis.
+"___". A frase do exame anterior cita só o que está **neste Mac**: sem nenhum, ela diz que as imagens não
+estão disponíveis. Se há um mais recente no PACS, o aviso de N T e o painel dão a data dele, e U o traz.
+
+**Exame anterior no PACS.** O NeuroLaudo pergunta aos servidores da lista do IsiX (Passo 2) pelos exames do
+paciente: sozinho, quando o exame acabou de vir do PACS; nos outros casos, só quando você aperta U. Nada é
+trazido sem U. Um exame só conta como do mesmo paciente se tiver o mesmo número e também a mesma data de
+nascimento ou o mesmo nome, porque clínicas diferentes podem dar o mesmo número a pessoas diferentes.
 
 ### Exame que chega pela rede
 

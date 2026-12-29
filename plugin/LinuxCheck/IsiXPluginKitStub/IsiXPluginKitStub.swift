@@ -433,6 +433,110 @@ extension IsiXPluginError: LocalizedError {
     public var errorDescription: String? { "IsiXPluginError: \(self)" }
 }
 
+// MARK: - Rede
+
+public struct IsiXDICOMNode: Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var aeTitle: String
+    public var host: String
+    public var port: Int
+    public var usesTLS: Bool
+    public var acceptsSend: Bool
+    public var acceptsQuery: Bool
+
+    public init(stubName: String, acceptsQuery: Bool = true) {
+        id = "no-" + stubName
+        name = stubName
+        aeTitle = stubName.uppercased()
+        host = "127.0.0.1"
+        port = 11112
+        usesTLS = false
+        acceptsSend = true
+        self.acceptsQuery = acceptsQuery
+    }
+}
+
+public enum IsiXQueryLevel: String, Hashable, Sendable { case study, series, worklist }
+
+public struct IsiXNetworkQuery: Hashable, Sendable {
+    public var level: IsiXQueryLevel
+    public var patientName: String?
+    public var patientID: String?
+    public var accessionNumber: String?
+    public var studyInstanceUID: String?
+    public var modality: String?
+    public var description: String?
+    public var dateFrom: Date?
+    public var dateTo: Date?
+    public var scheduledStationAETitle: String?
+    public var limit: Int?
+
+    public init(level: IsiXQueryLevel, patientName: String? = nil, patientID: String? = nil, accessionNumber: String? = nil,
+                studyInstanceUID: String? = nil, modality: String? = nil, description: String? = nil, dateFrom: Date? = nil,
+                dateTo: Date? = nil, scheduledStationAETitle: String? = nil, limit: Int? = nil) {
+        self.level = level
+        self.patientName = patientName
+        self.patientID = patientID
+        self.accessionNumber = accessionNumber
+        self.studyInstanceUID = studyInstanceUID
+        self.modality = modality
+        self.description = description
+        self.dateFrom = dateFrom
+        self.dateTo = dateTo
+        self.scheduledStationAETitle = scheduledStationAETitle
+        self.limit = limit
+    }
+}
+
+public struct IsiXQueryMatch: Hashable, Sendable {
+    public var level: IsiXQueryLevel
+    public var values: [String: String]
+    public subscript(keyword: String) -> String? { values[keyword] }
+
+    public init(stubValues: [String: String], level: IsiXQueryLevel = .study) {
+        values = stubValues
+        self.level = level
+    }
+}
+
+public final class IsiXNetwork: @unchecked Sendable {
+    private let lock = NSLock()
+    private var servers: [(node: IsiXDICOMNode, answer: [IsiXQueryMatch]?)] = []
+    private var asked: [(node: String, query: IsiXNetworkQuery)] = []
+
+    /// Só do stub: um servidor da lista do IsiX e o que ele tem; `nil`: ele não responde.
+    public func stubAdd(_ node: IsiXDICOMNode, answer: [IsiXQueryMatch]?) {
+        lock.lock(); defer { lock.unlock() }
+        servers.append((node, answer))
+    }
+
+    /// Só do stub: as perguntas feitas.
+    public var stubQueries: [(node: String, query: IsiXNetworkQuery)] {
+        lock.lock(); defer { lock.unlock() }
+        return asked
+    }
+
+    public func nodes() throws -> [IsiXDICOMNode] {
+        lock.lock(); defer { lock.unlock() }
+        return servers.map(\.node)
+    }
+
+    public func find(_ query: IsiXNetworkQuery, on nodeID: String) throws -> [IsiXQueryMatch] {
+        lock.lock(); defer { lock.unlock() }
+        asked.append((nodeID, query))
+        guard let server = servers.first(where: { $0.node.id == nodeID }) else { throw IsiXPluginError.nodeNotConfigured(nodeID) }
+        guard let answer = server.answer else { throw IsiXPluginError.networkFailure("sem resposta") }
+        return answer.filter { query.patientID == nil || $0["PatientID"] == query.patientID }
+    }
+
+    public func find(_ query: IsiXNetworkQuery, on nodeID: String) async throws -> [IsiXQueryMatch] {
+        try stubFind(query, nodeID)
+    }
+
+    private func stubFind(_ query: IsiXNetworkQuery, _ nodeID: String) throws -> [IsiXQueryMatch] { try find(query, on: nodeID) }
+}
+
 // MARK: - Eventos e entrada
 
 public enum IsiXROIChange: Hashable, Sendable {
@@ -699,10 +803,12 @@ public struct IsiXStudy: Hashable, Sendable {
     public var state: Int = 0
     public var imageCount: Int = 0
 
-    public init(stubUID: String, patientID: String?, studyDescription: String? = nil, studyDate: Date?, modalities: [String]) {
+    public init(stubUID: String, patientID: String?, name: String? = nil, birthDate: Date? = nil, studyDescription: String? = nil,
+                studyDate: Date?, modalities: [String]) {
         self.studyInstanceUID = stubUID
         self.patientID = patientID
-        self.patientName = nil
+        self.patientName = name
+        self.patientBirthDate = birthDate
         self.studyDescription = studyDescription
         self.studyDate = studyDate
         self.modalities = modalities
@@ -1067,6 +1173,8 @@ public struct IsiXMPRSnapshot: Sendable {
     public var stubCommands: [(command: IsiXCommand, handler: StubCommandHandler)] = []
     public var stubInputHandlers: [(kinds: IsiXInputKinds, handler: StubInputHandler)] = []
     public let stubDatabase = IsiXDatabase()
+    public let stubNetwork = IsiXNetwork()
+    public func network() throws -> IsiXNetwork { stubNetwork }
     public var stubTasks: [IsiXTask] = []
 
     public init(stubInfo: IsiXPluginInfo = IsiXPluginInfo(stubIdentifier: "app.neurolaudo.isixplugin", name: "NeuroLaudo", version: "0")) {

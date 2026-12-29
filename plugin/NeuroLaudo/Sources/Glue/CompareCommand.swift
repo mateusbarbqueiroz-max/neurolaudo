@@ -19,11 +19,17 @@ import IsiXPluginKit
         guard let study = try database.study(withInstanceUID: front) else {
             throw PluginFailure("Não encontrei este exame no banco de dados local.")
         }
-        guard let patientID = study.patientID, !patientID.isEmpty else {
+        guard study.patientID?.isEmpty == false else {
             throw PluginFailure("Este exame não tem identificação de paciente; não consigo procurar exames anteriores.")
         }
-        let candidates = try database.studies(matching: IsiXStudyQuery(patientID: patientID)).map(StudyInfo.init)
-        return PriorStudies.sides(front: StudyInfo(study), among: candidates, reading: reading)
+        return PriorStudies.sides(front: StudyInfo(study), among: try studies(ofPatient: study, database: database), reading: reading)
+    }
+
+    /// Os exames neste Mac do paciente deste exame, inclusive ele.
+    static func studies(ofPatient study: IsiXStudy, database: IsiXDatabase) throws -> [StudyInfo] {
+        guard let id = study.patientID, !id.isEmpty else { return [] }
+        let patient = PatientIdentity(study)
+        return try database.studies(matching: IsiXStudyQuery(patientID: id)).filter { PatientIdentity($0).isSame(as: patient) }.map(StudyInfo.init)
     }
 
     /// A janela da frente é do exame antigo (`prior`): a série do atual é a equivalente à dela, a que se lia (`reading`) ou,

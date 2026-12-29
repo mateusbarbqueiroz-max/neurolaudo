@@ -75,7 +75,11 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var finished: Set<String> = []
     var dayCount: DayCount?
     var techniqueCache: [String: TechniqueLines] = [:]
-    var patientOfStudy: [String: String] = [:]
+    var patientOfStudy: [String: PatientIdentity] = [:]
+    /// O exame anterior que está no PACS.
+    private(set) var priors: PriorSearch?
+    /// Exames que vieram do PACS desde que o IsiX abriu.
+    var received: Set<String> = []
     /// O par à mostra, lado a lado, com o exame anterior.
     var pairShown: ShownPair? {
         didSet {
@@ -97,6 +101,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var closingViewers: Set<IsiXViewerID> = []
     /// Exames que o complemento arrumou, e as séries deles que já tiveram o corte inicial decidido.
     var arrangedStudies: Set<String> = []
+    /// O último exame arrumado sozinho; sem `exam`, só avisado.
+    var lastArranged: (study: String, exam: ArrangedExam?)?
     var startedAtMidline: Set<SeriesPlace> = []
     /// A última tecla recebida e se era do complemento.
     private var lastKey: (time: TimeInterval, code: UInt16?, isTaken: Bool)?
@@ -134,6 +140,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         arranger.didArrive = { [weak self] in self?.arrivedAside($0) }
         arranger.didComplete = { [weak self] in self?.completeArrivedPair($0) ?? false }
         autoOpen = arranger
+        priors = PriorSearch(context: context, now: { [weak self] in self?.now() ?? Date() })
 
         try registerCommands(context)
         // As teclas sobre a imagem. O que não é do complemento segue para o IsiX.
@@ -152,6 +159,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         observations = []
         handlers = [:]
         autoOpen = nil
+        priors = nil
         volumetryTask?.cancel()
         volumetryTask = nil
         levelTask?.cancel()

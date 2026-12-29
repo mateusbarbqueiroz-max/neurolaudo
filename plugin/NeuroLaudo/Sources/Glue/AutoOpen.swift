@@ -242,6 +242,9 @@ import IsiXPluginKit
         after(timing.window) { [weak self] in _ = self?.takeOver?(study) }
     }
 
+    /// Este exame foi pedido para comparar: não abre sozinho ao chegar.
+    func expectAside(_ study: String) { dismissed.insert(study) }
+
     /// Este exame não deve ser arrumado sozinho enquanto estiver na tela.
     func leaveAlone(_ study: String) { settled.insert(study) }
 

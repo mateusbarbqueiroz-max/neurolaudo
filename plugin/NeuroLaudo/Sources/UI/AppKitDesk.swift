@@ -48,6 +48,14 @@ import AppKit
     /// 0 à espera da primeira imagem, 1 recebendo; os outros números são de transferência acabada.
     private static let runningPhases = 0...1
 
+    /// O próprio IsiX que está aberto recebe o link, mesmo que haja outra cópia dele ou o OsiriX no Mac.
+    func retrieve(_ study: String, from server: String) {
+        guard let link = RetrieveLink.url(study: study, server: server) else { return }
+        let options = NSWorkspace.OpenConfiguration()
+        options.activates = false
+        NSWorkspace.shared.open([link], withApplicationAt: Bundle.main.bundleURL, configuration: options)
+    }
+
     func transfer(of study: String) -> Transfer? {
         let shared = NSSelectorFromString("shared"), state = NSSelectorFromString("stateForStudyUID:seriesUID:")
         guard let type = NSClassFromString("HorosRetrieveViewing") as? NSObject.Type, type.responds(to: shared),

@@ -11,6 +11,10 @@ extension SeriesInfo {
     }
 }
 
+extension PatientIdentity {
+    init(_ s: IsiXStudy) { self.init(id: s.patientID ?? "", name: s.patientName ?? "", birthDate: s.patientBirthDate) }
+}
+
 extension StudyInfo {
     init(_ s: IsiXStudy) {
         self.init(uid: s.studyInstanceUID, date: s.studyDate, modalities: s.modalities, description: s.studyDescription)
