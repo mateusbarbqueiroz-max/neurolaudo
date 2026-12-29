@@ -30,6 +30,7 @@ enum Palette {
     static let closeOthers = "fechar-outros"
     static let saveArrangement = "guardar-arrumacao"
     static let reopen = "voltar-exame"
+    static let panel = "painel"
 
     /// Na ordem do painel: primeiro o que se usa em todo exame.
     static let actions: [PaletteAction] = [

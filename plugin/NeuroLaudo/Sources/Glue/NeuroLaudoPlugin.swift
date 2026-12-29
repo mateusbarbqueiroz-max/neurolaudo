@@ -37,7 +37,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         static let seriesNames = "nomes-series"
         static let volumetry = "volumetria"
         static let lesions = "lesoes-flair"
-        static let panel = "painel"
+        static let panel = Palette.panel
         static let about = "sobre"
         static let selfTest = "autoteste"
         static let selfTestMiddle = "autoteste-meio"
@@ -154,6 +154,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             self?.handle(event)
         })
         makeRoomForPanel()
+        listenEverywhere()
         // Prova de que o IsiX carregou e ativou o complemento; ver PluginLog.
         PluginLog.note("NeuroLaudo \(context.info.version) ativado, \(handlers.count) comandos")
     }
@@ -161,6 +162,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     public func deactivate() {
         QuickWindows.resumeSliding()
         desk?.watchTransfers(nil)
+        desk?.captureGlobalKeys(nil)
         _ = desk?.makeRoom(beside: nil)
         observations.forEach { $0.invalidate() }
         observations = []

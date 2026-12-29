@@ -14,6 +14,8 @@ extension NeuroLaudoPlugin {
     static let closePreviousOption = "fechar-anterior"
     static let fetchPriorKey = "NeuroLaudoTrazerAnterior"
     static let fetchPriorOption = "trazer-anterior"
+    static let globalKeysKey = "NeuroLaudoTeclasNoLaudo"
+    static let globalKeysOption = "teclas-no-laudo"
     /// Por quanto tempo o segundo X conclui o exame com séries por abrir.
     static let finishConfirmSeconds: TimeInterval = 20
     /// Ao rolar, de quanto em quanto tempo se pergunta ao IsiX qual é a janela da frente.
@@ -943,6 +945,13 @@ extension NeuroLaudoPlugin {
             title = "Trazer o exame anterior"
             text = isOn ? "Ligado: ao abrir um exame, o anterior que só está no PACS já vem para este Mac. U compara quando ele chegar."
                 : "Desligado: o exame anterior só vem do PACS com U."
+        case Self.globalKeysOption:
+            let isOn = !(store.bool(forKey: Self.globalKeysKey) ?? false)
+            store.set(isOn, forKey: Self.globalKeysKey)
+            listenEverywhere()
+            title = "Teclas com o Laudite na frente"
+            text = isOn ? "Ligado: com o cursor no laudo, ⌃⌥ e a letra já valem, sem clicar na imagem. Se uma delas for de outro programa, desligue."
+                : "Desligado: ⌃⌥ e a letra só valem com o IsiX na frente."
         default:
             return
         }
@@ -956,7 +965,21 @@ extension NeuroLaudoPlugin {
          PanelOption(id: Self.closePreviousOption, title: "Fechar o paciente anterior ao abrir outro",
                      isOn: settingsInUse?.bool(forKey: Self.closePreviousKey) ?? false),
          PanelOption(id: Self.fetchPriorOption, title: "Trazer sozinho o exame anterior do PACS",
-                     isOn: settingsInUse?.bool(forKey: Self.fetchPriorKey) ?? false)]
+                     isOn: settingsInUse?.bool(forKey: Self.fetchPriorKey) ?? false),
+         PanelOption(id: Self.globalKeysOption, title: "Teclas ⌃⌥ também com o Laudite na frente",
+                     isOn: settingsInUse?.bool(forKey: Self.globalKeysKey) ?? false)]
+    }
+
+    /// As teclas ⌃⌥ com o programa do laudo na frente, se o usuário quis.
+    func listenEverywhere() {
+        guard settingsInUse?.bool(forKey: Self.globalKeysKey) == true else {
+            desk?.captureGlobalKeys(nil)
+            return
+        }
+        desk?.captureGlobalKeys { [weak self] code in
+            guard let id = GlobalKeys.commands[code] else { return }
+            self?.perform(id, viewer: nil, window: nil)
+        }
     }
 
     // MARK: painel

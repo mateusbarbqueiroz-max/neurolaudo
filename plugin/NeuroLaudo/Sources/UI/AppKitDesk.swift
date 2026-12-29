@@ -17,6 +17,7 @@ import AppKit
     private var previousApp: NSRunningApplication?
     /// Quem ouve ⌘→ e ⌘← enquanto o par está na tela.
     private var seriesKeys: Any?
+    private let globalKeys = GlobalKeyListener()
     /// Mantém o arranjo pedido enquanto o IsiX termina de arrumar as janelas por conta própria.
     private var settling: Task<Void, Never>?
     /// Onde as janelas estavam quando as imagens foram enquadradas.
@@ -428,6 +429,8 @@ import AppKit
             return nil
         }
     }
+
+    func captureGlobalKeys(_ handler: (@MainActor @Sendable (UInt16) -> Void)?) { globalKeys.handler = handler }
 
     func lockSeries() {
         guard let item = Self.menuItem("SyncSeries:") else { return }
