@@ -301,7 +301,19 @@ import AppKit
         return true
     }
 
+    /// O IsiX olha as teclas do último evento para mudar o que uma abertura faz: Option pede um intervalo de cortes, Control
+    /// abre em 4D, Shift junta séries. Depois de um evento neutro, para ele nenhuma tecla está apertada.
+    func releaseKeys() {
+        guard let held = NSApp.currentEvent?.modifierFlags, !held.isDisjoint(with: [.option, .control, .shift, .command]),
+              let neutral = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [],
+                                               timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
+                                               subtype: 0, data1: 0, data2: 0) else { return }
+        NSApp.postEvent(neutral, atStart: true)
+        _ = NSApp.nextEvent(matching: .applicationDefined, until: nil, inMode: .default, dequeue: true)
+    }
+
     func swap(_ place: SeriesPlace, to series: String) -> Bool {
+        releaseKeys()
         guard let window = shown.first(where: { $0.place == place })?.window else { return false }
         return load(series, into: window)
     }

@@ -78,6 +78,8 @@ import IsiXPluginKit
 
     /// O que o IsiX sabe da transferência de um exame.
     var transfer: ((_ study: String) -> Transfer?)?
+    /// Antes de abrir séries: para o IsiX, as teclas do atalho deixam de estar apertadas.
+    var releaseKeys: (() -> Void)?
 
     /// Exames chegando e a hora da última imagem de cada um.
     private var lastImage: [String: Date] = [:]
@@ -117,6 +119,7 @@ import IsiXPluginKit
     func quietly<T>(_ body: () throws -> T) rethrows -> T {
         quietDepth += 1
         defer { quietDepth -= 1 }
+        releaseKeys?()
         return try QuickWindows.without([QuickWindows.tiling], body)
     }
 
