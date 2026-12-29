@@ -18,3 +18,7 @@ teclar() { local com=""; [ -n "$2" ] && com=" using {$2}"; /usr/bin/osascript -e
 sete() { /usr/bin/osascript -e "tell application \"System Events\" to key code $1 using {$2}" 2>&1 || true; }
 # Compila, reabre o IsiX e espera a lista de exames.
 renovar() { compilar 2>&1 | grep -E "error:|warning:|compilado|COMPILOU" | sort | uniq | sed "s|$RAIZ/plugin/NeuroLaudo/Sources/||" | head -30; bash "$RUNNER_TEMP/abrir.sh"; sleep 7; frente; }
+# Abre um exame da lista pelo duplo clique na linha de altura $1 e espera as janelas pararem de aparecer.
+imagens() { rato janelas | grep -c "| camada 0 | [0-9]*,\(104\|[2-9][0-9][0-9]\) \([2-9][0-9][0-9]\|1[0-9][0-9][0-9]\)x"; }
+exame() { local a=0 b=0 i; for t in 1 2; do rato duplo @300,$1; for i in 1 2 3 4 5 6; do sleep 0.7; a=$(imagens); [ "$a" -gt 0 ] && [ "$a" = "$b" ] && break 2; b=$a; done; done; sleep 0.8; echo "janelas de imagem: $(imagens)"; }
+meio() { rato clique @$1,$2; sleep 0.3; for i in $(seq 1 ${3:-19}); do rato tecla 124; done; sleep 0.5; }
