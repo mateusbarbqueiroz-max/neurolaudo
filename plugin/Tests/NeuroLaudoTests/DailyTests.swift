@@ -62,6 +62,19 @@ final class DailyTests: XCTestCase {
         }
     }
 
+    /// Num Mac ocupado, N X apertado duas vezes chega com o exame já fechado: o aviso do que foi concluído (e qual é o próximo) fica.
+    func testASecondFinishRightAfterTheFirstIsNotAProblem() throws {
+        try onMain { h in
+        try open(h, "s1-t1", "s1-flair", "s1-dwi", "s1-adc")
+        try h.context.stubRun(Command.finish, viewer: try viewer(h, "s1-t1"))
+        h.advance(1)
+        try h.context.stubRun(Command.finish)
+        XCTAssertEqual(h.presenter.shown.last?.title, "Exame concluído")
+        h.advance(30)
+        _ = try h.problem(Command.finish)
+        }
+    }
+
     func testFinishClosesThePriorOfThePatientButNotOtherPatients() throws {
         try onMain { h in
         try open(h, "s1-t1", "s1-flair", "s1-dwi", "s1-adc", "s0-flair", "o-flair")

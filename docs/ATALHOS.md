@@ -55,7 +55,8 @@ Largura / centro.
 ## Do próprio IsiX
 
 - **Option e a roda do mouse**, sobre uma série fina: corte grosso em MIP. Gire ao contrário para voltar ao corte original.
-- **↓ e Enter** na lista de exames: abre o próximo. Depois de N X, a lista já está pronta para isso.
+- **Enter** na lista de exames abre o exame marcado. Depois de N X, o marcado já é o próximo por laudar.
+- **A roda do mouse** passa os cortes da imagem sob o ponteiro mesmo com o cursor no Laudite: dá para rolar ditando.
 - **Visualizador 2D > Área da tela**: as imagens ocupam só uma parte da tela, com o Laudite no resto.
 
 ## O que desenhar

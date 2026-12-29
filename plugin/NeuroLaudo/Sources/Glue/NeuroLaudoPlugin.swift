@@ -74,6 +74,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var uncopied: Set<String> = []
     /// O exame em que "concluir" avisou de séries por abrir, e quando: o segundo pedido conclui.
     var finishWarning: (study: String, at: Date)?
+    /// Quando o último exame foi concluído: um segundo N X que chega logo depois, já sem exame na tela, não é um erro.
+    var finishedAt: Date?
     var finished: Set<String> = []
     var dayCount: DayCount?
     var techniqueCache: [String: TechniqueLines] = [:]
@@ -199,6 +201,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         guard let entry = handlers[id], let context else { return }
         PluginLog.note("comando \(id)")
         router.disarm()
+        if id == Command.finish, finishedAt.map({ now().timeIntervalSince($0) <= 5 }) ?? false, (try? context.frontmostViewer()) == nil { return }
         noticeStudy = nil
         presenter?.showKeys(for: nil, in: window)
         let front = given ?? (try? context.frontmostViewer())
