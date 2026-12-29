@@ -1,0 +1,154 @@
+//  NeuroLaudo — "Medir": reconhece a medida pelo que foi desenhado e calcula o tamanho de lesão
+//  e a estenose carotídea. Cálculo puro.
+
+import Foundation
+
+/// O que as linhas de um corte devem ser. Só os casos claros: na dúvida, `nil`, e o usuário escolhe.
+enum MeasureGuess: Equatable, Sendable {
+    case midline, evans, callosal, lesion
+
+    /// `lines` e `points`: o que há no corte da frente, em coordenadas do paciente.
+    static func of(_ lines: [Segment], points: Int, plane: ImagePlane?) -> MeasureGuess? {
+        let byLength = lines.sorted { $0.lengthMM > $1.lengthMM }
+        guard let longest = byLength.first, longest.lengthMM > 1e-6 else { return nil }
+        if points == 1 { return lines.count == 1 ? .midline : nil }
+        guard points == 0 else { return nil }
+        switch lines.count {
+        case 1:
+            // Uma linha do tamanho da foice, sozinha: falta o ponto do septo.
+            return longest.lengthMM >= 100 ? nil : .lesion
+        case 2:
+            let shorter = byLength[1]
+            let angle = Geometry.acuteAngle(longest, shorter) ?? 0
+            let direction = longest.end - longest.start
+            let isTransverse = abs(direction.x) >= 0.85 * longest.lengthMM
+            let isAnteroposterior = abs(direction.y) >= 0.85 * longest.lengthMM
+            // Cornos frontais e crânio: duas linhas transversais e paralelas, no plano axial.
+            if longest.lengthMM >= 70, isTransverse, angle <= 25, (0.1...0.75).contains(shorter.lengthMM / longest.lengthMM),
+               plane != .sagittal {
+                return .evans
+            }
+            // Linha média e uma linha curta até o septo.
+            if longest.lengthMM >= 90, isAnteroposterior, angle >= 45, shorter.lengthMM <= 40 { return .midline }
+            return longest.lengthMM >= 160 ? nil : .lesion
+        case 3:
+            return .lesion
+        case 4:
+            return plane == .sagittal && (35...110).contains(longest.lengthMM) && byLength[1].lengthMM <= 30 ? .callosal : nil
+        default:
+            return nil
+        }
+    }
+}
+
+/// O tamanho de uma lesão, por um a três diâmetros.
+struct LesionResult: Equatable, Sendable {
+    /// Em milímetros, na ordem do laudo.
+    var diametersMM: [Double]
+    var smallestAngleDegrees: Double?
+
+    /// Um ou dois diâmetros vão do maior ao menor. Com três, a ordem é a de quem chama: os dois do mesmo corte e
+    /// o do outro plano.
+    init(segments: [Segment]) throws {
+        guard (1...3).contains(segments.count), segments.allSatisfy({ $0.lengthMM > 1e-6 }) else { throw MeasureError.degenerate }
+        let lengths = segments.map(\.lengthMM)
+        diametersMM = lengths.count == 3 ? lengths : lengths.sorted(by: >)
+        var angles: [Double] = []
+        for i in segments.indices { for j in segments.indices where j > i { angles += [Geometry.acuteAngle(segments[i], segments[j])].compactMap { $0 } } }
+        smallestAngleDegrees = angles.min()
+    }
+
+    /// "2,3 x 1,8 cm": o que se cola depois de "medindo".
+    var fragment: String { diametersMM.map { Fmt.number($0 / 10, decimals: 1) }.joined(separator: " x ") + " cm" }
+
+    /// Volume pelo elipsoide, só com três diâmetros.
+    var volumeML: Double? {
+        diametersMM.count == 3 ? diametersMM.reduce(1) { $0 * $1 / 10 } * HematomaResult.factor : nil
+    }
+
+    var warning: String? {
+        guard let angle = smallestAngleDegrees, angle < 70 else { return nil }
+        return "Atenção: duas das medidas formam só \(Fmt.number(angle, decimals: 0))°; os diâmetros devem ser perpendiculares entre si."
+    }
+
+    /// A frase, com o número da lesão quando há mais de uma no exame.
+    func styled(number: Int, of total: Int) -> [ClinicStyle: String] {
+        let name = total > 1 ? "Lesão \(number)" : "Lesão"
+        return [.sabin: "\(name) medindo \(fragment).", .dfStar: "\(name): medindo \(fragment)."]
+    }
+}
+
+/// Estenose da carótida interna pelo critério NASCET: (B - A) / B, em que A é a menor luz e B é a carótida interna
+/// distal normal, depois do bulbo, onde as paredes são paralelas.
+struct NascetResult: Equatable, Sendable {
+    enum Grade: Equatable, Sendable { case none, mild, moderate, severe }
+
+    /// Limites sugeridos de suboclusão em angio-TC (Bartlett et al., 2006).
+    static let nearOcclusionLumenMM = 1.3
+    static let nearOcclusionDistalMM = 3.5
+    /// Mais perto do meio que isto, em milímetros, o lado não é dito.
+    static let sideMarginMM = 10.0
+
+    var lumenMM: Double
+    var distalMM: Double
+    /// `nil` se a estenose está perto demais do meio para saber.
+    var side: BrainSide?
+
+    /// A linha menor é a luz residual; a maior, a carótida distal.
+    init(_ first: Segment, _ second: Segment) throws {
+        let (lumen, distal) = first.lengthMM <= second.lengthMM ? (first, second) : (second, first)
+        guard lumen.lengthMM > 1e-6 else { throw MeasureError.degenerate }
+        lumenMM = lumen.lengthMM
+        distalMM = distal.lengthMM
+        // LPS: x cresce para a esquerda do paciente.
+        let x = (lumen.start.x + lumen.end.x) / 2
+        side = abs(x) < Self.sideMarginMM ? nil : (x > 0 ? .left : .right)
+    }
+
+    /// Porcentagem inteira, a mesma que decide a categoria.
+    var percent: Int { Int(((1 - lumenMM / distalMM) * 100).rounded()) }
+
+    var grade: Grade {
+        switch percent {
+        case ..<1: return .none
+        case ..<50: return .mild
+        case ..<70: return .moderate
+        default: return .severe
+        }
+    }
+
+    /// Luz mínima com a carótida distal fina: pode ser suboclusão, em que a porcentagem não vale.
+    var suggestsNearOcclusion: Bool { lumenMM <= Self.nearOcclusionLumenMM && distalMM <= Self.nearOcclusionDistalMM }
+
+    private var sizes: String { "menor luz de \(Fmt.mm(lumenMM)) e calibre distal de \(Fmt.mm(distalMM))" }
+
+    func sentences() -> [ClinicStyle: String] {
+        let sideName = side?.rawValue ?? "___"
+        if suggestsNearOcclusion {
+            let text = "estenose acentuada na bifurcação carotídea, com \(sizes), reduzido; porcentagem pelo critério NASCET não aplicável"
+            return [.dfStar: "Artéria carótida interna \(sideName): \(text).",
+                    .sabin: "Artéria carótida interna \(sideName) com \(text)."]
+        }
+        let category: String
+        switch grade {
+        case .none:
+            return [.dfStar: "Artéria carótida interna \(sideName): sem estenose.",
+                    .sabin: "Artéria carótida interna \(sideName) sem estenose."]
+        case .mild: category = "menor que 50%"
+        case .moderate: category = "entre 50-69%"
+        case .severe: category = "entre 70-99%"
+        }
+        return [.dfStar: "Artéria carótida interna \(sideName): estenose \(category) na bifurcação carotídea pelo critério NASCET.",
+                .sabin: "Estenose \(category) na bifurcação carotídea \(sideName) pelo critério NASCET."]
+    }
+
+    /// O que a tela mostra para conferir.
+    var summary: String {
+        var text = suggestsNearOcclusion
+            ? "Menor luz de \(Fmt.mm(lumenMM)) com carótida distal de \(Fmt.mm(distalMM)): pode ser suboclusão (colapso distal), "
+                + "em que a porcentagem não se calcula. Compare com o calibre da outra carótida interna."
+            : "NASCET \(percent)%: \(sizes)."
+        if side == nil { text += " Não consegui saber o lado: complete na frase." }
+        return text
+    }
+}

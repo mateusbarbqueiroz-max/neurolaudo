@@ -107,6 +107,7 @@ enum SeriesClassifier {
 
         if mod == "CT" {
             if hasToken(t, ["MIP", "MIPS", "VRT"]) { return .mip }
+            if hasToken(t, ["CTP", "VPCT", "CBF", "CBV", "MTT", "TTP", "TTD", "TMAX"]) || contains(text, ["PERFUS"]) { return .perfusion }
             if contains(text, ["ANGIO", "CTA", "ARTERIAL", "VENOSA", "VENOGRAFIA"]) { return .cta }
             if contains(text, ["OSSO", "OSSEA", "BONE"]) { return .ctBone }
             if contains(text, ["DOSE", "PROTOCOL", "SCREEN"]) { return .other }
@@ -136,7 +137,7 @@ enum SeriesClassifier {
         }
         // A imagem fonte e a projeção (MIP) da angio-RM ocupam posições diferentes no protocolo.
         if hasToken(t, ["MIP", "MIPS"]) { return .mip }
-        if hasToken(t, ["TOF", "MRA", "ARM", "ANGIO", "ANGIORM", "VENOGRAFIA", "MRV"]) { return .mra }
+        if hasToken(t, ["TOF", "MRA", "ARM", "ANGIO", "ANGIORM", "VENOGRAFIA", "MRV", "TWIST", "TRICKS"]) { return .mra }
 
         // "T1 FLAIR" é uma sequência ponderada em T1.
         if hasToken(t, ["FLAIR"]) || contains(text, ["DARK FLUID"]) {

@@ -281,35 +281,59 @@ enum NeuroProtocols {
 }
 
 enum PriorStudies {
-    /// O exame mais recente antes do atual que compartilha uma modalidade.
+    /// O exame mais recente antes do atual que compartilha uma modalidade e uma região.
     static func previous(of current: StudyInfo, among all: [StudyInfo]) -> StudyInfo? {
-        guard let currentDate = current.date else { return nil }
         let wanted = Set(current.modalities.map { $0.uppercased() })
+        return latest(before: current, among: all) { study in
+            wanted.isEmpty || !wanted.isDisjoint(with: study.modalities.map { $0.uppercased() })
+        }
+    }
+
+    /// O exame anterior a citar no laudo: o da mesma modalidade ou, sem ele, outra RM ou TC da mesma região.
+    static func mentioned(for current: StudyInfo, among all: [StudyInfo]) -> StudyInfo? {
+        previous(of: current, among: all) ?? latest(before: current, among: all) { study in
+            !Set(["MR", "CT"]).isDisjoint(with: study.modalities.map { $0.uppercased() })
+        }
+    }
+
+    private static func latest(before current: StudyInfo, among all: [StudyInfo], where accepts: (StudyInfo) -> Bool) -> StudyInfo? {
+        guard let currentDate = current.date else { return nil }
+        let regions = Set(StudyRegion.found(in: current.description ?? ""))
         return all
-            .filter { $0.uid != current.uid }
             .filter { study in
-                guard let date = study.date, date < currentDate else { return false }
-                return wanted.isEmpty || !wanted.isDisjoint(with: study.modalities.map { $0.uppercased() })
+                guard study.uid != current.uid, let date = study.date, date < currentDate, accepts(study) else { return false }
+                // A coluna do mês passado não serve para o encéfalo de hoje. Sem nome reconhecível, a região não decide.
+                let others = Set(StudyRegion.found(in: study.description ?? ""))
+                return regions.isEmpty || others.isEmpty || !regions.isDisjoint(with: others)
             }
             .max { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
     }
 
-    /// A série do exame anterior que corresponde à série atual: mesmo tipo e, de
+    /// A linha de exames anteriores do laudo, no formato de cada clínica.
+    static func line(_ prior: StudyInfo?) -> [ClinicStyle: String] {
+        guard let prior, let date = prior.date else {
+            return [.dfStar: "Imagens DICOM de exames anteriores indisponíveis.", .sabin: "Exame comparativo: Não disponível."]
+        }
+        let name = ExamName.text(description: prior.description, modalities: prior.modalities)
+        return [.dfStar: "\(name) do dia \(Fmt.date(date)).", .sabin: "Exame comparativo: \(name) de \(Fmt.date(date))."]
+    }
+
+    /// A série do exame anterior que corresponde à série atual: mesmo plano e mesmo tipo e, de
     /// preferência, mesmo nome.
     static func counterpart(of current: SeriesInfo, in prior: [SeriesInfo]) -> SeriesInfo? {
         let kind = SeriesClassifier.classify(current)
         let name = SeriesClassifier.normalize(current.description)
-        let sameModality = prior.filter { $0.modality.uppercased() == current.modality.uppercased() && $0.imageCount > 0 }
-        if let exact = sameModality.first(where: { SeriesClassifier.normalize($0.description) == name }) {
-            return exact
+        let plane = current.plane
+        let candidates = prior.filter { s in
+            guard s.modality.uppercased() == current.modality.uppercased(), s.imageCount > 0 else { return false }
+            return SeriesClassifier.normalize(s.description) == name
+                || (kind != .other && kind != .localizer && SeriesClassifier.classify(s) == kind)
         }
-        guard kind != .other, kind != .localizer else { return nil }
-        let sameKind = sameModality.filter { SeriesClassifier.classify($0) == kind }
-        let currentAxial = SeriesClassifier.looksAxial(current.description)
-        return sameKind.max { a, b in
-            let ra = (SeriesClassifier.looksAxial(a.description) == currentAxial ? 1 : 0, min(a.imageCount, 10_000))
-            let rb = (SeriesClassifier.looksAxial(b.description) == currentAxial ? 1 : 0, min(b.imageCount, 10_000))
-            return ra < rb
+        func rank(_ s: SeriesInfo) -> [Int] {
+            // Plano certo > plano desconhecido > outro plano.
+            let planeScore = plane == nil || s.plane == plane ? 2 : (s.plane == nil ? 1 : 0)
+            return [planeScore, SeriesClassifier.normalize(s.description) == name ? 1 : 0, min(s.imageCount, 10_000)]
         }
+        return candidates.max { rank($0).lexicographicallyPrecedes(rank($1)) }
     }
 }

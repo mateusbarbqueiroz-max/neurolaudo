@@ -9,7 +9,7 @@ import Foundation
 struct ReportEntry: Equatable, Sendable {
     /// A ordem dos tipos é a ordem das frases no texto.
     enum Kind: Int, CaseIterable, Comparable, Sendable {
-        case midline, hematoma, aspects, evans, callosal, mta, volumetry, lesions
+        case midline, hematoma, lesion, aspects, evans, callosal, fazekas, gca, koedam, mta, volumetry, lesions, nascet
 
         static func < (lhs: Kind, rhs: Kind) -> Bool { lhs.rawValue < rhs.rawValue }
     }
@@ -20,22 +20,34 @@ struct ReportEntry: Equatable, Sendable {
     var warning: String? = nil
     /// A frase no formato de cada clínica.
     var styled: [ClinicStyle: String] = [:]
+    /// Distingue as frases do mesmo tipo: o número da lesão, o lado da carótida.
+    var number = 0
 
     func sentence(for style: ClinicStyle) -> String { styled[style] ?? sentence }
 }
 
-/// As frases de um exame: a última de cada tipo. Medir de novo troca a frase anterior.
+/// As frases de um exame: a última de cada tipo (e, nas lesões, de cada lesão). Medir de novo troca a anterior.
 struct ReportBook: Equatable, Sendable {
-    private(set) var entries: [ReportEntry.Kind: ReportEntry] = [:]
+    struct Key: Hashable, Sendable {
+        var kind: ReportEntry.Kind
+        var number: Int
+    }
+
+    private(set) var entries: [Key: ReportEntry] = [:]
 
     var isEmpty: Bool { entries.isEmpty }
-    var ordered: [ReportEntry] { entries.values.sorted { $0.kind < $1.kind } }
+    var ordered: [ReportEntry] {
+        entries.values.sorted { $0.kind != $1.kind ? $0.kind < $1.kind : $0.number < $1.number }
+    }
     /// O texto para colar: uma frase por linha, na ordem dos tipos, no formato da clínica.
     func text(for style: ClinicStyle) -> String { ordered.map { $0.sentence(for: style) }.joined(separator: "\n") }
     var warnings: [String] { ordered.compactMap(\.warning) }
 
-    mutating func record(_ entry: ReportEntry) { entries[entry.kind] = entry }
-    mutating func remove(_ kind: ReportEntry.Kind) { entries[kind] = nil }
+    mutating func record(_ entry: ReportEntry) { entries[Key(kind: entry.kind, number: entry.number)] = entry }
+    /// Tira todas as frases de um tipo ou só a de um número.
+    mutating func remove(_ kind: ReportEntry.Kind, number: Int? = nil) {
+        entries = entries.filter { $0.key.kind != kind || (number != nil && $0.key.number != number) }
+    }
 }
 
 /// As frases de vários exames, só na memória enquanto o IsiX está aberto: nada vai para o disco.
@@ -58,8 +70,8 @@ struct ReportStore: Sendable {
         while recent.count > Self.capacity { books[recent.removeFirst()] = nil }
     }
 
-    mutating func remove(_ kind: ReportEntry.Kind, study: String) {
-        books[study]?.remove(kind)
+    mutating func remove(_ kind: ReportEntry.Kind, number: Int? = nil, study: String) {
+        books[study]?.remove(kind, number: number)
         if books[study]?.isEmpty == true {
             books[study] = nil
             recent.removeAll { $0 == study }
