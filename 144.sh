@@ -1,0 +1,5 @@
+pacs P7101 0.02; sleep 2; nc -z 127.0.0.1 11112 && echo "PACS de teste no ar"
+curl -fsSL https://raw.githubusercontent.com/mateusbarbqueiroz-max/neurolaudo/45e53e7ab3811e4e827d8d62f8a9b34d4f79ce09/mac/conferir-pacs.sh -o "$RUNNER_TEMP/conferir-pacs.sh"
+bash "$RUNNER_TEMP/conferir-pacs.sh"; echo "código $?"; echo "=== área de transferência: $(pbpaste | wc -l) linhas"
+fechar_isix; echo; echo "=== copiar"; bash "$RUNNER_TEMP/conferir-pacs.sh" copiar; echo "código $?"
+echo; echo "=== depois"; bash "$RUNNER_TEMP/conferir-pacs.sh"; defaults read thalesmms.isis.workstation SERVERS; ls "$HOME/Library/Application Support/NeuroLaudo"
