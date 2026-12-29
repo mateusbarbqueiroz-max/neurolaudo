@@ -39,7 +39,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - `NeuroLaudo/Sources/Core`: cálculo puro, sem IsiX nem AppKit.
   - `NeuroLaudo/Sources/Glue`: usa o IsiXPluginKit; sem telas.
   - `NeuroLaudo/Sources/UI`: telas em AppKit; só compila em macOS.
-  - A lista de ações e teclas é uma só, `Core/Palette.swift`: a mesma letra vale com N, com ⌃⌥ e no painel. Ação nova entra
+  - A lista de ações e teclas é uma só, `Core/Palette.swift`: a mesma letra vale com N, com ⌃⌥ e no painel (e, com a opção ligada,
+    ⌃⌥ com outro programa na frente: `Core/GlobalKeys.swift` e `UI/GlobalKeyListener.swift`). Ação nova entra
     ali, em `Glue/DailyCommands.swift`, em `Glue/HelpText.swift`, no guia e na folha de teclas.
   - Abrir séries sempre dentro de `AutoOpen.quietly` (sem as arrumações do IsiX e sem as teclas do atalho apertadas) e arrumar
     uma vez no fim. `Glue/ScreenMemory.swift` guarda o que saiu da tela, para as teclas U e N Z.

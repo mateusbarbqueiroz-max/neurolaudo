@@ -2,11 +2,13 @@
 
 Para imprimir, uma página: [`atalhos.pdf`](atalhos.pdf) (feita de `atalhos.html`).
 
-A mesma letra funciona de três jeitos:
+A mesma letra funciona de quatro jeitos:
 
 - sobre a imagem, **N** e depois a letra (N sozinho mostra a lista na tela por cinco segundos);
 - em qualquer janela do IsiX, inclusive o MPR 3D e a lista de exames, **⌃⌥** (Control e Option) e a letra;
-- por clique, no painel fixo (**N N**).
+- por clique, no painel fixo (**N N**);
+- com o cursor no Laudite, sem clicar na imagem: também **⌃⌥** e a letra, depois de ligar a opção **Teclas ⌃⌥ também com o
+  Laudite na frente** no painel. Vem desligada, porque uma dessas teclas pode já ser de outro programa.
 
 Seis letras dispensam o N sobre a imagem: **G F K U J** e o próprio **N**. Se você der uma delas a uma ferramenta nas
 preferências do IsiX, vale a sua escolha, e o comando continua no N e no ⌃⌥.

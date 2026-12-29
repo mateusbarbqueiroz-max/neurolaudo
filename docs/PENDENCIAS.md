@@ -24,7 +24,7 @@ fora do servidor). O IsiX dele está em português.
 | Responder ao Thales (pedido 48 do IsiX, fechado por ele): só depois do teste do botão. O rascunho em inglês está na conversa de 18/12/2026; nada foi publicado | Depois do item acima | Média |
 | **Usar as teclas do dia a dia** em exames reais (`docs/atalhos.pdf`, uma folha para imprimir) e dizer o que atrapalha: o arranjo que se abre sozinho, as teclas 1 a 6 como janelas de TC, os avisos | Quando houver um Mac | Alta: as melhorias só foram usadas com exames sintéticos |
 | **Ler as frases novas do laudo** (tabela abaixo) e dizer o que mudar | Quando puder; não precisa de Mac | Alta: elas vão para o laudo |
-| Escolher, em `docs/ANALISE-PLANTAO.md`, quais das cinco ideias que ficaram valem a pena | Quando puder; não precisa de Mac | Média |
+| Escolher, em `docs/ANALISE-PLANTAO.md`, quais das ideias que ficaram valem a pena | Quando puder; não precisa de Mac | Média |
 | Perguntar à informática do hospital se o IsiX pode buscar sozinho os exames do dia (guia, "Exames do dia já no Mac") | Depois que o IsiX alcançar o PACS | Média: acaba com a espera de cada exame |
 | Mandar ao Claude os nomes das séries do serviço: **Plug-ins > Banco de dados > Nomes das séries (para ensinar o NeuroLaudo)** já copia a lista; colar na conversa | Quando os primeiros exames tiverem passado pelo IsiX | Média: os nomes não reconhecidos são ensinados ao NeuroLaudo |
 | Conferir os valores das janelas de TC (encéfalo 40/80, AVC 40/40, subdural 75/215, osso 600/2800, angio-TC 200/700, partes moles 50/350) | Quando puder | Média |
@@ -96,6 +96,7 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
   - os botões do painel ficam sempre no mesmo lugar, acima das frases, que mudam de tamanho a cada exame;
   - o exame fechado com linhas desenhadas não volta mais sozinho para a tela (o IsiX grava as linhas ao fechar, e o
     complemento tomava isso por um exame chegando); o mesmo para a volumetria que termina depois de o exame ser concluído;
+  - as teclas ⌃⌥ podem valer com o cursor no Laudite, sem clicar na imagem (opção do painel, desligada de fábrica);
   - com a busca automática do IsiX ligada, os exames que chegam ficam na lista, e nenhum se abre sozinho.
   Conferido em Linux (338 testes do complemento) e à mão dentro do IsiX no servidor. Em 15 exames seguidos só pelo teclado,
   cada um abriu arrumado em 2 a 4,5 s, o anterior entrou ao lado em 1 a 2 s e concluir levou menos de 1 s, sem janela

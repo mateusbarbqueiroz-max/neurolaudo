@@ -48,6 +48,7 @@ se repete em todo exame, depois o que pode levar a erro.
 | Na lista, a linha de baixo era o exame antigo do mesmo paciente, ou um já ditado | **N X** deixa marcado o próximo por laudar; **Enter** abre |
 | Concluir fechava também o outro exame do mesmo dia | O outro exame do dia fica na tela, já arrumado |
 | Fechar o exame errado obrigava a procurá-lo na lista | **N Z** traz de volta o último, no mesmo corte |
+| Cada tecla pedia um clique na imagem e outro para voltar ao Laudite | Com uma opção do painel, **⌃⌥ e a letra** valem com o cursor no Laudite. Vem desligada: a tecla pode já ser de outro programa |
 
 ### O que podia levar a erro
 
@@ -92,5 +93,3 @@ Não fiz porque dependem da sua rotina ou mudam o laudo:
 2. **Descida das tonsilas** em relação à linha de McRae, com duas marcas.
 3. **ADC ou densidade média** de uma área desenhada, com o lado oposto para comparar.
 4. **Nível das vértebras** escrito no corte axial da coluna, a partir de uma marca no sagital.
-5. **Teclas que funcionam com o cursor no Laudite**, sem clicar na imagem. O painel já faz isso com um clique; uma tecla
-   global pode brigar com as do Laudite.

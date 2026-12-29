@@ -211,7 +211,11 @@ elas ficam ao lado dele. Arraste-o para o lado (ou o monitor) que preferir.
   o que já foi medido.
 - **Opções no painel (N N):** arrumar o exame sozinho; números 1 a 6 como janelas de TC; fechar o
   paciente anterior ao abrir outro (vem desligada); trazer sozinho o exame anterior do PACS (vem desligada:
-  poupa a espera do U, mas cada exame aberto puxa mais um pela rede).
+  poupa a espera do U, mas cada exame aberto puxa mais um pela rede); teclas ⌃⌥ também com o Laudite na frente (abaixo).
+- **Sem tirar o cursor do laudo.** Ligue no painel **Teclas ⌃⌥ também com o Laudite na frente**. Daí em diante, com o IsiX
+  aberto, ⌃⌥ e a letra valem enquanto você dita: **⌃⌥U** põe o anterior ao lado, **⌃⌥T** copia a técnica, **⌃⌥X** conclui.
+  Escalas (**⌃⌥E**) e ASPECTS (**⌃⌥A**) recebem as notas pelo teclado, Enter copia, e o cursor volta ao laudo. Vem desligada:
+  se alguma dessas teclas já fizer algo no Laudite ou em outro programa, desligue.
 
 ### Imagens e Laudite lado a lado (do próprio IsiX)
 

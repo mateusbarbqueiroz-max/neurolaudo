@@ -23,7 +23,8 @@ enum HelpText {
           O   guardar a arrumação das janelas: os próximos exames deste tipo abrem igual
           Z   voltar ao exame que estava aberto antes deste, inclusive o que já foi concluído
 
-        Em qualquer janela do IsiX, inclusive o MPR e a lista de exames: ⌃⌥ e a mesma letra.
+        Em qualquer janela do IsiX, inclusive o MPR e a lista de exames: ⌃⌥ e a mesma letra. Uma opção do painel faz ⌃⌥ e a letra
+        valerem também com o Laudite na frente, sem clicar na imagem.
         Na TC: 1 encéfalo, 2 AVC, 3 subdural, 4 osso, 5 angio-TC, 6 partes moles.
         Do próprio IsiX: Option e a roda do mouse, corte grosso em MIP. Na lista de exames, depois de concluir, Enter: próximo por laudar.
 
