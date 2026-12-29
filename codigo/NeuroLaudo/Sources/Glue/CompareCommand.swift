@@ -32,29 +32,62 @@ import IsiXPluginKit
             throw PluginFailure("Não há exame anterior deste paciente, da mesma modalidade e região, no banco local. "
                 + "Traga o exame anterior do PACS e repita o comando.")
         }
-        var current = try database.series(withInstanceUID: seriesUID).map(SeriesInfo.init)
-            ?? SeriesInfo(uid: seriesUID, description: summary.seriesDescription ?? "", modality: summary.modality ?? "",
-                          imageCount: summary.sliceCount, seriesNumber: nil)
-        current.header = HeaderReader.header(ofSeries: seriesUID, database: database)
-        let priorSeries = try HeaderReader.series(inStudy: prior.uid, database: database)
-        guard let match = PriorStudies.counterpart(of: current, in: priorSeries) else {
-            throw PluginFailure("O exame anterior\(dateText(prior.date)) não tem série equivalente a «\(current.description)».")
+        return try plan(for: SeriesPlace(study: studyUID, series: seriesUID), inPrior: prior.uid, database: database)
+    }
+
+    /// A série de `prior` equivalente à série `current`.
+    static func plan(for current: SeriesPlace, inPrior prior: String, database: IsiXDatabase) throws -> Plan {
+        var info = try database.series(withInstanceUID: current.series).map(SeriesInfo.init)
+            ?? SeriesInfo(uid: current.series, description: "", modality: "", imageCount: 0, seriesNumber: nil)
+        info.header = HeaderReader.header(ofSeries: current.series, database: database)
+        let study = try studyInfo(prior, database)
+        guard let match = PriorStudies.counterpart(of: info, in: try HeaderReader.series(inStudy: prior, database: database)) else {
+            throw PluginFailure("O exame anterior\(dateText(study.date)) não tem série equivalente a «\(info.description)».")
         }
-        return Plan(current: SeriesPlace(study: studyUID, series: seriesUID), prior: SeriesPlace(study: prior.uid, series: match.uid),
-                    priorStudy: prior, priorSeries: match)
+        return Plan(current: current, prior: SeriesPlace(study: prior, series: match.uid), priorStudy: study, priorSeries: match)
+    }
+
+    /// O par com a série do exame anterior que o usuário escolheu.
+    static func plan(for current: SeriesPlace, with prior: SeriesPlace, database: IsiXDatabase) throws -> Plan {
+        guard let series = try database.series(withInstanceUID: prior.series).map(SeriesInfo.init) else {
+            throw PluginFailure("Não encontrei a série do exame anterior no banco de dados local.")
+        }
+        return Plan(current: current, prior: prior, priorStudy: try studyInfo(prior.study, database), priorSeries: series)
+    }
+
+    private static func studyInfo(_ uid: String, _ database: IsiXDatabase) throws -> StudyInfo {
+        guard let study = try database.study(withInstanceUID: uid) else {
+            throw PluginFailure("Não encontrei o exame anterior no banco de dados local.")
+        }
+        return StudyInfo(study)
+    }
+
+    /// As séries que existem nos dois exames, na ordem do atual: cada uma com a equivalente do anterior.
+    static func plans(current: String, prior: String, database: IsiXDatabase) throws -> [Plan] {
+        let old = try HeaderReader.series(inStudy: prior, database: database), study = try studyInfo(prior, database)
+        return try HeaderReader.series(inStudy: current, database: database)
+            .filter { $0.imageCount > 1 && SeriesClassifier.classify($0) != .localizer }
+            .sorted { ($0.seriesNumber ?? .max, $0.uid) < ($1.seriesNumber ?? .max, $1.uid) }
+            .compactMap { item in
+                PriorStudies.counterpart(of: item, in: old).map {
+                    Plan(current: SeriesPlace(study: current, series: item.uid), prior: SeriesPlace(study: prior, series: $0.uid),
+                         priorStudy: study, priorSeries: $0)
+                }
+            }
     }
 
     static func dateText(_ date: Date?) -> String { date.map { " de " + Fmt.date($0) } ?? "" }
 
-    static func outcome(_ plan: Plan, level: Level) -> MeasureOutcome {
-        let name = "«\(plan.priorSeries.description)»\(dateText(plan.priorStudy.date))"
-        let text: String
+    /// `isFirst`: explica as teclas do par; ao passar de série em série, só o nome.
+    static func outcome(_ plan: Plan, level: Level, isFirst: Bool) -> MeasureOutcome {
+        var text = "«\(plan.priorSeries.description)»\(dateText(plan.priorStudy.date))"
         switch level {
-        case .matched: text = "\(name), no mesmo nível. As duas rolam juntas."
-        case .approximate: text = "\(name), em nível aproximado: confira. As duas rolam juntas."
-        case .unavailable: text = "\(name). Os planos não coincidem: role cada uma."
+        case .matched: text += ", no mesmo nível."
+        case .approximate: text += ", em nível aproximado: confira."
+        case .unavailable: text += ". Os planos não coincidem: role cada uma."
         }
-        return MeasureOutcome(title: "Exame anterior ao lado", text: text + " U de novo volta a todas as janelas.", copyText: "")
+        if isFirst { text += " ⌘→ passa para a próxima série dos dois exames; U volta a todas as janelas." }
+        return MeasureOutcome(title: "Exame anterior ao lado", text: text, copyText: "")
     }
 
     // MARK: mesmo nível

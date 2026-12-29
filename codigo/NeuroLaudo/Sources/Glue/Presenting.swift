@@ -134,6 +134,8 @@ struct ShownPair {
     var prior: SeriesPlace
     /// O exame anterior só foi aberto para comparar: ao desfazer o par, ele fecha.
     var closesPrior: Bool
+    /// As séries que existem nos dois exames; vazio até a primeira troca pelo teclado.
+    var plans: [CompareCommand.Plan] = []
 }
 
 @MainActor protocol DeskManaging: AnyObject {
@@ -147,6 +149,8 @@ struct ShownPair {
     @discardableResult func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
     /// Troca a série da janela que mostra `place` por outra do mesmo exame. Falso se não conseguiu.
     func swap(_ place: SeriesPlace, to series: String) -> Bool
+    /// Enquanto houver `handler`, ⌘→ (1) e ⌘← (-1) sobre as imagens vão para ele, e não para o IsiX.
+    func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?)
     /// Trava as séries dos exames à mostra para rolarem juntas a partir do corte em que estão, com o mesmo zoom.
     func lockSeries()
     /// Fecha as janelas destes exames.
@@ -167,6 +171,7 @@ struct ShownPair {
     var takenKeys: Set<String> = []
     /// Chamado ao fechar exames, para o teste tirar as janelas.
     var onClose: ((Set<String>) -> Void)?
+    var seriesKeys: (@MainActor @Sendable (Int) -> Void)?
     /// Chamado ao trocar a série de uma janela; responde se conseguiu.
     var onSwap: ((SeriesPlace, String) -> Bool)?
 
@@ -175,6 +180,7 @@ struct ShownPair {
     func restoreLayout() -> Bool { requests.append(.restore); return true }
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pair(current, prior)); return true }
     func swap(_ place: SeriesPlace, to series: String) -> Bool { requests.append(.swap(place, series)); return onSwap?(place, series) ?? false }
+    func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) { seriesKeys = handler }
     func lockSeries() { requests.append(.lock) }
     func close(studies: Set<String>) { requests.append(.close(studies)); onClose?(studies) }
     func returnToPreviousApp() { requests.append(.previousApp) }

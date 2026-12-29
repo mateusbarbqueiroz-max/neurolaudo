@@ -75,7 +75,12 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var techniqueCache: [String: TechniqueLines] = [:]
     var patientOfStudy: [String: String] = [:]
     /// O par à mostra, lado a lado, com o exame anterior.
-    var pairShown: ShownPair?
+    var pairShown: ShownPair? {
+        didSet {
+            guard (pairShown == nil) != (oldValue == nil) else { return }
+            desk?.captureSeriesKeys(pairShown == nil ? nil : { [weak self] step in self?.stepPair(step) })
+        }
+    }
     /// Procura o nível do exame anterior, em segundo plano.
     var levelTask: Task<Void, Never>?
     /// O exame de cada janela aberta, para saber de quem era a que fechou.

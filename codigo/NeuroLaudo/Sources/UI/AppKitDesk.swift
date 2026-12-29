@@ -15,6 +15,8 @@ import AppKit
     }
 
     private var previousApp: NSRunningApplication?
+    /// Quem ouve ⌘→ e ⌘← enquanto o par está na tela.
+    private var seriesKeys: Any?
     /// Mantém o arranjo pedido enquanto o IsiX termina de arrumar as janelas por conta própria.
     private var settling: Task<Void, Never>?
 
@@ -209,6 +211,20 @@ import AppKit
               shown.responds(to: NSSelectorFromString("study")), let study = shown.value(forKey: "study") as? NSObject,
               study.responds(to: NSSelectorFromString("series")), let all = study.value(forKey: "series") as? Set<NSObject> else { return nil }
         return all.first { text($0, "seriesDICOMUID") == uid || text($0, "seriesInstanceUID") == uid }
+    }
+
+    func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) {
+        if let seriesKeys { NSEvent.removeMonitor(seriesKeys) }
+        seriesKeys = nil
+        guard let handler else { return }
+        seriesKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let right: UInt16 = 124, left: UInt16 = 123
+            guard event.keyCode == right || event.keyCode == left,
+                  event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+                  let window = NSApp.keyWindow, Self.place(of: window) != nil, !(window.firstResponder is NSText) else { return event }
+            handler(event.keyCode == right ? 1 : -1)
+            return nil
+        }
     }
 
     func lockSeries() {

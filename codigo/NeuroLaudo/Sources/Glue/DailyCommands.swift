@@ -193,11 +193,11 @@ extension NeuroLaudoPlugin {
         PluginLog.note("comparação: série equivalente do exame anterior aberta")
         desk?.pair(plan.current, with: plan.prior)
         pairShown = ShownPair(viewer: current.id, priorViewer: prior.id, current: plan.current, prior: plan.prior, closesPrior: !isKnown)
-        level(plan, window)
+        level(plan, window, isFirst: true)
     }
 
     /// Leva o exame anterior ao nível do atual, trava os dois e diz o que está à mostra.
-    private func level(_ plan: CompareCommand.Plan, _ window: NSWindow?) {
+    private func level(_ plan: CompareCommand.Plan, _ window: NSWindow?, isFirst: Bool = false) {
         levelTask?.cancel()
         levelTask = Task { @MainActor [weak self] in
             guard let self, let context = self.context, let pair = self.pairShown, let current = try? context.viewer(withID: pair.viewer),
@@ -205,7 +205,7 @@ extension NeuroLaudoPlugin {
             let level = await CompareCommand.align(prior, to: current)
             guard !Task.isCancelled, self.pairShown?.prior == plan.prior else { return }
             if level != .unavailable { self.desk?.lockSeries() }
-            self.presenter?.show(CompareCommand.outcome(plan, level: level), in: window)
+            self.presenter?.show(CompareCommand.outcome(plan, level: level, isFirst: isFirst), in: window)
         }
     }
 
@@ -216,31 +216,73 @@ extension NeuroLaudoPlugin {
         if desk?.restoreLayout() != true { desk?.tile() }
     }
 
-    /// No par, trocar a série do exame atual (miniatura, ⌘→) leva a equivalente do anterior para o lado.
+    /// Uma janela mostrou outra série enquanto o par está na tela.
     private func followPair(_ id: IsiXViewerID, _ place: SeriesPlace) {
-        guard let pair = pairShown, id == pair.viewer, place != pair.current else { return }
-        guard place.study == pair.current.study else { pairShown = nil; return }
-        pairShown?.current = place
+        guard let pair = pairShown else { return }
+        switch id {
+        case pair.viewer where place.study == pair.current.study:
+            // Miniatura trocada à esquerda: a equivalente do anterior vai para o lado.
+            guard place != pair.current else { return }
+            pairShown?.current = place
+        case pair.priorViewer where place.study == pair.prior.study:
+            // O usuário escolheu outra série do anterior.
+            guard place != pair.prior else { return }
+            pairShown?.prior = place
+        default:
+            // Abriu outra coisa: o par acabou.
+            pairShown = nil
+            return
+        }
         levelTask?.cancel()
         // Passar depressa por várias séries só leva a última.
         soon { [weak self] in
-            guard let self, self.pairShown?.current == place else { return }
-            self.bringCounterpart()
+            guard let self, let now = self.pairShown, (id == now.viewer ? now.current : now.prior) == place else { return }
+            self.completePair(changed: id)
         }
     }
 
-    private func bringCounterpart() {
+    private func completePair(changed id: IsiXViewerID) {
         guard let context, let pair = pairShown else { return }
         do {
-            let plan = try CompareCommand.plan(context: context, viewer: try context.viewer(withID: pair.viewer))
-            if plan.prior != pair.prior, desk?.swap(pair.prior, to: plan.prior.series) != true {
-                throw PluginFailure("Não consegui trocar a série do exame anterior. Escolha-a pela miniatura.")
-            }
-            pairShown?.prior = plan.prior
-            level(plan, nil)
+            let database = try context.database()
+            guard id == pair.viewer else { return level(try CompareCommand.plan(for: pair.current, with: pair.prior, database: database), nil) }
+            try show(try CompareCommand.plan(for: pair.current, inPrior: pair.prior.study, database: database))
         } catch {
             presenter?.show(.problem("Exame anterior", Self.describe(error) + " À direita continua a série de antes."), in: nil)
         }
+    }
+
+    /// ⌘→ e ⌘← no par: a próxima série que existe nos dois exames, nas duas janelas.
+    func stepPair(_ step: Int) {
+        guard let context, let pair = pairShown else { return }
+        do {
+            let plans = pair.plans.isEmpty
+                ? try CompareCommand.plans(current: pair.current.study, prior: pair.prior.study, database: try context.database()) : pair.plans
+            pairShown?.plans = plans
+            let here = plans.firstIndex { $0.current == pair.current }
+            guard !plans.isEmpty, plans.count > 1 || here == nil else {
+                presenter?.show(MeasureOutcome(title: "Exame anterior", text: "Só esta série existe nos dois exames.", copyText: ""), in: nil)
+                return
+            }
+            try show(plans[here.map { ($0 + step + plans.count) % plans.count } ?? (step > 0 ? 0 : plans.count - 1)])
+        } catch {
+            presenter?.show(.problem("Exame anterior", Self.describe(error)), in: nil)
+        }
+    }
+
+    /// Mostra outro par de séries nas mesmas duas janelas.
+    private func show(_ plan: CompareCommand.Plan) throws {
+        guard let pair = pairShown, let desk else { return }
+        // Antes de trocar: o IsiX avisa da série nova durante a troca.
+        pairShown?.current = plan.current
+        pairShown?.prior = plan.prior
+        let isShown = (plan.current == pair.current || desk.swap(pair.current, to: plan.current.series))
+            && (plan.prior == pair.prior || desk.swap(pair.prior, to: plan.prior.series))
+        guard isShown else {
+            pairShown = pair
+            throw PluginFailure("Não consegui trocar a série. Escolha-a pela miniatura.")
+        }
+        level(plan, nil)
     }
 
     /// Fora do aviso do IsiX que pediu: a janela ainda está sendo montada.
