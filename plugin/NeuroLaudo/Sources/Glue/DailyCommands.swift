@@ -49,14 +49,24 @@ extension NeuroLaudoPlugin {
         guard let pair = pairShown, [pair.viewer, pair.priorViewer].contains(viewer.id),
               let current = open.first(where: { $0.id == pair.viewer }), let prior = open.first(where: { $0.id == pair.priorViewer }),
               // Nada desenhado no exame atual: vale a janela em que se está.
-              var outcome = try? run(current, sameStudy(as: current), nil) else {
-            return present(try run(viewer, sameStudy(as: viewer), nil), study: ReportCommands.study(of: viewer), in: window)
+              var outcome = try? measuredOnce(current, run) else {
+            return present(try measuredOnce(viewer, run), study: ReportCommands.study(of: viewer), in: window)
         }
         if let before = try? run(prior, sameStudy(as: prior), outcome.entry?.number), !Self.isElsewhere(before, than: outcome, in: current) {
             let date = (try? context?.database().study(withInstanceUID: pair.prior.study))?.studyDate
             outcome = outcome.compared(with: before, on: date.map(Fmt.date))
         }
         present(outcome, study: pair.current.study, in: window)
+    }
+
+    /// G tomou por lesão o que era outra medida (N H depois de G): as linhas mudam de nome, e a frase da lesão sai do texto.
+    private func measuredOnce(_ viewer: IsiXViewer, _ run: (IsiXViewer, [IsiXViewer], Int?) throws -> MeasureOutcome) throws -> MeasureOutcome {
+        let viewers = sameStudy(as: viewer), lesions = MeasureCommand.lesionNumbers(in: viewers)
+        let outcome = try run(viewer, viewers, nil)
+        if outcome.entry?.kind != .lesion, !lesions.isEmpty, let study = ReportCommands.study(of: viewer) {
+            for number in lesions.subtracting(MeasureCommand.lesionNumbers(in: viewers)) { reports.remove(.lesion, number: number, study: study) }
+        }
+        return outcome
     }
 
     /// A marca guardada no exame anterior pode ser de outra lesão com o mesmo número: longe desta, não é comparada.
@@ -73,7 +83,7 @@ extension NeuroLaudoPlugin {
             let last = ReportCommands.study(of: front).flatMap { reports.book(for: $0) }?.numbers(of: .lesion).last ?? 0
             // As marcas ficam guardadas no IsiX, mesmo depois de fechado: o número delas não se repete.
             return try MeasureCommand.run(front: front, viewers: viewers, reconstructions: reconstructions,
-                                          lesionNumber: number ?? max(last, MeasureCommand.lastLesionNumber(in: viewers)) + 1)
+                                          lesionNumber: number ?? max(last, MeasureCommand.lesionNumbers(in: viewers).max() ?? 0) + 1)
         }
     }
 
@@ -571,7 +581,8 @@ extension NeuroLaudoPlugin {
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.refreshPending = false
-            self.presenter?.updatePanel(self.panelState())
+            // Sem exame na tela, o painel só cobriria o programa do laudo: volta com o próximo exame.
+            if self.studiesOnScreen().isEmpty { self.presenter?.hidePanel() } else { self.presenter?.updatePanel(self.panelState()) }
         }
     }
 

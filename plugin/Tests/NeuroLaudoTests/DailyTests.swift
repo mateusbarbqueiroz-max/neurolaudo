@@ -268,6 +268,27 @@ final class DailyTests: XCTestCase {
         }
     }
 
+    /// Concluído o exame, o painel sai da frente do laudo e volta com o próximo.
+    func testPanelLeavesWithTheLastExamAndReturnsWithTheNext() async throws {
+        let h = try await MainActor.run { () -> Harness in
+            let h = try Harness()
+            h.loadStudies()
+            h.settings.set(false, forKey: AutoOpen.settingsKey)
+            try open(h, "s1-t1", "s1-flair", "s1-dwi", "s1-adc")
+            try h.context.stubRun(Command.panel)
+            XCTAssertNotNil(h.presenter.panel)
+            try h.context.stubRun(Command.finish, viewer: try viewer(h, "s1-t1"))
+            return h
+        }
+        for _ in 0..<50 where await MainActor.run(body: { h.presenter.panel != nil }) { try await Task.sleep(nanoseconds: 2_000_000) }
+        try await MainActor.run {
+            XCTAssertNil(h.presenter.panel)
+            XCTAssertEqual(h.settings.bool(forKey: NeuroLaudoPlugin.panelOpenKey), true)
+            try open(h, "o-flair")
+            XCTAssertNotNil(h.presenter.panel)
+        }
+    }
+
     func testPanelCountsOtherPatients() throws {
         try onMain { h in
         try open(h, "o-flair", "s1-flair")
