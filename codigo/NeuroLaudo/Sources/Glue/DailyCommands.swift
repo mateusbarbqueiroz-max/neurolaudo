@@ -719,6 +719,7 @@ extension NeuroLaudoPlugin {
             return
         }
         finishWarning = nil
+        finishedAt = now()
         // Só o que ainda não foi copiado junto: não troca o que o usuário já levou para o laudo.
         let text = uncopied.contains(study) ? reports.book(for: study)?.text(for: clinic) : nil
         uncopied.remove(study)
