@@ -145,8 +145,8 @@ struct ShownPair {
 
 /// O que o complemento pede às janelas do IsiX e o kit não oferece. Usa os comandos de menu do próprio IsiX.
 @MainActor protocol DeskManaging: AnyObject {
-    /// Janela › Janelas do visualizador 2D lado a lado.
-    func tile()
+    /// Janela › Janelas do visualizador 2D lado a lado. A janela de `focus` fica ativa; sem ela, a que já estava na frente.
+    func tile(focus: SeriesPlace?)
     /// Guarda onde está cada janela de imagens, a série e o zoom dela.
     func keepLayout()
     /// Põe as janelas como em `keepLayout`. Falso se alguma janela apareceu depois ou se não há o que repor.
@@ -171,6 +171,10 @@ struct ShownPair {
     var isDatabaseInFront: Bool { get }
 }
 
+extension DeskManaging {
+    func tile() { tile(focus: nil) }
+}
+
 @MainActor final class SilentDesk: DeskManaging {
     enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), swap(SeriesPlace, String), lock, close(Set<String>), previousApp }
     var requests: [Request] = []
@@ -181,7 +185,12 @@ struct ShownPair {
     /// Chamado ao trocar a série de uma janela; responde se conseguiu.
     var onSwap: ((SeriesPlace, String) -> Bool)?
 
-    func tile() { requests.append(.tile) }
+    func tile(focus: SeriesPlace?) {
+        requests.append(.tile)
+        self.focus = focus
+    }
+
+    var focus: SeriesPlace?
     func keepLayout() { requests.append(.keep) }
     func restoreLayout() -> Bool { requests.append(.restore); return true }
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pair(current, prior)); return true }

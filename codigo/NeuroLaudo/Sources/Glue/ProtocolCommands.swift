@@ -26,6 +26,8 @@ struct ArrangedExam: Sendable {
     var missing: [String] = []
     /// A resposta a quem pediu para abrir, quando não é a lista das séries.
     var text: String?
+    /// A série cuja janela deve ficar ativa.
+    var focus: String?
 
     var outcome: MeasureOutcome {
         var said = text ?? "Séries abertas: " + opened.joined(separator: "; ") + "."
@@ -74,7 +76,7 @@ struct ArrangedExam: Sendable {
         // Se o protocolo abriu alguma série, mesmo falhando depois em outra, o exame já está aberto.
         if applied != nil || !opened.isEmpty {
             return ArrangedExam(title: title, opened: series.filter { opened.contains($0.seriesInstanceUID) }.map { $0.seriesDescription ?? "" },
-                                missing: applied?.missing ?? [])
+                                missing: applied?.missing ?? [], focus: applied?.focus)
         }
         if series.contains(where: { now.contains($0.seriesInstanceUID) }) { return ArrangedExam(title: title) }
         let candidates = series
@@ -113,7 +115,9 @@ struct ArrangedExam: Sendable {
             let isSwapped = scout.map { swap?(SeriesPlace(study: studyUID, series: $0.uid), first.uid) ?? false } ?? false
             for item in toOpen.dropFirst(isSwapped ? 1 : 0) { try database.openViewer(forSeries: item.uid) }
             PluginLog.note("protocolo \(proto.id): \(toOpen.count) série(s) aberta(s), \(selection.missing.count) posição(ões) sem série")
-            return ArrangedExam(title: proto.title, opened: toOpen.map(\.description), missing: selection.missing)
+            // Quem abre um exame continua na janela que abriu; quem pede mais séries vai para a primeira das novas.
+            let started = onlyRecognized && !isSwapped ? series.first { alreadyOpen.contains($0.uid) }?.uid : nil
+            return ArrangedExam(title: proto.title, opened: toOpen.map(\.description), missing: selection.missing, focus: started ?? first.uid)
         }
         if onlyRecognized { throw PluginFailure("As séries do protocolo já estão abertas.") }
         // Nada do protocolo por abrir (ou exame de outra região): as séries que faltam ver.
@@ -125,7 +129,7 @@ struct ArrangedExam: Sendable {
         PluginLog.note("protocolo: \(next.count) série(s) fora do protocolo aberta(s), \(rest.count - next.count) por abrir")
         let more = rest.count > next.count ? " Repita o comando para as \(rest.count - next.count) restantes." : ""
         return ArrangedExam(title: title, opened: next.map(\.description),
-                            text: "Outras séries abertas: " + next.map(\.description).joined(separator: "; ") + "." + more)
+                            text: "Outras séries abertas: " + next.map(\.description).joined(separator: "; ") + "." + more, focus: next.first?.uid)
     }
 
     /// As séries de imagem do exame que não estão em `open`, na ordem dos números. Localizadores, telas de dose e

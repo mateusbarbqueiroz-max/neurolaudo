@@ -140,10 +140,11 @@ extension NeuroLaudoPlugin {
         let study = try targetStudy(viewer, try context.database())
         pairShown = nil
         autoOpen.leaveAlone(study)
-        var outcome = try autoOpen.quietly {
+        let exam = try autoOpen.quietly {
             try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study), swap: autoOpen.swap)
-        }.outcome
-        desk?.tile()
+        }
+        var outcome = exam.outcome
+        desk?.tile(focus: exam.focus.map { SeriesPlace(study: study, series: $0) })
         startAtMidline(study)
         if !otherPatients(than: study).isEmpty { outcome.text += " Há outro paciente na tela: J fecha." }
         presenter?.show(outcome, in: nil)
@@ -170,7 +171,7 @@ extension NeuroLaudoPlugin {
     /// O exame aberto foi arrumado sozinho (`exam`) ou acabou de chegar com a leitura já começada (`nil`).
     func arranged(study: String, exam: ArrangedExam?) {
         if let exam {
-            desk?.tile()
+            desk?.tile(focus: exam.focus.map { SeriesPlace(study: study, series: $0) })
             startAtMidline(study)
             // As janelas falam por si: o aviso só diz o que não dá para ver nelas.
             let notes = [priorNote(study), exam.missingText, otherPatients(than: study).isEmpty ? "" : "Há outro paciente na tela: J fecha."]
