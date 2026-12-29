@@ -23,6 +23,7 @@ preferências do IsiX, vale a sua escolha, e o comando continua no N e no ⌃⌥
 | **K** | Abre as séries que ainda não passaram pela tela, na ordem do protocolo; repetido, traz as que nenhum protocolo pede. |
 | **F** | Copia todas as frases do exame, na ordem do laudo. |
 | **N X** | Conclui: avisa uma vez se ficou série sem abrir, copia as frases que ainda não foram copiadas, fecha o exame e os anteriores dele, marca "ditado" na lista do IsiX, conta o exame do dia e volta ao programa do laudo. Outro exame do mesmo dia do paciente, ainda sem laudo, continua na tela. |
+| **N P** | Abre o próximo por laudar, na ordem da lista do IsiX. O que está na tela sai sem ser concluído, e N Z volta a ele. |
 | **J** | Fecha as janelas de outros pacientes. |
 | **N N** | Abre ou fecha o painel. |
 
@@ -57,7 +58,8 @@ Largura / centro.
 ## Do próprio IsiX
 
 - **Option e a roda do mouse**, sobre uma série fina: corte grosso em MIP. Gire ao contrário para voltar ao corte original.
-- **Enter** na lista de exames abre o exame marcado. Depois de N X, o marcado já é o próximo por laudar.
+- **Enter** na lista de exames abre o exame marcado. Depois de N X, o marcado já é o próximo por laudar; **⌃⌥P** também
+  o abre.
 - **A roda do mouse** passa os cortes da imagem sob o ponteiro mesmo com o cursor no Laudite: dá para rolar ditando.
 - **Visualizador 2D > Área da tela**: as imagens ocupam só uma parte da tela, com o Laudite no resto.
 

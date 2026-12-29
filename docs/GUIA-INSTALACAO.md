@@ -192,11 +192,13 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
    exames do IsiX, a coluna **Estado** passa a dizer "ditado": o que foi aberto e não concluído fica à vista.
    Se o paciente tem outro exame do dia na tela (encéfalo e cervical, por exemplo), só o que você lia é fechado:
    o outro fica, já arrumado, para o laudo seguinte. Se você trabalha pela lista, ela já fica com o próximo por laudar
-   marcado, e **Enter** o abre. O NeuroLaudo pula os que já estão "ditado", os antigos de quem tem exame mais novo e os
+   marcado, e **Enter** ou **⌃⌥P** o abre. O NeuroLaudo pula os que já estão "ditado", os antigos de quem tem exame mais novo e os
    de mais de três dias antes do que você acabou de laudar; quando a lista acaba, volta ao começo dela.
 7. **N Z** traz de volta o exame que estava aberto antes, do mesmo jeito: serve para o que foi concluído cedo
    demais e para o que um link do PACS tirou da tela. Repita para alternar entre os dois. Sem exame na tela,
    use **⌃⌥Z** na lista de exames do IsiX.
+8. **N P** passa ao próximo por laudar da lista do IsiX sem concluir o que está na tela: serve para o exame que vai
+   esperar (falta uma sequência, falta o pedido). **N Z** volta a ele.
 
 **N N** abre um painel fixo com as frases, a técnica e todos os comandos por clique. Ele flutua também
 sobre o Laudite e some quando não há exame na tela. Encostado em um lado da tela, ele não cobre as imagens:
@@ -213,7 +215,8 @@ elas ficam ao lado dele. Arraste-o para o lado (ou o monitor) que preferir.
   paciente anterior ao abrir outro (vem desligada); trazer sozinho o exame anterior do PACS (vem desligada:
   poupa a espera do U, mas cada exame aberto puxa mais um pela rede); teclas ⌃⌥ também com o Laudite na frente (abaixo).
 - **Sem tirar o cursor do laudo.** Ligue no painel **Teclas ⌃⌥ também com o Laudite na frente**. Daí em diante, com o IsiX
-  aberto, ⌃⌥ e a letra valem enquanto você dita: **⌃⌥U** põe o anterior ao lado, **⌃⌥T** copia a técnica, **⌃⌥X** conclui.
+  aberto, ⌃⌥ e a letra valem enquanto você dita: **⌃⌥U** põe o anterior ao lado, **⌃⌥T** copia a técnica, **⌃⌥X** conclui, **⌃⌥P**
+  abre o próximo da lista: dá para laudar um exame atrás do outro sem pegar o mouse.
   Escalas (**⌃⌥E**) e ASPECTS (**⌃⌥A**) recebem as notas pelo teclado, Enter copia, e o cursor volta ao laudo. Vem desligada:
   se alguma dessas teclas já fizer algo no Laudite ou em outro programa, desligue.
 

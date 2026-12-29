@@ -45,7 +45,7 @@ se repete em todo exame, depois o que pode levar a erro.
 | Técnica e exame anterior eram digitados | **N T** copia os dois, lidos do cabeçalho das imagens, no formato do DF Star ou do Sabin |
 | Nada avisava de série não vista | **N X** avisa uma vez; a segunda conclui |
 | Fechar tudo, voltar ao Laudite e achar o próximo eram passos separados | **N X** copia o texto, fecha, marca "ditado" na lista e volta ao Laudite |
-| Na lista, a linha de baixo era o exame antigo do mesmo paciente, ou um já ditado | **N X** deixa marcado o próximo por laudar; **Enter** abre |
+| Na lista, a linha de baixo era o exame antigo do mesmo paciente, ou um já ditado | **N X** deixa marcado o próximo por laudar; **Enter** abre, ou **⌃⌥P** de qualquer lugar. **N P** pula um exame que vai esperar |
 | Concluir fechava também o outro exame do mesmo dia | O outro exame do dia fica na tela, já arrumado |
 | Fechar o exame errado obrigava a procurá-lo na lista | **N Z** traz de volta o último, no mesmo corte |
 | Cada tecla pedia um clique na imagem e outro para voltar ao Laudite | Com uma opção do painel, **⌃⌥ e a letra** valem com o cursor no Laudite. Vem desligada: a tecla pode já ser de outro programa |

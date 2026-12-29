@@ -140,7 +140,7 @@ jobs:
             -SERVERS '({Activated = 1; AETitle = PACSFALSO; Address = "127.0.0.1"; Port = 11112; Description = "PACS de teste"; QR = 1; Send = 1; retrieveMode = 0; TransferSyntax = 0;})' \
             -publishDICOMBonjour NO -searchDICOMBonjour NO \
             -checkForUpdatesPlugins NO -SUEnableAutomaticChecks NO -LinkSchemeSupport YES -httpXMLRPCServer NO \
-            -NeuroLaudoAutoteste YES -NeuroLaudoMotor "$RUNNER_TEMP/motor" \
+            -NeuroLaudoAutoteste YES -NeuroLaudoTeclasNoLaudo YES -NeuroLaudoMotor "$RUNNER_TEMP/motor" \
             > "$SAIDA/isix-saida.txt" 2>&1 &
           sleep 30
           pgrep -fl "IsiX DICOM Viewer.app/Contents/MacOS/" | cut -c1-80 || echo "O IsiX não está rodando"
@@ -515,6 +515,22 @@ jobs:
           screencapture -x "$SAIDA/10-nomes-das-series.png" || echo "captura falhou"
           clicar_isix "Fechar"
           conferir "nomes das séries" anotado 2m "nomes das séries"
+
+      - name: Teclas com o programa do laudo na frente (⌃⌥T)
+        if: inputs.etapa != 'hematoma'
+        run: |
+          source mac/teste/ui.sh
+          echo "Laudo de teste" > "$RUNNER_TEMP/laudo.txt"
+          open -a TextEdit "$RUNNER_TEMP/laudo.txt"
+          sleep 4
+          pbcopy < /dev/null
+          teclar t "control down, option down"
+          sleep 3
+          NA_FRENTE="$(/usr/bin/osascript -e 'tell application "System Events" to get name of first process whose frontmost is true')"
+          screencapture -x "$SAIDA/11-teclas-no-laudo.png" || echo "captura falhou"
+          conferir "⌃⌥T com outro programa na frente" copiado "ressonância"
+          conferir "o cursor continua no laudo" test "$NA_FRENTE" = TextEdit
+          frente
 
       - name: Vídeo do teste (trechos parados encurtados)
         if: always()

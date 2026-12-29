@@ -243,11 +243,15 @@ final class DailyTests: XCTestCase {
     func testNextOpensTheExamThatFinishMarked() throws {
         try onMain { h in
         fillList(h)
+        let index = try XCTUnwrap(h.context.stubDatabase.stubStudies.firstIndex { $0.studyInstanceUID == "ct" })
+        h.context.stubDatabase.stubStudies[index].patientName = "FANTOMA^TC"
         _ = try finishFirst(h)
+        let copied = h.presenter.copied
         try h.context.stubRun(Command.next)
         XCTAssertEqual(onScreen(h), ["ct-cranio"], "o relatório de dose não é imagem")
         XCTAssertEqual(h.presenter.shown.last?.title, "Próximo exame")
-        XCTAssertEqual(h.presenter.shown.last?.text, "TC CRANIO de 11/04/1970.")
+        XCTAssertEqual(h.presenter.shown.last?.text, "FANTOMA^TC · TC CRANIO de 11/04/1970.", "para conferir com o paciente do laudo")
+        XCTAssertEqual(h.presenter.copied, copied, "o nome não é copiado")
         }
     }
 

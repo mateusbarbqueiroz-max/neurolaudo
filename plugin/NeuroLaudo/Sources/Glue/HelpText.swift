@@ -22,11 +22,13 @@ enum HelpText {
           L   lesões no FLAIR                        D   trocar DF Star / Sabin
           O   guardar a arrumação das janelas: os próximos exames deste tipo abrem igual
           Z   voltar ao exame que estava aberto antes deste, inclusive o que já foi concluído
+          P   próximo por laudar, na ordem da lista do IsiX; o que está na tela sai sem ser concluído
 
-        Em qualquer janela do IsiX, inclusive o MPR e a lista de exames: ⌃⌥ e a mesma letra. Uma opção do painel faz ⌃⌥ e a letra
-        valerem também com o Laudite na frente, sem clicar na imagem.
+        Em qualquer janela do IsiX, inclusive o MPR e a lista de exames: ⌃⌥ e a mesma letra.
+        Com o cursor no Laudite, sem clicar na imagem: também, se a opção do painel estiver ligada.
         Na TC: 1 encéfalo, 2 AVC, 3 subdural, 4 osso, 5 angio-TC, 6 partes moles.
-        Do próprio IsiX: Option e a roda do mouse, corte grosso em MIP. Na lista de exames, depois de concluir, Enter: próximo por laudar.
+        Do próprio IsiX: Option e a roda do mouse, corte grosso em MIP.
+        Na lista de exames, depois de concluir, Enter ou ⌃⌥P abre o próximo por laudar.
 
         Como medir com G. Desenhe com a ferramenta de comprimento do IsiX (tecla L):
           • uma ou duas linhas no maior corte: tamanho de lesão

@@ -774,9 +774,10 @@ extension NeuroLaudoPlugin {
         guard let next = waiting(after: ReportCommands.study(of: viewer) ?? memory.latest(where: { _ in true })?.study) else {
             throw PluginFailure("Nenhum outro exame por laudar na lista do IsiX.")
         }
-        let label = ReportCommands.examLabel(next, database: database) ?? "O próximo da lista"
+        // Com o nome: o laudo aberto no outro programa pode ser o do paciente que acaba de sair.
+        let whose = owner(of: next)
         guard let first = ProtocolCommands.firstSeries(try database.series(inStudy: next)) else {
-            throw PluginFailure("\(label): ainda sem imagens neste Mac.")
+            throw PluginFailure("O próximo da lista ainda não tem imagens neste Mac: \(whose).")
         }
         levelTask?.cancel()
         pairShown = nil
@@ -784,7 +785,7 @@ extension NeuroLaudoPlugin {
         desk?.releaseKeys()
         try database.openViewer(forSeries: first.seriesInstanceUID)
         let left = here.isSubset(of: finished) ? "" : " O que estava na tela ficou por concluir: Z volta a ele."
-        presenter?.show(MeasureOutcome(title: "Próximo exame", text: "\(label).\(left)", copyText: ""), in: nil)
+        presenter?.show(MeasureOutcome(title: "Próximo exame", text: "\(whose).\(left)", copyText: ""), in: nil)
     }
 
     /// Os outros exames deste paciente que estão na tela e ainda não foram concluídos.

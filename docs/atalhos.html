@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <title>Teclas do NeuroLaudo</title>
 <style>
-  @page { size: A4 portrait; margin: 11mm 15mm 9mm; }
+  @page { size: A4 portrait; margin: 9mm 15mm 8mm; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 10.2pt/1.36 "Inter", "Helvetica Neue", Arial, sans-serif; color: #14181d; }
   header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.6pt solid #14181d; padding-bottom: 5pt; }
   h1 { font-size: 19pt; line-height: 1.1; margin: 0; letter-spacing: -.01em; }
   header p { margin: 0; color: #4a535d; }
-  h2 { font-size: 11.6pt; margin: 10pt 0 3.5pt; }
+  h2 { font-size: 11.6pt; margin: 9pt 0 3pt; }
   h2 span { font-weight: 400; color: #4a535d; font-size: 10.2pt; }
   kbd { display: inline-block; min-width: 17pt; padding: 1.4pt 4pt; border: .9pt solid #14181d; border-radius: 3.2pt; font: 600 10.4pt/1.25 "Inter", Arial, sans-serif; text-align: center; background: #fff; }
   table { width: 100%; border-collapse: collapse; }
-  td { padding: 2.6pt 0; border-bottom: .5pt solid #cfd5db; vertical-align: top; }
+  td { padding: 2pt 0; border-bottom: .5pt solid #cfd5db; vertical-align: top; }
   td.k { width: 47pt; white-space: nowrap; }
   td b { font-weight: 600; }
   .two { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20pt; }
@@ -28,7 +28,7 @@
 </style>
 </head>
 <body>
-<header><h1>Teclas do NeuroLaudo</h1><p>sobre a imagem, no IsiX</p></header>
+<header><h1>Teclas do NeuroLaudo</h1><p>sobre a imagem; em qualquer janela do IsiX, ⌃⌥ e a letra</p></header>
 
 <h2>Em todo exame</h2>
 <table>
@@ -38,6 +38,7 @@
   <tr><td class="k"><kbd>K</kbd></td><td><b>Séries que faltam.</b> Abre as que ainda não passaram pela tela.</td></tr>
   <tr><td class="k"><kbd>F</kbd></td><td><b>Copiar as frases.</b> Todas as do exame, na ordem do laudo.</td></tr>
   <tr><td class="k"><kbd>N</kbd> <kbd>X</kbd></td><td><b>Concluir.</b> Avisa se ficou série sem abrir, copia as frases que faltam copiar, fecha o exame (outro do mesmo dia fica na tela) e volta ao programa do laudo.</td></tr>
+  <tr><td class="k"><kbd>N</kbd> <kbd>P</kbd></td><td><b>Próximo por laudar</b> da lista do IsiX. O que está na tela sai sem ser concluído; N Z volta a ele.</td></tr>
   <tr><td class="k"><kbd>J</kbd></td><td><b>Fechar outros pacientes.</b></td></tr>
   <tr><td class="k"><kbd>N</kbd> <kbd>N</kbd></td><td><b>Painel fixo</b> com as frases, a técnica e todos os comandos por clique. Só <kbd>N</kbd> mostra as letras.</td></tr>
 </table>
@@ -88,8 +89,8 @@
   </ul>
 </div>
 <p style="margin:7pt 0 0">Com o exame anterior ao lado, meça nos dois e aperte G: a frase sai com o valor de hoje e o de antes.</p>
-<p style="margin:4pt 0 0"><b>Do próprio IsiX.</b> Option e a roda, sobre uma série fina: corte grosso em MIP; ao contrário, volta. A roda passa os cortes mesmo com o cursor no Laudite. Na lista, depois de N X: <b>Enter</b> abre o próximo por laudar. <b>Visualizador 2D &gt; Área da tela</b>: imagens de um lado, Laudite do outro.</p>
+<p style="margin:4pt 0 0"><b>Do próprio IsiX.</b> Option e a roda, sobre uma série fina: corte grosso em MIP; ao contrário, volta. A roda passa os cortes mesmo com o cursor no Laudite. Na lista, depois de N X: <b>Enter</b> ou <b>⌃⌥P</b> abre o próximo por laudar. <b>Visualizador 2D &gt; Área da tela</b>: imagens de um lado, Laudite do outro.</p>
 
-<footer>Em qualquer janela do IsiX, inclusive o MPR e a lista de exames: ⌃⌥ (Control e Option) e a mesma letra; com a opção do painel, também com o cursor no Laudite. Volumetria e lesões no FLAIR: uso em pesquisa, não validado para diagnóstico.</footer>
+<footer>⌃⌥ (Control e Option) e a letra valem também no MPR e na lista de exames e, com a opção do painel ligada, com o cursor no Laudite. Volumetria e lesões no FLAIR: uso em pesquisa, não validado para diagnóstico.</footer>
 </body>
 </html>
