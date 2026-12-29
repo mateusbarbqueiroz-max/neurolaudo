@@ -4,6 +4,13 @@ RATO="${RATO:-${RUNNER_TEMP:-/tmp}/rato}"
 rato() { "$RATO" "$@"; }
 # Pelo processo, e não pelo nome do programa: um nome que o macOS não conhece abre uma pergunta e trava o teste.
 frente() { /usr/bin/osascript -e 'tell application "System Events" to set frontmost of process "IsiX DICOM Viewer" to true' >/dev/null 2>&1 || true; }
+# No Mac Intel virtual com macOS 26, o serviço que desenha os ícones cai sem parar (placa de vídeo virtual) e o IsiX fica preso
+# ao abrir, à espera do próprio ícone. Sem o serviço ele abre.
+sem_icones() {
+  [ "$(uname -m)" = x86_64 ] || return 0
+  local s; s="gui/$(id -u)/com.apple.iconservices.iconservicesagent"
+  launchctl bootout "$s" 2>/dev/null; launchctl disable "$s"
+}
 foto() { screencapture -x -t jpg "${1:-tela}.jpg" || echo "captura falhou"; }
 teclar() { local com=""; [ -n "${2:-}" ] && com=" using {$2}"; /usr/bin/osascript -e "tell application \"System Events\" to keystroke \"$1\"$com" 2>&1 || true; }
 registro() { log show --last "${1:-1m}" --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep -v "^Timestamp" | sed 's/^.*isixplugin[^ ]* *//' || true; }

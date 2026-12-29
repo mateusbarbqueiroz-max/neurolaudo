@@ -1,6 +1,8 @@
 # Compila o complemento NeuroLaudo em um servidor Mac do GitHub e publica o
 # resultado. O kit do IsiX (plugin/SDK) foi gerado com Swift 6.4.2, do Xcode 27:
 # por isso o servidor é o da imagem "xcode-27", com o Xcode mais novo que houver.
+# Ela às vezes fica horas sem vaga. O Xcode 26.6 das outras também compila (visto em
+# 29/12/2026): gh workflow run plugin.yml --ref main -f maquina=macos-26-intel
 name: Complemento (macOS)
 
 on:
@@ -8,6 +10,10 @@ on:
     branches: [main]
     paths: ["plugin/**", ".github/workflows/plugin.yml"]
   workflow_dispatch:
+    inputs:
+      maquina:
+        description: "tipo de Mac: xcode-27, macos-26 ou macos-26-intel (o mais lento, quase sempre com vaga)"
+        default: "xcode-27"
 
 permissions:
   contents: write
@@ -18,8 +24,8 @@ concurrency:
 
 jobs:
   compilar:
-    runs-on: xcode-27
-    timeout-minutes: 20
+    runs-on: ${{ inputs.maquina || 'xcode-27' }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 

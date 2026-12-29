@@ -35,9 +35,10 @@ renovar() {
 # Quantas janelas de imagem há na tela.
 imagens() { rato janelas | grep -c "| camada 0 | [0-9]*,\(104\|[2-9][0-9][0-9]\) \([2-9][0-9][0-9]\|1[0-9][0-9][0-9]\)x"; }
 # Abre um exame de make_worklist.py pelo número de acesso (PL03261229), por link, e espera as janelas pararem de aparecer.
+# abrir PL03261229 6: só para de esperar com mais de 6 janelas (ou em 30 s). No Mac Intel virtual uma RM leva 20 s.
 abrir() {
-  local a=0 b=-1 i; open "isix://?methodName=DisplayStudy&AccessionNumber=$1"
-  for i in $(seq 1 14); do sleep 0.7; a=$(imagens); [ "$a" -gt "${2:-1}" ] && [ "$a" = "$b" ] && break; b=$a; done
+  local a=0 b=-1 i t0=$SECONDS; open "isix://?methodName=DisplayStudy&AccessionNumber=$1"
+  while [ $((SECONDS - t0)) -lt 30 ]; do sleep 0.7; a=$(imagens); [ "$a" -gt "${2:-1}" ] && [ "$a" = "$b" ] && break; b=$a; done
   echo "$1: $(imagens) janelas"
 }
 # Fecha todas as janelas de imagem (saindo da tela cheia, se for o caso) e espera sumirem.
@@ -114,6 +115,7 @@ plantao() {
 preparar() {
   local r; for r in 1920x1080 1680x1050 1600x900; do rato resolucao $r | grep -q "troca: 0" && { echo "tela: $r"; break; }; done
   defaults write com.apple.dock autohide -bool true; killall Dock
+  sem_icones
   abrir_isix; permitir; sleep 1; frente
   open -a "$APP" "$EXAMES"/*/; sleep 4; clicar_isix "Copiar links"; sleep 14; permitir
   fechar; menu "Arquivo|File" "Mostrar janela do banco de dados|Show Database Window" >/dev/null; sleep 2; foto lista

@@ -14,6 +14,9 @@ on:
         default: "tudo"
         type: choice
         options: [tudo, hematoma]
+      maquina:
+        description: "tipo de Mac: xcode-27 ou macos-26 (o Intel é lento demais para os tempos deste teste)"
+        default: "xcode-27"
   schedule:
     - cron: "17 9 * * 1"
 
@@ -22,7 +25,7 @@ permissions:
 
 jobs:
   teste:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.maquina || 'xcode-27' }}
     timeout-minutes: 35
     env:
       SAIDA: ${{ github.workspace }}/saida
