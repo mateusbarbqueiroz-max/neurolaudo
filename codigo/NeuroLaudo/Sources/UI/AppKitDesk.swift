@@ -87,14 +87,15 @@ import AppKit
         NSApp.sendAction(NSSelectorFromString(action), to: Self.menuItem(action)?.target, from: nil)
     }
 
-    /// Repete `apply` por pouco mais de um segundo: o IsiX pode arrumar as janelas de novo logo depois de abrir ou fechar uma.
+    /// Repete `apply` por dois segundos e meio: o IsiX arruma as janelas e acerta o zoom de novo logo depois de abrir, trocar ou
+    /// fechar uma. Para se o usuário já está mexendo na imagem com o mouse.
     private func settle(_ apply: @escaping @MainActor () -> Void) {
         settling?.cancel()
         apply()
         settling = Task { @MainActor in
-            for _ in 0..<4 {
+            for _ in 0..<8 {
                 try? await Task.sleep(nanoseconds: 300_000_000)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, NSEvent.pressedMouseButtons == 0 else { return }
                 apply()
             }
         }
@@ -181,6 +182,7 @@ import AppKit
         settle {
             // O IsiX muda o zoom quando a janela muda de tamanho, às vezes só ao desenhar, e o zoom do par passa para as outras
             // janelas do mesmo plano: por isso o zoom é conferido em todas as vezes, e não só quando a janela saiu do lugar.
+            PluginLog.note("DEBUG zoom " + before.map { item in String(format: "%.0f/%.0f", (Self.image(item.window).flatMap { Self.number($0, "scaleValue") } ?? 0) * 100, (item.scale ?? 0) * 100) }.joined(separator: " "))
             for item in before where item.window.isVisible {
                 if item.window.frame != item.frame { item.window.setFrame(item.frame, display: true) }
                 guard let view = Self.image(item.window), let scale = item.scale, scale > 0,

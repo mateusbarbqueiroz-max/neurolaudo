@@ -23,7 +23,7 @@ import AppKit
 }
 
 @MainActor final class PalettePanel: NSObject, NSWindowDelegate {
-    private static let width: CGFloat = 300
+    private static let width: CGFloat = 316
 
     private let panel: NSPanel
     private let stack = NSStackView()
@@ -86,12 +86,28 @@ import AppKit
 
     private func title(_ string: String) -> NSTextField { text(string, size: 11, weight: .semibold, color: .secondaryLabelColor) }
 
-    private func action(_ id: String) -> PanelButton? {
-        Palette.action(id: id).map { item in
-            PanelButton("\(item.key.uppercased())  \(item.title)", tip: "N e depois \(item.key.uppercased()), ou ⌃⌥\(item.key.uppercased())") { [weak self] in
-                self?.actions?.run(id)
-            }
+    /// Botão de um comando, com a letra dele na frente: o painel também ensina as teclas.
+    private func action(_ id: String, width: CGFloat) -> PanelButton? {
+        guard let item = Palette.action(id: id) else { return nil }
+        let key = item.key.uppercased(), name = item.short ?? item.title
+        let button = PanelButton(name, tip: "\(item.title). Tecla: N e depois \(key), ou ⌃⌥\(key)" + (item.isDirect ? ", ou só \(key) sobre a imagem." : ".")) {
+            [weak self] in self?.actions?.run(id)
         }
+        let text = NSMutableAttributedString(string: key, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 11, weight: .bold),
+                                                                      .foregroundColor: NSColor.systemYellow])
+        text.append(NSAttributedString(string: "  " + name, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor]))
+        button.attributedTitle = text
+        button.alignment = .left
+        button.lineBreakMode = .byTruncatingTail
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.widthAnchor.constraint(equalToConstant: width).isActive = true
+        return button
+    }
+
+    /// Comandos em duas colunas iguais.
+    private func pairs(_ ids: [String]) -> [NSView] {
+        let buttons = ids.compactMap { action($0, width: (inner - 6) / 2) }
+        return stride(from: 0, to: buttons.count, by: 2).map { row(Array(buttons[$0..<min($0 + 2, buttons.count)])) }
     }
 
     private func row(_ views: [NSView]) -> NSStackView {
@@ -166,7 +182,7 @@ import AppKit
         if state.otherPatients > 0 {
             views.append(text(state.otherPatients == 1 ? "Há outro paciente na tela." : "Há \(state.otherPatients) outros pacientes na tela.",
                               weight: .semibold, color: .systemRed))
-            if let button = action(NeuroLaudoPlugin.Command.closeOthers) { views.append(button) }
+            if let button = action(NeuroLaudoPlugin.Command.closeOthers, width: inner) { views.append(button) }
         }
         views.append(separator())
 
@@ -175,7 +191,7 @@ import AppKit
         clinic.selectedSegment = ClinicStyle.allCases.firstIndex(of: state.clinic) ?? 0
         views.append(row([title("Clique na frase para copiar"), clinic]))
         views += state.lines.map(sentence)
-        views.append(row([action(NeuroLaudoPlugin.Command.technique), action(NeuroLaudoPlugin.Command.reportText)].compactMap { $0 }))
+        views += pairs([NeuroLaudoPlugin.Command.technique, NeuroLaudoPlugin.Command.reportText])
         views.append(separator())
 
         if !state.unopened.isEmpty {
@@ -185,14 +201,7 @@ import AppKit
         }
         let written: Set<String> = [NeuroLaudoPlugin.Command.technique, NeuroLaudoPlugin.Command.reportText, NeuroLaudoPlugin.Command.closeOthers,
                                     NeuroLaudoPlugin.Command.clinicToggle]
-        let buttons = Palette.actions.filter { !written.contains($0.id) }.compactMap { action($0.id) }
-        let grid = NSGridView(numberOfColumns: 2, rows: 0)
-        grid.rowSpacing = 5
-        grid.columnSpacing = 6
-        for start in stride(from: 0, to: buttons.count, by: 2) {
-            grid.addRow(with: [buttons[start], start + 1 < buttons.count ? buttons[start + 1] : NSGridCell.emptyContentView])
-        }
-        views.append(grid)
+        views += pairs(Palette.actions.map(\.id).filter { !written.contains($0) })
         views.append(separator())
 
         for (index, option) in state.options.enumerated() {
@@ -207,9 +216,13 @@ import AppKit
 
         stack.setViews(views, in: .leading)
         stack.layoutSubtreeIfNeeded()
-        // Cresce para baixo: o topo fica onde o usuário pôs.
-        let top = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
+        // Cresce para baixo: o topo fica onde o usuário pôs, a não ser que o painel saísse da tela.
+        var top = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
         panel.setContentSize(NSSize(width: Self.width, height: stack.fittingSize.height))
+        if let area = (panel.screen ?? NSScreen.main)?.visibleFrame {
+            top.x = max(area.minX, min(top.x, area.maxX - panel.frame.width))
+            top.y = min(area.maxY, max(top.y, area.minY + panel.frame.height))
+        }
         panel.setFrameTopLeftPoint(top)
     }
 }
