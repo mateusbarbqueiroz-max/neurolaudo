@@ -54,6 +54,8 @@ struct PanelActions: Sendable {
 @MainActor protocol Presenting: AnyObject {
     /// Mostra um resultado do jeito que ele pede (`outcome.style`) e copia o que ele manda copiar.
     func show(_ outcome: MeasureOutcome, in window: NSWindow?)
+    /// Tira o aviso que estiver na tela.
+    func hideNotice()
     /// Copia um texto sem mostrar nada.
     func copy(_ text: String)
     /// Abre o painel do ASPECTS do exame `study`, com o aviso `note` (para que exame vai a pontuação).
@@ -95,6 +97,10 @@ struct PanelActions: Sendable {
         if outcome.style == .notice, let text = outcome.copied { copied.append(text) }
     }
 
+    /// Quantas vezes um aviso foi tirado antes da hora.
+    var hidden = 0
+    func hideNotice() { hidden += 1 }
+
     func copy(_ text: String) { copied.append(text) }
 
     func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String) {
@@ -124,7 +130,6 @@ struct SeriesPlace: Hashable, Sendable {
     var series: String
 }
 
-/// O que o complemento pede às janelas do IsiX e o kit não oferece. Usa os comandos de menu do próprio IsiX.
 /// O exame atual e o anterior lado a lado.
 struct ShownPair {
     /// As janelas do exame atual e do anterior.
@@ -138,6 +143,7 @@ struct ShownPair {
     var plans: [CompareCommand.Plan] = []
 }
 
+/// O que o complemento pede às janelas do IsiX e o kit não oferece. Usa os comandos de menu do próprio IsiX.
 @MainActor protocol DeskManaging: AnyObject {
     /// Janela › Janelas do visualizador 2D lado a lado.
     func tile()

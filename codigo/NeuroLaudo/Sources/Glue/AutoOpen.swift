@@ -64,8 +64,10 @@ import IsiXPluginKit
     private let context: IsiXPluginContext
     private let timing: Timing
     var now: () -> Date = { Date() }
-    /// As séries do protocolo foram abertas (`outcome`) ou, se `nil`, o exame terminou de chegar tarde demais para arrumar.
-    var didArrange: ((_ study: String, _ outcome: MeasureOutcome?) -> Void)?
+    /// As séries do protocolo foram abertas (`exam`) ou, se `nil`, o exame terminou de chegar tarde demais para arrumar.
+    var didArrange: ((_ study: String, _ exam: ArrangedExam?) -> Void)?
+    /// Troca a série de uma janela; o localizador dá lugar à primeira série do protocolo.
+    var swap: ((SeriesPlace, String) -> Bool)?
 
     /// Exames chegando e a hora da última imagem de cada um.
     private var lastImage: [String: Date] = [:]
@@ -147,9 +149,9 @@ import IsiXPluginKit
         settled.insert(study)
         do {
             let opened = try quietly { try ProtocolCommands.openArrived(studyUID: study, context: context) }
-            guard !opened.isEmpty else { return }
-            PluginLog.note("exame recebido aberto: \(opened.count) série(s)")
-            didArrange?(study, MeasureOutcome(title: "Exame recebido", text: "Séries abertas: " + opened.joined(separator: "; ") + "."))
+            guard !opened.opened.isEmpty else { return }
+            PluginLog.note("exame recebido aberto: \(opened.opened.count) série(s)")
+            didArrange?(study, opened)
         } catch {
             PluginLog.note("exame recebido não pôde ser aberto: \(NeuroLaudoPlugin.describe(error))")
         }
@@ -183,8 +185,8 @@ import IsiXPluginKit
         let viewers = ((try? context.openViewers()) ?? []).filter { ReportCommands.study(of: $0) == study }
         guard viewers.count == 1 else { return }
         do {
-            let outcome = try quietly { try ProtocolCommands.apply(context: context, studyUID: study, onlyRecognized: true) }
-            didArrange?(study, outcome)
+            let exam = try quietly { try ProtocolCommands.apply(context: context, studyUID: study, onlyRecognized: true, swap: swap) }
+            didArrange?(study, exam)
         } catch {
             PluginLog.note("exame aberto não foi arrumado: \(NeuroLaudoPlugin.describe(error))")
         }

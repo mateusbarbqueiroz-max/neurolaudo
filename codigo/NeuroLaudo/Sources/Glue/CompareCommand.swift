@@ -24,15 +24,21 @@ import IsiXPluginKit
         guard let study = try database.study(withInstanceUID: studyUID) else {
             throw PluginFailure("Não encontrei este exame no banco de dados local.")
         }
-        guard let patientID = study.patientID, !patientID.isEmpty else {
+        guard study.patientID?.isEmpty == false else {
             throw PluginFailure("Este exame não tem identificação de paciente; não consigo procurar exames anteriores.")
         }
-        let candidates = try database.studies(matching: IsiXStudyQuery(patientID: patientID)).map(StudyInfo.init)
-        guard let prior = PriorStudies.previous(of: StudyInfo(study), among: candidates) else {
+        guard let prior = try prior(of: study, database: database) else {
             throw PluginFailure("Não há exame anterior deste paciente, da mesma modalidade e região, no banco local. "
                 + "Traga o exame anterior do PACS e repita o comando.")
         }
         return try plan(for: SeriesPlace(study: studyUID, series: seriesUID), inPrior: prior.uid, database: database)
+    }
+
+    /// O último exame do paciente da mesma modalidade e região, neste Mac.
+    static func prior(of study: IsiXStudy, database: IsiXDatabase) throws -> StudyInfo? {
+        guard let patientID = study.patientID, !patientID.isEmpty else { return nil }
+        let candidates = try database.studies(matching: IsiXStudyQuery(patientID: patientID)).map(StudyInfo.init)
+        return PriorStudies.previous(of: StudyInfo(study), among: candidates)
     }
 
     /// A série de `prior` equivalente à série `current`.

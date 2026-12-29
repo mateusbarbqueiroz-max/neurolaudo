@@ -141,8 +141,8 @@ extension NeuroLaudoPlugin {
         pairShown = nil
         autoOpen.leaveAlone(study)
         var outcome = try autoOpen.quietly {
-            try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study))
-        }
+            try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study), swap: autoOpen.swap)
+        }.outcome
         desk?.tile()
         startAtMidline(study)
         if !otherPatients(than: study).isEmpty { outcome.text += " Há outro paciente na tela: J fecha." }
@@ -152,6 +152,7 @@ extension NeuroLaudoPlugin {
     /// As séries sagitais do exame arrumado começam no corte do meio: o primeiro costuma ser só ar, e a leitura começa
     /// pela linha média. Só vale depois que a série termina de carregar, e uma vez por série.
     private func startAtMidline(_ viewer: IsiXViewer, _ place: SeriesPlace) {
+        PluginLog.note("DEBUG meio \(place.series.suffix(6)) arrumado \(arrangedStudies.contains(place.study)) visto \(tracker.seenSeries(of: place.study).contains(place.series)) já \(startedAtMidline.contains(place.series)) corte \(String(describing: try? viewer.currentPosition().slice)) de \(String(describing: try? viewer.series().sliceCount)) geo \(String(describing: (try? viewer.geometry(slice: 0)).map { ImagePlane.of(row: Vec3($0.rowDirection), column: Vec3($0.columnDirection)) }))")
         guard arrangedStudies.contains(place.study), tracker.seenSeries(of: place.study).contains(place.series),
               startedAtMidline.insert(place.series).inserted, let count = try? viewer.series().sliceCount, count > 4,
               (try? viewer.currentPosition().slice) == 0, let geometry = try? viewer.geometry(slice: 0),
@@ -166,18 +167,31 @@ extension NeuroLaudoPlugin {
         }
     }
 
-    /// O exame aberto foi arrumado sozinho (`applied`) ou acabou de chegar com a leitura já começada (`nil`).
-    func arranged(study: String, applied: MeasureOutcome?) {
-        if var outcome = applied {
+    /// O exame aberto foi arrumado sozinho (`exam`) ou acabou de chegar com a leitura já começada (`nil`).
+    func arranged(study: String, exam: ArrangedExam?) {
+        if let exam {
             desk?.tile()
             startAtMidline(study)
-            if !otherPatients(than: study).isEmpty { outcome.text += " Há outro paciente na tela: J fecha." }
-            presenter?.show(outcome, in: nil)
+            // As janelas falam por si: o aviso só diz o que não dá para ver nelas.
+            let notes = [priorNote(study), exam.missingText, otherPatients(than: study).isEmpty ? "" : "Há outro paciente na tela: J fecha."]
+                .filter { !$0.isEmpty }
+            if !notes.isEmpty { tell(MeasureOutcome(title: exam.title, text: notes.joined(separator: "\n"), copyText: ""), about: study) }
         } else if case let left = unseenSeries(of: study), !left.isEmpty {
-            presenter?.show(MeasureOutcome(title: "Exame completo", text: "Chegaram todas as séries; \(left.count) por abrir. K abre.",
-                                           copyText: ""), in: nil)
+            tell(MeasureOutcome(title: "Exame completo", text: "Chegaram todas as séries; \(left.count) por abrir. K abre.", copyText: ""), about: study)
         }
         refreshPanel()
+    }
+
+    private func priorNote(_ study: String) -> String {
+        guard let database = try? context?.database(), let current = try? database.study(withInstanceUID: study),
+              let prior = try? CompareCommand.prior(of: current, database: database) else { return "" }
+        return "Exame anterior\(CompareCommand.dateText(prior.date)): U compara."
+    }
+
+    /// Um aviso que ninguém pediu, sobre um exame: some se o exame sair da tela.
+    private func tell(_ outcome: MeasureOutcome, about study: String) {
+        presenter?.show(outcome, in: nil)
+        noticeStudy = study
     }
 
     /// As séries de imagem do exame que ainda não passaram pela tela.
@@ -428,6 +442,10 @@ extension NeuroLaudoPlugin {
 
     private func left(_ study: String) {
         guard !studyOfViewer.values.contains(study) else { return }
+        if noticeStudy == study {
+            noticeStudy = nil
+            presenter?.hideNotice()
+        }
         autoOpen?.studyClosed(study)
         if let pair = pairShown, pair.current.study == study || pair.prior.study == study { pairShown = nil }
     }

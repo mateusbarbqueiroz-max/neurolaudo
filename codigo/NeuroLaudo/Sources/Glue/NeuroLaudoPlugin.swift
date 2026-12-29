@@ -86,6 +86,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     /// O exame de cada janela aberta, para saber de quem era a que fechou.
     var studyOfViewer: [IsiXViewerID: String] = [:]
     var refreshPending = false
+    /// O exame do aviso que está na tela sem ninguém ter pedido.
+    var noticeStudy: String?
     /// Exames que o complemento arrumou, e as séries deles que já tiveram o corte inicial decidido.
     var arrangedStudies: Set<String> = []
     var startedAtMidline: Set<String> = []
@@ -111,7 +113,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         dayCount = DayCount(store: store, now: { [weak self] in self?.now() ?? Date() })
         let arranger = AutoOpen(store: store, context: context, timing: autoOpenTiming)
         arranger.now = { [weak self] in self?.now() ?? Date() }
-        arranger.didArrange = { [weak self] study, applied in self?.arranged(study: study, applied: applied) }
+        arranger.didArrange = { [weak self] study, exam in self?.arranged(study: study, exam: exam) }
+        arranger.swap = { [weak self] place, series in self?.desk?.swap(place, to: series) ?? false }
         autoOpen = arranger
 
         try registerCommands(context)
@@ -159,6 +162,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     func perform(_ id: String, viewer given: IsiXViewer?, window: NSWindow?) {
         guard let entry = handlers[id], let context else { return }
         router.disarm()
+        noticeStudy = nil
         presenter?.showKeys(for: nil, in: window)
         let viewer = given ?? (try? context.frontmostViewer())
         do {
