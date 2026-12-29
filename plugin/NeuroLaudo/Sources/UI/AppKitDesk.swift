@@ -15,8 +15,12 @@ import AppKit
     }
 
     private var previousApp: NSRunningApplication?
-    /// Refaz o par depois que o IsiX termina de arrumar as janelas por conta própria.
-    private var pairTask: Task<Void, Never>?
+    /// Quem ouve ⌘→ e ⌘← enquanto o par está na tela.
+    private var seriesKeys: Any?
+    /// Mantém o arranjo pedido enquanto o IsiX termina de arrumar as janelas por conta própria.
+    private var settling: Task<Void, Never>?
+    /// Onde as janelas estavam quando as imagens foram enquadradas.
+    private var framed: [NSRect] = []
 
     override init() {
         super.init()
@@ -85,14 +89,125 @@ import AppKit
         NSApp.sendAction(NSSelectorFromString(action), to: Self.menuItem(action)?.target, from: nil)
     }
 
+    /// Repete `apply` por dois segundos e meio: o IsiX arruma as janelas e acerta o zoom de novo logo depois de abrir, trocar ou
+    /// fechar uma. Para se o usuário já está mexendo na imagem com o mouse.
+    private func settle(_ apply: @escaping @MainActor () -> Void) {
+        settling?.cancel()
+        apply()
+        settling = Task { @MainActor in
+            for _ in 0..<8 {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard !Task.isCancelled, NSEvent.pressedMouseButtons == 0 else { return }
+                apply()
+            }
+        }
+    }
+
     func tile() {
-        pairTask?.cancel()
+        settling?.cancel()
         let windows = shown
         guard let first = windows.first else { return }
         // Da última para a primeira: a que estava na frente continua na frente, agora por cima da lista de exames.
         for item in windows.reversed() { item.window.orderFront(nil) }
         first.window.makeKeyAndOrderFront(nil)
         send("tileWindows:")
+        // Mudar o tamanho da janela multiplica o zoom, e o de várias séries abertas de uma vez sai ao acaso: a cabeça fica cortada
+        // ou pequena. Depois que as janelas param, o IsiX enquadra de novo, como quando abre uma série.
+        framed = []
+        settle { [weak self] in
+            guard let self else { return }
+            let windows = self.shown.map(\.window), frames = windows.map(\.frame)
+            if frames != self.framed {
+                self.framed = frames
+                Self.frame(windows)
+            } else {
+                for window in windows where Self.isZoomAbsurd(window) { Self.fit(window) }
+            }
+        }
+    }
+
+    // MARK: zoom
+
+    /// A vista da imagem de uma janela, se ela tem zoom.
+    private static func image(_ window: NSWindow) -> NSView? {
+        let selector = NSSelectorFromString("imageView")
+        guard let controller = window.windowController, controller.responds(to: selector),
+              let view = controller.perform(selector)?.takeUnretainedValue() as? NSView,
+              ["scaleValue", "origin"].allSatisfy({ view.responds(to: NSSelectorFromString($0)) }) else { return nil }
+        return view
+    }
+
+    private static func number(_ object: NSObject, _ key: String) -> Double? {
+        guard object.responds(to: NSSelectorFromString(key)) else { return nil }
+        return (object.value(forKey: key) as? NSNumber)?.doubleValue
+    }
+
+    /// Quantas vezes a imagem está maior do que inteira na janela.
+    private static func magnification(_ window: NSWindow) -> Double? {
+        guard let view = image(window), view.responds(to: NSSelectorFromString("curDCM")), let pixels = view.value(forKey: "curDCM") as? NSObject,
+              let width = number(pixels, "pwidth"), let height = number(pixels, "pheight"), let scale = number(view, "scaleValue"),
+              width > 0, height > 0 else { return nil }
+        let size = view.convertToBacking(view.bounds).size, ratio = number(pixels, "pixelRatio") ?? 1
+        let whole = min(Double(size.width) / width, Double(size.height) / (height * (ratio > 0 ? ratio : 1)))
+        return whole > 0 ? scale / whole : nil
+    }
+
+    /// O IsiX amplia no máximo 3 vezes ao enquadrar: fora disso, o zoom se perdeu.
+    private static func isZoomAbsurd(_ window: NSWindow) -> Bool { magnification(window).map { !(0.7...3.2).contains($0) } ?? false }
+
+    /// O enquadramento que o IsiX faz ao abrir uma série: o que tem imagem ocupa a janela, na mesma escala em todas.
+    private static func frame(_ windows: [NSWindow]) {
+        let selector = NSSelectorFromString("requestOpeningScaleToFit")
+        for controller in windows.compactMap(\.windowController) where controller.responds(to: selector) { controller.perform(selector) }
+    }
+
+    /// A imagem inteira na janela.
+    private static func fit(_ window: NSWindow) {
+        let selector = NSSelectorFromString("scaleToFit")
+        if let view = image(window), view.responds(to: selector) { view.perform(selector) }
+    }
+
+    // MARK: par com o exame anterior
+
+    /// Uma janela como estava antes do par.
+    private struct Kept {
+        var window: NSWindow
+        var frame: NSRect
+        var place: SeriesPlace
+        var scale: Double?
+        var origin: NSValue?
+    }
+
+    private var kept: [Kept] = []
+
+    func keepLayout() {
+        kept = shown.map { item in
+            let view = Self.image(item.window)
+            return Kept(window: item.window, frame: item.window.frame, place: item.place, scale: view.flatMap { Self.number($0, "scaleValue") },
+                        origin: view?.value(forKey: "origin") as? NSValue)
+        }
+    }
+
+    func restoreLayout() -> Bool {
+        settling?.cancel()
+        let windows = shown, before = kept.filter { item in windows.contains { $0.window === item.window } }
+        kept = []
+        guard !before.isEmpty, windows.count == before.count else { return false }
+        for item in before where Self.place(of: item.window) != item.place { load(item.place.series, into: item.window) }
+        // Arruma já, no lugar da arrumação que o IsiX marcou ao fechar a janela do exame anterior.
+        send("tileWindows:")
+        settle {
+            // O IsiX muda o zoom quando a janela muda de tamanho, às vezes só ao desenhar, e o zoom do par passa para as outras
+            // janelas do mesmo plano: por isso o zoom é conferido em todas as vezes, e não só quando a janela saiu do lugar.
+            for item in before where item.window.isVisible {
+                if item.window.frame != item.frame { item.window.setFrame(item.frame, display: true) }
+                guard let view = Self.image(item.window), let scale = item.scale, scale > 0,
+                      let now = Self.number(view, "scaleValue"), abs(now - scale) > 0.005 * scale else { continue }
+                view.setValue(scale, forKey: "scaleValue")
+                if let origin = item.origin { view.setValue(origin, forKey: "origin") }
+            }
+        }
+        return true
     }
 
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool {
@@ -102,26 +217,60 @@ import AppKit
               let right = windows.first(where: { $0.place == prior })?.window, left !== right else { return false }
         // A área das imagens: a que o IsiX acabou de usar na tela da série atual.
         let area = windows.map(\.window).filter { $0.screen === left.screen }.map(\.frame).reduce(left.frame) { $0.union($1) }
-        arrange(left, right, in: area)
-        // O IsiX pode arrumar as janelas de novo logo depois de abrir uma.
-        pairTask = Task { @MainActor [weak self, weak left, weak right] in
-            for _ in 0..<4 {
-                try? await Task.sleep(nanoseconds: 300_000_000)
-                guard !Task.isCancelled, let left, let right, left.isVisible, right.isVisible else { return }
-                if left.frame.width > area.width * 0.55 || left.frame.width < area.width * 0.45 || right.frame.minX < area.midX - 5 {
-                    self?.arrange(left, right, in: area)
-                }
-            }
+        let half = NSRect(x: area.minX, y: area.minY, width: (area.width / 2).rounded(), height: area.height)
+        settle { [weak left, weak right] in
+            guard let left, let right, left.isVisible, right.isVisible else { return }
+            let isDone = abs(left.frame.width - half.width) < 5 && abs(right.frame.minX - half.maxX) < 5
+            guard !isDone else { return }
+            right.setFrame(half.offsetBy(dx: half.width, dy: 0), display: true)
+            left.setFrame(half, display: true)
+            right.orderFront(nil)
+            left.makeKeyAndOrderFront(nil)
+            // Cada mudança de tamanho multiplica o zoom: sem isto, as duas imagens ficam de tamanhos diferentes.
+            Self.fit(right)
+            Self.fit(left)
         }
         return true
     }
 
-    private func arrange(_ left: NSWindow, _ right: NSWindow, in area: NSRect) {
-        let half = NSRect(x: area.minX, y: area.minY, width: (area.width / 2).rounded(), height: area.height)
-        right.setFrame(half.offsetBy(dx: half.width, dy: 0), display: true)
-        left.setFrame(half, display: true)
-        right.orderFront(nil)
-        left.makeKeyAndOrderFront(nil)
+    func swap(_ place: SeriesPlace, to series: String) -> Bool {
+        guard let window = shown.first(where: { $0.place == place })?.window else { return false }
+        return load(series, into: window)
+    }
+
+    /// Abre outra série do mesmo exame nesta janela, como a miniatura do IsiX faz.
+    @discardableResult
+    private func load(_ uid: String, into window: NSWindow) -> Bool {
+        let selector = NSSelectorFromString("loadSeries:::keyImagesOnly:"), current = NSSelectorFromString("currentBrowser")
+        guard let controller = window.windowController, let series = Self.series(uid, beside: controller),
+              let kind = NSClassFromString("BrowserController") as? NSObject.Type, kind.responds(to: current),
+              let browser = kind.perform(current)?.takeUnretainedValue() as? NSObject, browser.responds(to: selector),
+              let method = browser.method(for: selector) else { return false }
+        typealias Load = @convention(c) (AnyObject, Selector, AnyObject?, AnyObject?, ObjCBool, ObjCBool) -> Unmanaged<AnyObject>?
+        _ = unsafeBitCast(method, to: Load.self)(browser, selector, series, controller, true, false)
+        return true
+    }
+
+    /// Outra série do exame que a janela mostra.
+    private static func series(_ uid: String, beside controller: NSWindowController) -> NSObject? {
+        guard controller.responds(to: seriesSelector), let shown = controller.perform(seriesSelector)?.takeUnretainedValue() as? NSObject,
+              shown.responds(to: NSSelectorFromString("study")), let study = shown.value(forKey: "study") as? NSObject,
+              study.responds(to: NSSelectorFromString("series")), let all = study.value(forKey: "series") as? Set<NSObject> else { return nil }
+        return all.first { text($0, "seriesDICOMUID") == uid || text($0, "seriesInstanceUID") == uid }
+    }
+
+    func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) {
+        if let seriesKeys { NSEvent.removeMonitor(seriesKeys) }
+        seriesKeys = nil
+        guard let handler else { return }
+        seriesKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let right: UInt16 = 124, left: UInt16 = 123
+            guard event.keyCode == right || event.keyCode == left,
+                  event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+                  let window = NSApp.keyWindow, Self.place(of: window) != nil, !(window.firstResponder is NSText) else { return event }
+            handler(event.keyCode == right ? 1 : -1)
+            return nil
+        }
     }
 
     func lockSeries() {
@@ -131,10 +280,13 @@ import AppKit
         send("SyncSeries:")
         item.menu?.update()
         if item.state != .on { send("SyncSeries:") }
+        // Travadas, as séries dos dois exames ficam na mesma escala em milímetros.
+        let settings = NSSelectorFromString("propagateSettings")
+        if let front = shown.first?.window.windowController, front.responds(to: settings) { front.perform(settings) }
     }
 
     func close(studies: Set<String>) {
-        pairTask?.cancel()
+        settling?.cancel()
         for study in studies {
             guard let first = shown.first(where: { $0.place.study == study })?.window else { continue }
             if let item = Self.menuItem("closeViewersOfThisStudy:") {

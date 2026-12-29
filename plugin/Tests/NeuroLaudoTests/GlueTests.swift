@@ -137,7 +137,7 @@ final class GlueTests: XCTestCase {
     func testActivationRegistersEveryCommandOnce() throws {
         try onMain { h in
         let ids = h.context.stubCommands.map(\.command.id)
-        XCTAssertEqual(ids.count, 21)
+        XCTAssertEqual(ids.count, 28)
         XCTAssertEqual(Set(ids).count, ids.count)
         for preset in NeuroWindowPresets.ct { XCTAssertTrue(ids.contains(preset.id)) }
         XCTAssertTrue(ids.contains(NeuroLaudoPlugin.Command.evans))
@@ -164,9 +164,7 @@ final class GlueTests: XCTestCase {
         try onMain { h in
         let viewer = h.addViewer(modality: "MR")
         let before = viewer.stubWindowLevel
-        XCTAssertThrowsError(try h.context.stubRun("janela-osso")) { error in
-            XCTAssertTrue(NeuroLaudoPlugin.describe(error).contains("tomografia"))
-        }
+        XCTAssertTrue(try h.problem("janela-osso").contains("tomografia"))
         XCTAssertEqual(viewer.stubWindowLevel, before)
         }
     }
@@ -181,7 +179,7 @@ final class GlueTests: XCTestCase {
         }
         XCTAssertTrue(handler(key(21, [.control, .option])))            // tecla 4 = Osso
         XCTAssertEqual(viewer.stubWindowLevel, IsiXWindowLevel(center: 600, width: 2800))
-        XCTAssertFalse(handler(key(21, [])))                            // 4 sozinho segue para o IsiX
+        XCTAssertTrue(h.presenter.shown.isEmpty, "a janela muda na própria imagem: não precisa de aviso")
         XCTAssertFalse(handler(key(21, [.control, .option, .command])))
         XCTAssertFalse(handler(key(0, [.control, .option])))            // tecla que não é número
         XCTAssertEqual(viewer.stubWindowLevel, IsiXWindowLevel(center: 600, width: 2800))
@@ -210,13 +208,10 @@ final class GlueTests: XCTestCase {
         try onMain { h in
         let viewer = h.addViewer()
         h.addLine(viewer, 40, 200, 160, 200)
-        XCTAssertThrowsError(try h.context.stubRun(NeuroLaudoPlugin.Command.evans)) { error in
-            XCTAssertEqual(error as? MeasureError, .needsTwoLines(found: 1))
-        }
+        XCTAssertEqual(try h.problem(NeuroLaudoPlugin.Command.evans), MeasureError.needsTwoLines(found: 1).localizedDescription)
         h.addLine(viewer, 80, 180, 116, 180)
         h.addLine(viewer, 0, 0, 10, 0)
-        XCTAssertThrowsError(try h.context.stubRun(NeuroLaudoPlugin.Command.evans))
-        XCTAssertTrue(h.presenter.shown.isEmpty)
+        XCTAssertEqual(try h.problem(NeuroLaudoPlugin.Command.evans), MeasureError.needsTwoLines(found: 3).localizedDescription)
         // Com duas selecionadas entre três, valem as selecionadas.
         viewer.stubROIs[0].isSelected = true
         viewer.stubROIs[1].isSelected = true
@@ -264,9 +259,7 @@ final class GlueTests: XCTestCase {
         try onMain { h in
         let viewer = h.addViewer()
         h.addLine(viewer, 100, 20, 100, 190)
-        XCTAssertThrowsError(try h.context.stubRun(NeuroLaudoPlugin.Command.midline)) { error in
-            XCTAssertEqual(error as? MeasureError, .needsLineAndPoint)
-        }
+        XCTAssertEqual(try h.problem(NeuroLaudoPlugin.Command.midline), MeasureError.needsLineAndPoint.localizedDescription)
         }
     }
 
@@ -418,15 +411,12 @@ final class GlueTests: XCTestCase {
         h.addLine(axial, 120, 85, 120, 115)
         let third = [mprLine(coronal, 120, 90, 120, 110, plane: 1)]
         openMPR(h, source: axial, axial: [], coronal: third, like: coronal, coronalShown: false)
-        XCTAssertThrowsError(try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma, viewer: axial)) { error in
-            XCTAssertEqual(error as? MeasureError,
-                           .needsThreeLines(found: 2, windows: ["«CRANIO»: 2", "janela de reconstrução (MPR): 0"]))
-        }
+        XCTAssertEqual(try h.problem(NeuroLaudoPlugin.Command.hematoma, viewer: axial),
+                       MeasureError.needsThreeLines(found: 2, windows: ["«CRANIO»: 2", "janela de reconstrução (MPR): 0"]).localizedDescription)
         let other = h.addViewer(study: "study-2", series: "series-2")
         openMPR(h, source: other, axial: [], coronal: third, like: coronal)
-        XCTAssertThrowsError(try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma, viewer: axial)) { error in
-            XCTAssertEqual(error as? MeasureError, .needsThreeLines(found: 2, windows: ["«CRANIO»: 2"]))
-        }
+        XCTAssertEqual(try h.problem(NeuroLaudoPlugin.Command.hematoma, viewer: axial),
+                       MeasureError.needsThreeLines(found: 2, windows: ["«CRANIO»: 2"]).localizedDescription)
         }
     }
 
@@ -450,10 +440,7 @@ final class GlueTests: XCTestCase {
         let axial = h.addViewer()
         h.addLine(axial, 100, 100, 140, 100)
         h.addLine(axial, 120, 85, 120, 115)
-        XCTAssertThrowsError(try h.context.stubRun(NeuroLaudoPlugin.Command.hematoma)) { error in
-            XCTAssertEqual(error as? MeasureError, .needsThreeLines(found: 2, windows: ["«CRANIO»: 2"]))
-            XCTAssertTrue(error.localizedDescription.contains("«CRANIO»: 2"), error.localizedDescription)
-        }
+        XCTAssertTrue(try h.problem(NeuroLaudoPlugin.Command.hematoma).contains("«CRANIO»: 2"))
         XCTAssertEqual(axial.stubROIs.map(\.name), ["Length", "Length"])   // sem medida, nada é rotulado
         }
     }
@@ -492,9 +479,7 @@ final class GlueTests: XCTestCase {
 
     func testProtocolWithoutStudyExplainsWhatToDo() throws {
         try onMain { h in
-        XCTAssertThrowsError(try h.context.stubRun(NeuroLaudoPlugin.Command.protocolAuto)) { error in
-            XCTAssertTrue(NeuroLaudoPlugin.describe(error).contains("Selecione um exame"))
-        }
+        XCTAssertTrue(try h.problem(NeuroLaudoPlugin.Command.protocolAuto).contains("Selecione um exame"))
         }
     }
 
@@ -512,9 +497,7 @@ final class GlueTests: XCTestCase {
         try onMain { h in
         h.loadStudies()
         h.addViewer(modality: "MR", study: "study-0", series: "s0-flair", description: "AX FLAIR")
-        XCTAssertThrowsError(try h.context.stubRun(NeuroLaudoPlugin.Command.comparePrior)) { error in
-            XCTAssertTrue(NeuroLaudoPlugin.describe(error).contains("Não há exame anterior"))
-        }
+        XCTAssertTrue(try h.problem(NeuroLaudoPlugin.Command.comparePrior).contains("Não há exame anterior"))
         XCTAssertTrue(h.context.stubDatabase.stubOpened.isEmpty)
         }
     }

@@ -8,8 +8,10 @@ struct PaletteAction: Equatable, Sendable {
     var id: String
     /// Letra minúscula.
     var key: String
-    /// Nome curto, para o painel.
+    /// Nome nos avisos.
     var title: String
+    /// Nome no painel, quando o outro não cabe em meia largura.
+    var short: String?
     /// A letra sozinha já vale sobre a imagem.
     var isDirect = false
 }
@@ -31,15 +33,15 @@ enum Palette {
     static let actions: [PaletteAction] = [
         PaletteAction(id: measure, key: "g", title: "Medir", isDirect: true),
         PaletteAction(id: findings, key: "f", title: "Copiar as frases", isDirect: true),
-        PaletteAction(id: nextSeries, key: "k", title: "Abrir séries que faltam", isDirect: true),
-        PaletteAction(id: comparePrior, key: "u", title: "Comparar com o último exame", isDirect: true),
-        PaletteAction(id: technique, key: "t", title: "Técnica e exame anterior"),
-        PaletteAction(id: finish, key: "x", title: "Concluir o exame"),
+        PaletteAction(id: nextSeries, key: "k", title: "Abrir séries que faltam", short: "Séries que faltam", isDirect: true),
+        PaletteAction(id: comparePrior, key: "u", title: "Comparar com o último exame", short: "Comparar", isDirect: true),
+        PaletteAction(id: technique, key: "t", title: "Técnica e exame anterior", short: "Técnica e anterior"),
+        PaletteAction(id: finish, key: "x", title: "Concluir o exame", short: "Concluir"),
         PaletteAction(id: closeOthers, key: "j", title: "Fechar outros pacientes", isDirect: true),
         PaletteAction(id: "medida-aspects", key: "a", title: "ASPECTS"),
-        PaletteAction(id: scales, key: "e", title: "Escalas visuais"),
-        PaletteAction(id: stenosis, key: "s", title: "Estenose (NASCET)"),
-        PaletteAction(id: "medida-hematoma", key: "h", title: "Volume de hematoma"),
+        PaletteAction(id: scales, key: "e", title: "Escalas visuais", short: "Escalas"),
+        PaletteAction(id: stenosis, key: "s", title: "Estenose (NASCET)", short: "Estenose"),
+        PaletteAction(id: "medida-hematoma", key: "h", title: "Volume de hematoma", short: "Hematoma"),
         PaletteAction(id: "medida-linha-media", key: "m", title: "Linha média"),
         PaletteAction(id: "medida-evans", key: "i", title: "Índice de Evans"),
         PaletteAction(id: "medida-corpo-caloso", key: "c", title: "Corpo caloso"),

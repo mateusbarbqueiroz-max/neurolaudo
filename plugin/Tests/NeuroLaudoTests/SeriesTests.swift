@@ -22,6 +22,8 @@ final class SeriesClassifierTests: XCTestCase {
         XCTAssertEqual(kind("t2_tse_tra"), .t2)
         XCTAssertEqual(kind("TOF_3D_multi-slab"), .mra)
         XCTAssertEqual(kind("localizer"), .localizer)
+        XCTAssertEqual(kind("Localizers"), .localizer)
+        XCTAssertEqual(kind("SURVIEW"), .localizer)
     }
 
     func testGENames() {

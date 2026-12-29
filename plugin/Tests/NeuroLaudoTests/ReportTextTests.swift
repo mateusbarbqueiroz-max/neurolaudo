@@ -83,7 +83,7 @@ final class ReportTextTests: XCTestCase {
         XCTAssertEqual(outcome.title, "Texto para o laudo")
         XCTAssertEqual(outcome.copyText, [midline, hematoma, evans].joined(separator: "\n"))
         XCTAssertTrue(outcome.text.hasPrefix(try XCTUnwrap(outcome.copyText)))
-        XCTAssertTrue(outcome.text.contains("Exame: MR de "), outcome.text)
+        XCTAssertTrue(outcome.text.contains("DF Star · MR de "), outcome.text)
         XCTAssertFalse(outcome.text.contains("P1"))           // nada do paciente
         }
     }
@@ -102,8 +102,8 @@ final class ReportTextTests: XCTestCase {
         let second = h.addViewer(study: "study-2", series: "series-2")
         try h.context.stubRun(NeuroLaudoPlugin.Command.reportText, viewer: second)
         let empty = try XCTUnwrap(h.presenter.shown.last)
-        XCTAssertEqual(empty.copyText, "")
-        XCTAssertTrue(empty.text.hasPrefix("Ainda não há medidas deste exame"))
+        XCTAssertEqual(empty.style, .problem)
+        XCTAssertNil(empty.copied, "sem medidas, a área de transferência fica como está")
 
         try h.context.stubRun(NeuroLaudoPlugin.Command.reportText, viewer: first)
         let text = try XCTUnwrap(h.presenter.shown.last?.copyText)
@@ -201,7 +201,7 @@ final class ReportTextTests: XCTestCase {
         XCTAssertTrue(shown.text.hasSuffix(ReportCommands.notRecordedNote), shown.text)
         // Copiar continua levando só a medida.
         let copied = try XCTUnwrap(shown.copyText)
-        XCTAssertTrue(copied.hasPrefix("Índice de Evans"), copied)
+        XCTAssertEqual(copied, evans)
         XCTAssertFalse(copied.contains(ReportCommands.notRecordedNote))
         XCTAssertNil(h.plugin.reports.lastStudy)
         }
@@ -259,9 +259,9 @@ final class ReportTextTests: XCTestCase {
         try h.context.stubRun(NeuroLaudoPlugin.Command.reportText)
         // Sem escolha, vale o DF Star, a principal.
         XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.copyText).hasPrefix("Sistema ventricular: índice de Evans"))
-        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.text).contains("formato das máscaras do DF Star"))
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.text).contains("DF Star"))
         try h.context.stubRun(NeuroLaudoPlugin.Command.clinicToggle)
-        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.text).hasPrefix("Agora o texto para o laudo segue as máscaras do Sabin"))
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.text).contains("Sabin"))
         XCTAssertEqual(h.settings.bool(forKey: ReportCommands.clinicSettingsKey), true)
         try h.context.stubRun(NeuroLaudoPlugin.Command.reportText)
         XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.copyText).hasPrefix("Índice de Evans de 0,"))
@@ -313,25 +313,39 @@ final class ReportTextTests: XCTestCase {
         XCTAssertEqual(both.styled[.dfStar], "Hipocampos: redução volumétrica pela análise visual (MTA 2 bilateralmente, escala de Scheltens).")
     }
 
-    func testScheltensCommandGoesToTheReportTextBeforeTheVolumetry() throws {
+    func testScalesCommandGoesToTheReportText() throws {
         try onMain { h in
         let viewer = h.addViewer(modality: "MR")
-        h.presenter.mtaAnswer = nil
-        try h.context.stubRun(NeuroLaudoPlugin.Command.mta)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.scales)
         XCTAssertTrue(h.presenter.shown.isEmpty)    // cancelado: nada mostrado nem guardado
-        h.presenter.mtaAnswer = MTAScore(left: 2, right: 3)
-        try h.context.stubRun(NeuroLaudoPlugin.Command.mta)
+        var answer = VisualScales()
+        answer.fazekasPeriventricular = 1
+        answer.fazekasDeep = 2
+        answer.mtaRight = 3
+        answer.mtaLeft = 2
+        h.presenter.scalesAnswer = answer
+        try h.context.stubRun(NeuroLaudoPlugin.Command.scales)
         let shown = try XCTUnwrap(h.presenter.shown.last)
-        XCTAssertEqual(shown.copyText, "Hipocampos: redução volumétrica pela análise visual (MTA 3 à direita e 2 à esquerda, escala de Scheltens).")
+        let mta = "Hipocampos: redução volumétrica pela análise visual (MTA 3 à direita e 2 à esquerda, escala de Scheltens)."
+        XCTAssertTrue(try XCTUnwrap(shown.copyText).hasSuffix(mta), shown.text)
+        XCTAssertEqual(h.presenter.copied.last, shown.copyText)     // já vai para a área de transferência
         XCTAssertTrue(shown.text.contains("antes dos 75 anos"))
+        XCTAssertFalse(try XCTUnwrap(shown.copyText).contains("75 anos"))
         h.addLine(viewer, 20, 100, 160, 100)
         h.addLine(viewer, 30, 90, 30, 114)
         h.addLine(viewer, 90, 95, 90, 107)
         h.addLine(viewer, 150, 90, 150, 110)
         try h.context.stubRun(NeuroLaudoPlugin.Command.callosal)
         try h.context.stubRun(NeuroLaudoPlugin.Command.reportText)
-        XCTAssertEqual(h.presenter.shown.last?.copyText, "Corpo caloso: índice do corpo caloso de 0,40.\n"
-                       + "Hipocampos: redução volumétrica pela análise visual (MTA 3 à direita e 2 à esquerda, escala de Scheltens).")
+        let lines = try XCTUnwrap(h.presenter.shown.last?.copyText).components(separatedBy: "\n")
+        XCTAssertTrue(lines.contains("Corpo caloso: índice do corpo caloso de 0,40."), "\(lines)")
+        XCTAssertEqual(lines.last, mta)
+        // Reabrir as escalas começa das notas dadas; tirar todas tira as frases do exame.
+        h.presenter.scalesAnswer = VisualScales()
+        try h.context.stubRun(NeuroLaudoPlugin.Command.scales)
+        XCTAssertEqual(h.plugin.scales["study-1"], VisualScales())
+        try h.context.stubRun(NeuroLaudoPlugin.Command.reportText)
+        XCTAssertEqual(h.presenter.shown.last?.copyText, "Corpo caloso: índice do corpo caloso de 0,40.")
         }
     }
 }

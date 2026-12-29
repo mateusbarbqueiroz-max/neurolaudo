@@ -54,6 +54,8 @@ struct PanelActions: Sendable {
 @MainActor protocol Presenting: AnyObject {
     /// Mostra um resultado do jeito que ele pede (`outcome.style`) e copia o que ele manda copiar.
     func show(_ outcome: MeasureOutcome, in window: NSWindow?)
+    /// Tira o aviso que estiver na tela.
+    func hideNotice()
     /// Copia um texto sem mostrar nada.
     func copy(_ text: String)
     /// Abre o painel do ASPECTS do exame `study`, com o aviso `note` (para que exame vai a pontuação).
@@ -95,6 +97,10 @@ struct PanelActions: Sendable {
         if outcome.style == .notice, let text = outcome.copied { copied.append(text) }
     }
 
+    /// Quantas vezes um aviso foi tirado antes da hora.
+    var hidden = 0
+    func hideNotice() { hidden += 1 }
+
     func copy(_ text: String) { copied.append(text) }
 
     func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String) {
@@ -124,13 +130,34 @@ struct SeriesPlace: Hashable, Sendable {
     var series: String
 }
 
+/// O exame atual e o anterior lado a lado.
+struct ShownPair {
+    /// As janelas do exame atual e do anterior.
+    var viewer: IsiXViewerID
+    var priorViewer: IsiXViewerID
+    var current: SeriesPlace
+    var prior: SeriesPlace
+    /// O exame anterior só foi aberto para comparar: ao desfazer o par, ele fecha.
+    var closesPrior: Bool
+    /// As séries que existem nos dois exames; vazio até a primeira troca pelo teclado.
+    var plans: [CompareCommand.Plan] = []
+}
+
 /// O que o complemento pede às janelas do IsiX e o kit não oferece. Usa os comandos de menu do próprio IsiX.
 @MainActor protocol DeskManaging: AnyObject {
     /// Janela › Janelas do visualizador 2D lado a lado.
     func tile()
+    /// Guarda onde está cada janela de imagens, a série e o zoom dela.
+    func keepLayout()
+    /// Põe as janelas como em `keepLayout`. Falso se alguma janela apareceu depois ou se não há o que repor.
+    func restoreLayout() -> Bool
     /// Põe as duas séries lado a lado, na área das imagens e na frente das outras janelas. Falso se não achou as janelas.
     @discardableResult func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
-    /// Trava as séries dos exames à mostra para rolarem juntas a partir do corte em que estão.
+    /// Troca a série da janela que mostra `place` por outra do mesmo exame. Falso se não conseguiu.
+    func swap(_ place: SeriesPlace, to series: String) -> Bool
+    /// Enquanto houver `handler`, ⌘→ (1) e ⌘← (-1) sobre as imagens vão para ele, e não para o IsiX.
+    func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?)
+    /// Trava as séries dos exames à mostra para rolarem juntas a partir do corte em que estão, com o mesmo zoom.
     func lockSeries()
     /// Fecha as janelas destes exames.
     func close(studies: Set<String>)
@@ -145,14 +172,21 @@ struct SeriesPlace: Hashable, Sendable {
 }
 
 @MainActor final class SilentDesk: DeskManaging {
-    enum Request: Equatable { case tile, pair(SeriesPlace, SeriesPlace), lock, close(Set<String>), previousApp }
+    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), swap(SeriesPlace, String), lock, close(Set<String>), previousApp }
     var requests: [Request] = []
     var takenKeys: Set<String> = []
     /// Chamado ao fechar exames, para o teste tirar as janelas.
     var onClose: ((Set<String>) -> Void)?
+    var seriesKeys: (@MainActor @Sendable (Int) -> Void)?
+    /// Chamado ao trocar a série de uma janela; responde se conseguiu.
+    var onSwap: ((SeriesPlace, String) -> Bool)?
 
     func tile() { requests.append(.tile) }
+    func keepLayout() { requests.append(.keep) }
+    func restoreLayout() -> Bool { requests.append(.restore); return true }
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pair(current, prior)); return true }
+    func swap(_ place: SeriesPlace, to series: String) -> Bool { requests.append(.swap(place, series)); return onSwap?(place, series) ?? false }
+    func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) { seriesKeys = handler }
     func lockSeries() { requests.append(.lock) }
     func close(studies: Set<String>) { requests.append(.close(studies)); onClose?(studies) }
     func returnToPreviousApp() { requests.append(.previousApp) }

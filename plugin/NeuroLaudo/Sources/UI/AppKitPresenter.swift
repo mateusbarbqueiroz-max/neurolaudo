@@ -23,6 +23,8 @@ import AppKit
         pasteboard.setString(text, forType: .string)
     }
 
+    func hideNotice() { notice.hide() }
+
     func copy(_ text: String) { Self.copy(text) }
 
     func show(_ outcome: MeasureOutcome, in window: NSWindow?) {

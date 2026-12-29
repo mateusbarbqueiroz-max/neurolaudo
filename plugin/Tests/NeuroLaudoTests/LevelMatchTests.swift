@@ -15,15 +15,18 @@ final class LevelMatchTests: XCTestCase {
             var pixels = [Float](repeating: 0, count: size * size)
             for row in 0..<size {
                 for column in 0..<size {
-                    let px = (Double(column) - Double(size) / 2) * spacing - x, py = (Double(row) - Double(size) / 2) * spacing - y
+                    let px: Double = Double(column - size / 2) * spacing - x
+                    let py: Double = Double(row - size / 2) * spacing - y
                     let pz = z - center
-                    let r = (px * px) / (70 * 70) + (py * py) / (90 * 90) + (pz * pz) / (75 * 75)
+                    let rx = px / 70, ry = py / 90, rz = pz / 75
+                    let r: Double = rx * rx + ry * ry + rz * rz
                     var value: Float = 0
                     if r < 1 { value = r > 0.88 ? 200 : 100 }
                     // Ventrículos só na metade de cima; base do crânio só embaixo.
                     if r < 0.88, abs(abs(px) - 12) < 6, abs(py) < 30, (0..<30).contains(pz) { value = 20 }
                     if r < 0.88, abs(px) < 45, abs(py) < 12, (-50 ..< -30).contains(pz) { value = 190 }
-                    pixels[row * size + column] = value * gain + offset + noise * random()
+                    let grain: Float = noise * random()
+                    pixels[row * size + column] = value * gain + offset + grain
                 }
             }
             return SliceImage(position: z, width: size, height: size, columnSpacing: spacing, rowSpacing: spacing, pixels: pixels)

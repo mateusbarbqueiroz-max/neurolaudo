@@ -100,7 +100,8 @@ enum SeriesClassifier {
         let t = tokens(text)
         let mod = modality.uppercased()
 
-        if hasToken(t, ["LOC", "LOCALIZER", "LOCALIZADOR", "SCOUT", "SURVEY", "TOPOGRAM", "TOPOGRAMA", "AAHEAD", "CALIBRATION", "PLANE"])
+        if hasToken(t, ["LOC", "LOCALIZER", "LOCALIZERS", "LOCALIZADOR", "LOCALIZADORES", "SCOUT", "SCOUTS", "SURVEY", "SURVIEW", "TOPOGRAM",
+                        "TOPOGRAMA", "SCANOGRAM", "SCANOGRAMA", "AAHEAD", "CALIBRATION", "PLANE"])
             || contains(text, ["3 PLANE", "3PLANE"]) {
             return .localizer
         }

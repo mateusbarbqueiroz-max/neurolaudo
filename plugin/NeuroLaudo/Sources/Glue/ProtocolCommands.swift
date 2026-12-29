@@ -17,6 +17,25 @@ extension StudyInfo {
     }
 }
 
+/// O que foi aberto de um exame.
+struct ArrangedExam: Sendable {
+    var title: String
+    /// Os nomes das séries abertas.
+    var opened: [String] = []
+    /// O que o protocolo pede e o exame não tem.
+    var missing: [String] = []
+    /// A resposta a quem pediu para abrir, quando não é a lista das séries.
+    var text: String?
+
+    var outcome: MeasureOutcome {
+        var said = text ?? "Séries abertas: " + opened.joined(separator: "; ") + "."
+        if !missing.isEmpty { said += " " + missingText }
+        return MeasureOutcome(title: title, text: said, copyText: "")
+    }
+
+    var missingText: String { missing.isEmpty ? "" : "Não encontrei: " + missing.joined(separator: ", ") + "." }
+}
+
 @MainActor enum ProtocolCommands {
     /// O estudo do comando: o do visualizador da frente ou, sem visualizador, o selecionado na lista de exames.
     /// Com a lista na frente (`listFirst`), vale primeiro o que está selecionado nela.
@@ -42,26 +61,28 @@ extension StudyInfo {
 
     /// Abre um exame que acabou de chegar: pelo protocolo de neuro, se ele
     /// reconhecer o exame; senão, a primeira série de imagens, para que o exame
-    /// abra de qualquer modo. Devolve os nomes das séries abertas.
+    /// abra de qualquer modo.
     @discardableResult
-    static func openArrived(studyUID: String, context: IsiXPluginContext) throws -> [String] {
+    static func openArrived(studyUID: String, context: IsiXPluginContext) throws -> ArrangedExam {
         let database = try context.database()
         let before = openSeriesUIDs(context)
-        let protocolWorked = (try? apply(context: context, studyUID: studyUID, onlyRecognized: true)) != nil
+        let title = "Exame recebido"
+        let applied = try? apply(context: context, studyUID: studyUID, onlyRecognized: true)
         let now = openSeriesUIDs(context)
         let opened = now.subtracting(before)
         let series = try database.series(inStudy: studyUID)
         // Se o protocolo abriu alguma série, mesmo falhando depois em outra, o exame já está aberto.
-        if protocolWorked || !opened.isEmpty {
-            return series.filter { opened.contains($0.seriesInstanceUID) }.map { $0.seriesDescription ?? "" }
+        if applied != nil || !opened.isEmpty {
+            return ArrangedExam(title: title, opened: series.filter { opened.contains($0.seriesInstanceUID) }.map { $0.seriesDescription ?? "" },
+                                missing: applied?.missing ?? [])
         }
-        if series.contains(where: { now.contains($0.seriesInstanceUID) }) { return [] }
+        if series.contains(where: { now.contains($0.seriesInstanceUID) }) { return ArrangedExam(title: title) }
         let candidates = series
             .filter { $0.imageCount > 0 && !nonImageModalities.contains(($0.modality ?? "").uppercased()) }
             .sorted { ($0.seriesNumber ?? Int.max) < ($1.seriesNumber ?? Int.max) }
-        guard let first = candidates.first else { return [] }
+        guard let first = candidates.first else { return ArrangedExam(title: title) }
         try database.openViewer(forSeries: first.seriesInstanceUID)
-        return [first.seriesDescription ?? ""]
+        return ArrangedExam(title: title, opened: [first.seriesDescription ?? ""])
     }
 
     /// Quantas séries sem posição no protocolo abrem de cada vez.
@@ -72,8 +93,10 @@ extension StudyInfo {
     ///
     /// `onlyRecognized`: lança em vez de abrir séries que nenhum protocolo de neuro pediu.
     /// `seen`: séries que já passaram pela tela; fora do protocolo, essas não abrem de novo.
+    /// `swap`: troca a série de uma janela. O IsiX abre um exame pela primeira série, que em geral é o localizador: a
+    /// janela dele recebe a primeira série do protocolo, em vez de ocupar um lugar na tela.
     static func apply(context: IsiXPluginContext, studyUID: String, onlyRecognized: Bool = false,
-                      seen: Set<String> = []) throws -> MeasureOutcome {
+                      seen: Set<String> = [], swap: ((SeriesPlace, String) -> Bool)? = nil) throws -> ArrangedExam {
         let database = try context.database()
         let series = try HeaderReader.series(inStudy: studyUID, database: database)
         let description = try database.study(withInstanceUID: studyUID)?.studyDescription
@@ -85,23 +108,24 @@ extension StudyInfo {
         for proto in protocols {
             let selection = NeuroProtocols.select(proto, from: series)
             let toOpen = selection.series.filter { !alreadyOpen.contains($0.uid) }
-            guard !toOpen.isEmpty else { continue }
-            for item in toOpen { try database.openViewer(forSeries: item.uid) }
-            var text = "Séries abertas: " + toOpen.map(\.description).joined(separator: "; ") + "."
-            if !selection.missing.isEmpty { text += " Não encontrei: " + selection.missing.joined(separator: ", ") + "." }
+            guard let first = toOpen.first else { continue }
+            let scout = series.first { alreadyOpen.contains($0.uid) && ($0.imageCount <= 1 || SeriesClassifier.classify($0) == .localizer) }
+            let isSwapped = scout.map { swap?(SeriesPlace(study: studyUID, series: $0.uid), first.uid) ?? false } ?? false
+            for item in toOpen.dropFirst(isSwapped ? 1 : 0) { try database.openViewer(forSeries: item.uid) }
             PluginLog.note("protocolo \(proto.id): \(toOpen.count) série(s) aberta(s), \(selection.missing.count) posição(ões) sem série")
-            return MeasureOutcome(title: proto.title, text: text)
+            return ArrangedExam(title: proto.title, opened: toOpen.map(\.description), missing: selection.missing)
         }
         if onlyRecognized { throw PluginFailure("As séries do protocolo já estão abertas.") }
         // Nada do protocolo por abrir (ou exame de outra região): as séries que faltam ver.
         let rest = unopened(series, open: alreadyOpen.union(seen))
         let title = protocols.first?.title ?? "Séries do exame"
-        guard !rest.isEmpty else { return MeasureOutcome(title: title, text: "Todas as séries deste exame já foram abertas.") }
+        guard !rest.isEmpty else { return ArrangedExam(title: title, text: "Todas as séries deste exame já foram abertas.") }
         let next = Array(rest.prefix(extraSeriesAtOnce))
         for item in next { try database.openViewer(forSeries: item.uid) }
         PluginLog.note("protocolo: \(next.count) série(s) fora do protocolo aberta(s), \(rest.count - next.count) por abrir")
         let more = rest.count > next.count ? " Repita o comando para as \(rest.count - next.count) restantes." : ""
-        return MeasureOutcome(title: title, text: "Outras séries abertas: " + next.map(\.description).joined(separator: "; ") + "." + more)
+        return ArrangedExam(title: title, opened: next.map(\.description),
+                            text: "Outras séries abertas: " + next.map(\.description).joined(separator: "; ") + "." + more)
     }
 
     /// As séries de imagem do exame que não estão em `open`, na ordem dos números. Localizadores, telas de dose e
