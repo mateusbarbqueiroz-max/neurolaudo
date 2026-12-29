@@ -71,8 +71,9 @@ import AppKit
         UserDefaults.standard.set(reserved.isEmpty ? nil : reserved, forKey: Self.reservedKey)
         guard isChanged else { return false }
         isAreaNew = true
-        // Como faz o menu do IsiX: a barra de ferramentas e a coluna das miniaturas também mudam de lugar.
-        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        // Como faz o menu do IsiX: a barra de ferramentas e a coluna das miniaturas também mudam de lugar. Sem imagem na tela,
+        // elas já aparecem no lugar novo com o próximo exame.
+        if !shown.isEmpty { NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp) }
         return true
     }
 
