@@ -313,6 +313,13 @@ jobs:
           sleep 2
           echo "--- técnica e exame anterior:"; pbpaste | head -c 500; echo
           conferir "N T copia a técnica" copiado "ressonância"
+          # G com um eixo só e, depois, com o outro: a medida se completa, em vez de virar uma segunda lesão.
+          teclar l; sleep 0.5
+          rato linha 0.35,0.5,0.6,0.5; sleep 1; teclar g; sleep 1.5
+          rato linha 0.47,0.4,0.47,0.6; sleep 1; teclar g; sleep 1.5
+          screencapture -x "$SAIDA/5c-segundo-eixo.png" || echo "captura falhou"
+          echo "--- a lesão com os dois eixos: [$(pbpaste)]"
+          conferir "G de novo completa a lesão" copiado "^[0-9,]* x [0-9,]* cm$"
           # O painel fixo: as imagens ficam ao lado dele, e não embaixo.
           teclar n; sleep 0.4; teclar n
           sleep 4
