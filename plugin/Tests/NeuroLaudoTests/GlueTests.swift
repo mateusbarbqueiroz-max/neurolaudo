@@ -67,13 +67,15 @@ import IsiXPluginKit
     @discardableResult
     func addCoronal(study: String? = "study-1", series: String = "series-cor") -> IsiXViewer {
         let viewer = addViewer(study: study, series: series, description: "CORONAL")
-        viewer.stubGeometry = IsiXImageGeometry(columns: 512, rows: 512, columnSpacing: 1, rowSpacing: 1,
-                                                imagePosition: IsiXVector3(x: -100, y: 0, z: 200),
-                                                rowDirection: IsiXVector3(x: 1, y: 0, z: 0),
-                                                columnDirection: IsiXVector3(x: 0, y: 0, z: -1),
-                                                sliceThickness: 5, sliceInterval: 5, sliceLocation: 0)
+        viewer.stubGeometry = Self.coronalGeometry
         return viewer
     }
+
+    static let coronalGeometry = IsiXImageGeometry(columns: 512, rows: 512, columnSpacing: 1, rowSpacing: 1,
+                                                   imagePosition: IsiXVector3(x: -100, y: 0, z: 200),
+                                                   rowDirection: IsiXVector3(x: 1, y: 0, z: 0),
+                                                   columnDirection: IsiXVector3(x: 0, y: 0, z: -1),
+                                                   sliceThickness: 5, sliceInterval: 5, sliceLocation: 0)
 
     @discardableResult
     func addViewer(modality: String = "CT", study: String? = "study-1", series: String = "series-1",
@@ -94,6 +96,29 @@ import IsiXPluginKit
         let roi = IsiXROI(stubKind: .line, name: "Length", slice: slice, points: points,
                           patientPoints: withPatientPoints ? points.map(viewer.stubGeometry.patientPoint(of:)) : [],
                           isSelected: selected)
+        viewer.stubROIs.append(roi)
+        return roi
+    }
+
+    /// Uma marca das ferramentas do IsiX, com o nome que ele dá: "Ângulo 1" tem três pontos, com o vértice no meio;
+    /// "Ângulo de Cobb 1", quatro, dois de cada linha.
+    func mark(_ geometry: IsiXImageGeometry, _ kind: IsiXROIKind, _ name: String, _ points: [(Double, Double)], slice: Int = 20,
+              selected: Bool = false) -> IsiXROI {
+        let pixels = points.map { IsiXPixelPoint(x: $0.0, y: $0.1) }
+        return IsiXROI(stubKind: kind, name: name, slice: slice, points: pixels, patientPoints: pixels.map(geometry.patientPoint(of:)),
+                       isSelected: selected)
+    }
+
+    @discardableResult
+    func addAngle(_ viewer: IsiXViewer, _ points: [(Double, Double)], slice: Int = 20, selected: Bool = false) -> IsiXROI {
+        let roi = mark(viewer.stubGeometry, .angle, "Ângulo 1", points, slice: slice, selected: selected)
+        viewer.stubROIs.append(roi)
+        return roi
+    }
+
+    @discardableResult
+    func addCobb(_ viewer: IsiXViewer, _ points: [(Double, Double)], slice: Int = 20, selected: Bool = false) -> IsiXROI {
+        let roi = mark(viewer.stubGeometry, .other, "Ângulo de Cobb 1", points, slice: slice, selected: selected)
         viewer.stubROIs.append(roi)
         return roi
     }

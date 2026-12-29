@@ -222,6 +222,8 @@ struct Transfer: Equatable, Sendable {
     /// Volta ao programa que estava na frente antes do IsiX (o do laudo, em geral). Sem imagens na tela, a lista de exames fica
     /// aberta no IsiX, com o foco e com `next` marcado: Enter abre.
     func returnToPreviousApp(next: String?)
+    /// A janela de imagem mais à frente é uma reconstrução (MPR ou CPR), e não a de uma série.
+    var isReconstructionInFront: Bool { get }
     /// As letras que o usuário deu a ferramentas do IsiX.
     func keysTakenByIsiX() -> Set<String>
     /// A janela com este número (o de um evento de teclado).
@@ -280,6 +282,7 @@ extension DeskManaging {
     func transfer(of study: String) -> Transfer? { transfers[study] }
     func watchTransfers(_ handler: (@MainActor @Sendable (String) -> Void)?) { onTransfer = handler }
     var fetchesAlone = false
+    var isReconstructionInFront = false
     /// Os exames da lista do IsiX, na ordem da tela.
     var list: [String] = []
     func nextInList(after study: String, where isWaiting: (String) -> Bool) -> String? {

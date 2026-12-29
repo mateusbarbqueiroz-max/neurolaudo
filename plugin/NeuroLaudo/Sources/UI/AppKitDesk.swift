@@ -168,6 +168,17 @@ import AppKit
 
     func window(number: Int) -> NSWindow? { NSApp.window(withWindowNumber: number) }
 
+    /// Com outro programa na frente o IsiX não tem janela ativa: vale a ordem delas, sem contar avisos e painel.
+    var isReconstructionInFront: Bool {
+        for window in NSApp.orderedWindows where window.isVisible && !window.isMiniaturized {
+            guard let controller = window.windowController else { continue }
+            let name = String(describing: type(of: controller))
+            if name.contains("MPR") || name.contains("CPR") { return true }
+            if Self.place(of: window) != nil { return false }
+        }
+        return false
+    }
+
     var isDatabaseInFront: Bool {
         guard let front = NSApp.mainWindow ?? NSApp.keyWindow else { return false }
         return front.windowController.map { String(describing: type(of: $0)) }?.contains("Browser") ?? false

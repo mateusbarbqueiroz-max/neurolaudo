@@ -5,56 +5,104 @@ import IsiXPluginKit
 
 @MainActor enum MeasureCommand {
     static let lesionPrefix = "Lesão "
+    /// Uma curvatura da coluna medida pelo ângulo de Cobb.
+    static let curvePrefix = "Curvatura "
     static let nascetNames = ["Estenose (menor luz)", "Carótida distal"]
     static let hematomaNames = ["Hematoma A", "Hematoma B", "Hematoma C"]
+    static let callosalAngleName = "Ângulo caloso"
+    /// O IsiX numera os ângulos ("Ângulo 1"); sem número, é um que o complemento já mediu.
+    static let plainAngleName = "Ângulo"
 
-    /// O nome é de uma linha que um comando do complemento já usou?
+    /// O nome é de uma marca que um comando do complemento já usou?
     static func isLabelled(_ name: String) -> Bool {
-        ViewerMeasures.otherMeasureNames.contains(name) || nascetNames.contains(name) || hematomaNames.contains(name)
-            || name.hasPrefix(lesionPrefix)
+        ViewerMeasures.isOtherMeasure(name) || nascetNames.contains(name) || hematomaNames.contains(name) || name.hasPrefix(lesionPrefix)
+            || isAngleName(name)
     }
 
-    /// Mede o que está desenhado no corte da frente. Valem primeiro as linhas novas; sem nenhuma, refaz a medida já rotulada.
-    /// `lesionNumber`: o número da próxima lesão deste exame.
-    static func run(front: IsiXViewer, viewers: [IsiXViewer], reconstructions: [IsiXMPRWindow], lesionNumber: Int) throws -> MeasureOutcome {
-        let all = try ViewerMeasures.lines(in: front)
-        let points = try ViewerMeasures.points(in: front)
-        let fresh = all.filter { !isLabelled($0.roi.name) }
-        let freshPoints = points.filter { !isLabelled($0.roi.name) }
-        if fresh.isEmpty, let known = all.first(where: { isLabelled($0.roi.name) }) {
-            var outcome = try again(known.roi.name, front: front, viewers: viewers, reconstructions: reconstructions)
+    /// O nome que o complemento dá a um ângulo?
+    static func isAngleName(_ name: String) -> Bool {
+        name == callosalAngleName || name == plainAngleName || name.hasPrefix(curvePrefix)
+    }
+
+    /// O que uma medida precisa saber do que está aberto.
+    @MainActor struct Scene {
+        /// A janela de série mais à frente, as do mesmo exame (com ela) e as de MPR.
+        var front: IsiXViewer
+        var viewers: [IsiXViewer]
+        var reconstructions: [IsiXMPRWindow]
+        /// A janela ativa é um MPR; a da série está atrás.
+        var isReconstructionInFront = false
+        /// O número da próxima lesão e o da próxima curvatura deste exame.
+        var nextLesion = 1
+        var nextCurve = 1
+        /// As regiões do exame; só é chamada quando a medida depende disso.
+        var regions: @MainActor () -> [StudyRegion] = { [] }
+
+        /// As imagens da janela ativa e, à parte, as outras à mostra do mesmo exame.
+        func images() throws -> (active: [Drawing], others: [Drawing]) {
+            let planes = ViewerMeasures.drawings(in: reconstructions, from: viewers)
+            let beside = viewers.filter { $0.id != front.id }.compactMap { try? ViewerMeasures.drawing(in: $0) }
+            let here = [try ViewerMeasures.drawing(in: front)]
+            return isReconstructionInFront && !planes.isEmpty ? (planes, here + beside) : (here, beside + planes)
+        }
+    }
+
+    /// Mede o que está desenhado na janela ativa: o que há de novo nela ou, sem nada novo, a medida já rotulada, que se refaz.
+    /// Sem nada nela, vale o que há de novo em outra janela do exame, no MPR ou no corte de onde se rolou.
+    static func run(_ scene: Scene) throws -> MeasureOutcome {
+        let (active, others) = try scene.images()
+        if let outcome = try new(in: active, others: others, isActive: true, scene) { return outcome }
+        let known = active.flatMap { $0.lines.map(\.roi) + $0.angles.map(\.roi) }.filter { isLabelled($0.name) }
+        if let mark = known.first(where: \.isSelected) ?? known.first {
+            var outcome = try again(mark, active, scene)
             outcome.isKnownMark = true
             return outcome
         }
-        // Selecionar duas ou mais linhas, sem ser todas, é escolher. (A última desenhada fica selecionada sozinha.)
-        let selected = fresh.filter(\.roi.isSelected)
-        let chosen = selected.count >= 2 && selected.count < fresh.count ? selected : fresh
-        let plane = try plane(of: front)
-        guard !chosen.isEmpty else {
-            // Nada no corte da frente: talvez as linhas estejam no MPR, em outra janela do exame ou no corte de onde se rolou.
-            var pieces = freshLines(in: viewers, reconstructions: reconstructions)
-            if pieces.isEmpty { pieces = freshLinesOffScreen(in: front) }
-            if (1...3).contains(pieces.count) { return try lesion(pieces, number: lesionNumber) }
-            throw PluginFailure("Desenhe a medida (tecla L e arraste) e aperte G de novo. Uma linha ou duas: tamanho de lesão. "
-                + "Linha média e um ponto no septo: desvio. Cornos frontais e crânio: Evans.")
+        if let outcome = try new(in: others, others: [], isActive: false, scene)
+            ?? new(in: offScreen(scene.front), others: [], isActive: false, scene) { return outcome }
+        throw PluginFailure("Desenhe a medida (tecla L e arraste) e aperte G de novo. Uma linha ou duas: tamanho de lesão. " + (isSpine(scene)
+            ? "Uma linha em cada platô, no coronal ou no sagital, ou a ferramenta Ângulo de Cobb: Cobb."
+            : "Linha média e um ponto no septo: desvio. Cornos frontais e crânio: Evans. Ferramenta Ângulo (tecla A) no coronal: ângulo caloso."))
+    }
+
+    private static func isSpine(_ scene: Scene) -> Bool { scene.regions().contains(.spine) }
+
+    /// A medida das marcas que ainda não têm nome nestas imagens; `nil` se não há nenhuma. Fora da janela ativa, o que não se
+    /// reconhece também é `nil`: não é o que o usuário está olhando.
+    private static func new(in images: [Drawing], others: [Drawing], isActive: Bool, _ scene: Scene) throws -> MeasureOutcome? {
+        let lines = newLines(in: images)
+        // Um ângulo e uma linha por medir: primeiro o que se desenhou por último, que o IsiX deixa selecionado.
+        let angles = images.flatMap { image in image.angles.filter { !isLabelled($0.roi.name) }.map { (mark: $0, image: image) } }
+        let isLineLast = lines.contains { $0.line.roi.isSelected }
+        if let last = angles.last(where: { $0.mark.roi.isSelected }) ?? (isLineLast ? nil : angles.last) {
+            return try angle(last.mark, in: last.image, among: images + others, scene)
         }
-        switch MeasureGuess.of(chosen.map(\.segment), points: freshPoints.count, plane: plane) {
-        case .midline?: return try ViewerMeasures.midlineShift(in: front, lines: chosen, marks: freshPoints)
-        case .evans?: return try ViewerMeasures.evans(in: front, lines: chosen)
-        case .callosal?: return try ViewerMeasures.callosalIndex(in: front, lines: chosen)
+        guard let first = lines.first else { return nil }
+        guard lines.allSatisfy({ $0.isBeside(first) }), let image = images.first(where: { $0.window == first.window && $0.cut == first.cut }) else {
+            // Linhas em mais de uma imagem são os diâmetros de uma lesão.
+            return lines.count <= 3 ? try lesion(ViewerMeasures.sameCutFirst(lines), number: scene.nextLesion) : nil
+        }
+        // Selecionar duas ou mais linhas, sem ser todas, é escolher. (A última desenhada fica selecionada sozinha.)
+        let selected = lines.filter(\.line.roi.isSelected)
+        let chosen = selected.count >= 2 && selected.count < lines.count ? selected : lines
+        let points = image.points.filter { !isLabelled($0.roi.name) }
+        switch MeasureGuess.of(chosen.map(\.line.segment), points: points.count, plane: image.plane, isSpine: chosen.count == 2 && isSpine(scene)) {
+        case .midline?: return try ViewerMeasures.midlineShift(chosen.map(\.line), marks: points, in: image.viewer)
+        case .evans?: return try ViewerMeasures.evans(chosen.map(\.line), in: image.viewer)
+        case .callosal?: return try ViewerMeasures.callosalIndex(chosen.map(\.line), in: image.viewer)
+        case .cobb?: return try cobb(chosen, number: scene.nextCurve, scene)
         case .lesion?:
-            var pieces = chosen.map { piece($0, viewer: front) }
+            var pieces = chosen
             // Três diâmetros: dois em um corte e um em outro plano (outra janela do exame ou o MPR), com qualquer deles na frente.
             if pieces.count < 3 {
-                let others = freshLines(in: viewers.filter { $0.id != front.id }, reconstructions: reconstructions)
-                    .filter { other in !pieces.contains { ViewerMeasures.isSame($0, other) } }
-                let isCrossed = others.count == 2 && others[0].window == others[1].window && others[0].cut == others[1].cut
-                if pieces.count == 2, others.count == 1 { pieces = longestFirst(pieces) + others }
-                if pieces.count == 1, isCrossed { pieces = longestFirst(others) + pieces }
+                let rest = newLines(in: others).filter { other in !pieces.contains { ViewerMeasures.isSame($0, other) } }
+                if pieces.count == 2, rest.count == 1 { pieces = longestFirst(pieces) + rest }
+                if pieces.count == 1, rest.count == 2, rest[0].isBeside(rest[1]) { pieces = longestFirst(rest) + pieces }
             }
-            return try lesion(pieces, number: lesionNumber)
+            return try lesion(pieces, number: scene.nextLesion)
         case nil:
-            throw PluginFailure("Não reconheci esta medida: \(describe(lines: chosen.count, points: freshPoints.count)) neste corte. "
+            guard isActive else { return nil }
+            throw PluginFailure("Não reconheci esta medida: \(describe(lines: chosen.count, points: points.count)) neste corte. "
                 + "Use a letra da medida: N e depois M (linha média), I (Evans), H (hematoma), C (corpo caloso) ou S (estenose).")
         }
     }
@@ -64,90 +112,182 @@ import IsiXPluginKit
         return points == 0 ? first : first + (points == 1 ? " e um ponto" : " e \(points) pontos")
     }
 
-    static func plane(of viewer: IsiXViewer) throws -> ImagePlane? {
-        let g = try viewer.geometry()
-        return ImagePlane.of(row: Vec3(g.rowDirection), column: Vec3(g.columnDirection))
+    /// Refaz a medida de uma marca que já tem nome.
+    private static func again(_ mark: IsiXROI, _ images: [Drawing], _ scene: Scene) throws -> MeasureOutcome {
+        let name = mark.name
+        if nascetNames.contains(name) { return try stenosis(scene) }
+        if hematomaNames.contains(name) { return try ViewerMeasures.hematoma(in: scene.viewers, reconstructions: scene.reconstructions) }
+        if name.hasPrefix(lesionPrefix), let number = Int(name.dropFirst(lesionPrefix.count)) {
+            return try lesion(labelledLines(name, scene), number: number)
+        }
+        for image in images {
+            guard let known = image.angles.first(where: { $0.roi.id == mark.id }) else { continue }
+            let guess: AngleGuess = name == callosalAngleName ? .callosal : (name == plainAngleName ? .other : .cobb)
+            return try angle(known, in: image, as: guess, scene)
+        }
+        if name.hasPrefix(curvePrefix), let number = Int(name.dropFirst(curvePrefix.count)) {
+            return try cobb(labelledLines(name, scene), number: number, scene)
+        }
+        guard let image = images.first(where: { $0.lines.contains { $0.roi.id == mark.id } }) else { throw MeasureError.degenerate }
+        if ViewerMeasures.evansNames.contains(name) { return try ViewerMeasures.evans(image.lines, in: image.viewer) }
+        if ViewerMeasures.callosalNames.contains(name) { return try ViewerMeasures.callosalIndex(image.lines, in: image.viewer) }
+        return try ViewerMeasures.midlineShift(image.lines, marks: image.points, in: image.viewer)
     }
 
-    /// Refaz a medida cujas linhas já têm nome.
-    private static func again(_ name: String, front: IsiXViewer, viewers: [IsiXViewer],
-                              reconstructions: [IsiXMPRWindow]) throws -> MeasureOutcome {
-        if nascetNames.contains(name) { return try stenosis(front: front, viewers: viewers) }
-        if hematomaNames.contains(name) { return try ViewerMeasures.hematoma(in: viewers, reconstructions: reconstructions) }
-        if name.hasPrefix(lesionPrefix), let number = Int(name.dropFirst(lesionPrefix.count)) {
-            return try lesion(labelledLines(name, in: viewers), number: number)
+    // MARK: uma medida pedida pela letra dela
+
+    static func evans(_ scene: Scene) throws -> MeasureOutcome {
+        try asked(scene) { try ViewerMeasures.evans($0.lines, in: $0.viewer) }
+    }
+
+    static func midline(_ scene: Scene) throws -> MeasureOutcome {
+        try asked(scene) { try ViewerMeasures.midlineShift($0.lines, marks: $0.points, in: $0.viewer) }
+    }
+
+    /// O índice (quatro linhas no sagital médio) ou o ângulo (ferramenta Ângulo, no coronal), pelo que estiver desenhado.
+    static func corpusCallosum(_ scene: Scene) throws -> MeasureOutcome {
+        try asked(scene) { image in
+            if image.lines.count < 4, let mark = image.angles.last(where: \.roi.isSelected) ?? image.angles.last {
+                return try angle(mark, in: image, as: .callosal, scene)
+            }
+            return try ViewerMeasures.callosalIndex(image.lines, in: image.viewer)
         }
-        if ["Cornos frontais", "Crânio (interno)"].contains(name) { return try ViewerMeasures.evans(in: front) }
-        if ["Corpo caloso (AP)", "Espessura"].contains(name) { return try ViewerMeasures.callosalIndex(in: front) }
-        return try ViewerMeasures.midlineShift(in: front)
+    }
+
+    /// Mede na janela ativa; sem nada desenhado nela, na primeira das outras que servir.
+    private static func asked(_ scene: Scene, _ measure: (Drawing) throws -> MeasureOutcome) throws -> MeasureOutcome {
+        let (active, others) = try scene.images()
+        let drawn = active.contains { !$0.isEmpty } ? active : others
+        var problem: Error?
+        for image in drawn where !image.isEmpty {
+            do { return try measure(image) } catch { problem = problem ?? error }
+        }
+        if let problem { throw problem }
+        return try measure(active[0])
+    }
+
+    // MARK: ângulos
+
+    private static func angle(_ mark: MeasuredAngle, in image: Drawing, among images: [Drawing] = [], as known: AngleGuess? = nil,
+                              _ scene: Scene) throws -> MeasureOutcome {
+        guard let opening = Geometry.opening(mark.first, mark.second), let acute = Geometry.acuteAngle(mark.first, mark.second) else {
+            throw MeasureError.degenerate
+        }
+        // A mesma série em duas janelas mostra a mesma marca duas vezes: as duas ficam com o nome.
+        func label(_ name: String) {
+            ViewerMeasures.rename(mark.roi, to: name, in: image.viewer)
+            for other in images {
+                for twin in other.angles where twin.roi.id != mark.roi.id && ViewerMeasures.isSameLine(twin.first, mark.first)
+                    && ViewerMeasures.isSameLine(twin.second, mark.second) { ViewerMeasures.rename(twin.roi, to: name, in: other.viewer) }
+            }
+        }
+        switch known ?? AngleGuess.of(isTwoLines: mark.isTwoLines, degrees: opening, plane: image.plane, regions: scene.regions()) {
+        case .callosal:
+            let result = CallosalAngleResult(angleDegrees: opening, tiltDegrees: image.tiltFromCoronal), styled = ClinicPhrases.callosalAngle(result)
+            label(callosalAngleName)
+            return MeasureOutcome(title: callosalAngleName, text: [result.summary, result.warning].compactMap { $0 }.joined(separator: "\n"),
+                                  entry: ReportEntry(kind: .callosalAngle, sentence: styled[.sabin] ?? result.summary, warning: result.warning,
+                                                     styled: styled, value: result.value))
+        case .cobb:
+            let number = mark.roi.name.hasPrefix(curvePrefix) ? Int(mark.roi.name.dropFirst(curvePrefix.count)) ?? scene.nextCurve : scene.nextCurve
+            label(curvePrefix + "\(number)")
+            return cobb(degrees: acute, number: number, scene)
+        case .other:
+            // Nenhuma frase: o complemento não sabe de que é o ângulo.
+            let value = Fmt.degrees(mark.isTwoLines ? acute : opening)
+            label(plainAngleName)
+            return MeasureOutcome(title: plainAngleName, text: mark.isTwoLines ? "\(value) (do outro lado, \(Fmt.degrees(180 - acute)))" : value,
+                                  copyText: value)
+        }
+    }
+
+    /// Cobb com uma linha em cada platô.
+    private static func cobb(_ lines: [ViewerMeasures.HematomaLine], number: Int, _ scene: Scene) throws -> MeasureOutcome {
+        guard lines.count == 2 else { throw MeasureError.needsTwoLines(found: lines.count) }
+        guard let degrees = Geometry.acuteAngle(lines[0].line.segment, lines[1].line.segment) else { throw MeasureError.degenerate }
+        for item in lines { ViewerMeasures.rename(item.line.roi, to: curvePrefix + "\(number)", in: item.viewer) }
+        return cobb(degrees: degrees, number: number, scene)
+    }
+
+    /// Copia só "32°", para pôr no meio da frase ditada, em que o usuário diz os níveis.
+    private static func cobb(degrees: Double, number: Int, _ scene: Scene) -> MeasureOutcome {
+        let value = Fmt.degrees(degrees), modality = (try? scene.front.series().modality)?.uppercased() ?? ""
+        let note = ["CT", "MR"].contains(modality) ? "\nMedido deitado: em pé, a curvatura costuma ser maior." : ""
+        return MeasureOutcome(title: number > 1 ? "Ângulo de Cobb, curvatura \(number)" : "Ângulo de Cobb", text: value + note, copyText: value,
+                              entry: ReportEntry(kind: .cobb, sentence: "Ângulo de Cobb de \(value).", styled: ClinicPhrases.cobb(value),
+                                                 number: number, numbered: ClinicPhrases.cobb(value, number: number), value: value))
     }
 
     // MARK: lesão
 
-    private static func piece(_ line: MeasuredLine, viewer: IsiXViewer) -> ViewerMeasures.HematomaLine {
-        ViewerMeasures.HematomaLine(line: line, viewer: viewer, window: viewer.id.rawValue, cut: "\(line.roi.phase)/\(line.roi.slice)")
+    private static func piece(_ line: MeasuredLine, in image: Drawing) -> ViewerMeasures.HematomaLine {
+        ViewerMeasures.HematomaLine(line: line, viewer: image.viewer, window: image.window, cut: image.cut)
     }
 
-    /// As linhas ainda sem nome dos cortes à mostra e dos planos do MPR, cada uma uma vez.
-    private static func freshLines(in viewers: [IsiXViewer], reconstructions: [IsiXMPRWindow]) -> [ViewerMeasures.HematomaLine] {
+    /// As linhas ainda sem nome destas imagens, cada uma uma vez.
+    private static func newLines(in images: [Drawing]) -> [ViewerMeasures.HematomaLine] {
         var found: [ViewerMeasures.HematomaLine] = []
-        for viewer in viewers {
-            for line in (try? ViewerMeasures.lines(in: viewer)) ?? [] where !isLabelled(line.roi.name) {
-                let item = piece(line, viewer: viewer)
+        for image in images {
+            for line in image.lines where !isLabelled(line.roi.name) {
+                let item = piece(line, in: image)
                 if !found.contains(where: { ViewerMeasures.isSame($0, item) }) { found.append(item) }
             }
-        }
-        for item in ViewerMeasures.reconstructionLines(in: reconstructions, from: viewers).lines
-        where !isLabelled(item.line.roi.name) && !found.contains(where: { ViewerMeasures.isSame($0, item) }) {
-            found.append(item)
         }
         return found
     }
 
-    /// As linhas sem nome de um corte que não está à mostra, se só um corte da série as tem.
-    private static func freshLinesOffScreen(in viewer: IsiXViewer) -> [ViewerMeasures.HematomaLine] {
-        var bySlice: [Int: [ViewerMeasures.HematomaLine]] = [:]
-        for slice in 0..<((try? viewer.series().sliceCount) ?? 0) {
-            let fresh = ((try? ViewerMeasures.lines(in: viewer, slice: slice)) ?? []).filter { !isLabelled($0.roi.name) }
-            if !fresh.isEmpty { bySlice[slice] = fresh.map { piece($0, viewer: viewer) } }
+    /// Um corte que não está à mostra, se só ele, na série, tem marcas ainda sem nome.
+    private static func offScreen(_ viewer: IsiXViewer) -> [Drawing] {
+        var found: [Drawing] = []
+        for slice in 0..<((try? viewer.series().sliceCount) ?? 0) where (try? viewer.rois(slice: slice))?.isEmpty == false {
+            guard let image = try? ViewerMeasures.drawing(in: viewer, slice: slice),
+                  (image.lines.map(\.roi) + image.angles.map(\.roi)).contains(where: { !isLabelled($0.name) }) else { continue }
+            found.append(image)
         }
-        return bySlice.count == 1 ? bySlice.values.first ?? [] : []
+        return found.count == 1 ? found : []
     }
 
     private static func longestFirst(_ pieces: [ViewerMeasures.HematomaLine]) -> [ViewerMeasures.HematomaLine] {
         pieces.sorted { $0.line.segment.lengthMM > $1.line.segment.lengthMM }
     }
 
-    /// Os números das lesões marcadas nas séries abertas do exame.
-    static func lesionNumbers(in viewers: [IsiXViewer]) -> Set<Int> {
-        var found: Set<Int> = []
+    /// Os números das lesões e das curvaturas marcadas nas séries abertas do exame.
+    static func numbersInUse(in viewers: [IsiXViewer]) -> (lesions: Set<Int>, curves: Set<Int>) {
+        var lesions: Set<Int> = [], curves: Set<Int> = []
         for viewer in viewers {
             for slice in 0..<((try? viewer.series().sliceCount) ?? 0) {
-                for roi in (try? viewer.rois(slice: slice)) ?? [] where roi.name.hasPrefix(lesionPrefix) {
-                    if let number = Int(roi.name.dropFirst(lesionPrefix.count)) { found.insert(number) }
+                for roi in (try? viewer.rois(slice: slice)) ?? [] {
+                    if roi.name.hasPrefix(lesionPrefix), let number = Int(roi.name.dropFirst(lesionPrefix.count)) { lesions.insert(number) }
+                    if roi.name.hasPrefix(curvePrefix), let number = Int(roi.name.dropFirst(curvePrefix.count)) { curves.insert(number) }
                 }
             }
         }
+        return (lesions, curves)
+    }
+
+    /// As linhas de todos os cortes do exame aberto e as dos planos à mostra no MPR que respondem a `isWanted`, cada uma uma vez.
+    private static func everyLine(_ scene: Scene, where isWanted: (String) -> Bool) -> [ViewerMeasures.HematomaLine] {
+        var found: [ViewerMeasures.HematomaLine] = []
+        func add(_ item: ViewerMeasures.HematomaLine) {
+            if isWanted(item.line.roi.name), !found.contains(where: { ViewerMeasures.isSame($0, item) }) { found.append(item) }
+        }
+        for viewer in scene.viewers {
+            for slice in 0..<((try? viewer.series().sliceCount) ?? 0) {
+                for line in (try? ViewerMeasures.lines(in: viewer, slice: slice)) ?? [] {
+                    add(ViewerMeasures.HematomaLine(line: line, viewer: viewer, window: viewer.id.rawValue, cut: "\(line.roi.phase)/\(line.roi.slice)"))
+                }
+            }
+        }
+        for image in ViewerMeasures.drawings(in: scene.reconstructions, from: scene.viewers) { image.lines.forEach { add(piece($0, in: image)) } }
         return found
     }
 
-    private static func labelledLines(_ name: String, in viewers: [IsiXViewer]) -> [ViewerMeasures.HematomaLine] {
-        var found: [ViewerMeasures.HematomaLine] = []
-        for viewer in viewers {
-            for slice in 0..<((try? viewer.series().sliceCount) ?? 0) {
-                for line in (try? ViewerMeasures.lines(in: viewer, slice: slice)) ?? [] where line.roi.name == name {
-                    let item = piece(line, viewer: viewer)
-                    if !found.contains(where: { ViewerMeasures.isSame($0, item) }) { found.append(item) }
-                }
-            }
-        }
-        return found
-    }
+    private static func labelledLines(_ name: String, _ scene: Scene) -> [ViewerMeasures.HematomaLine] { everyLine(scene) { $0 == name } }
 
     /// Copia só "2,3 x 1,8 cm", para pôr no meio da frase ditada; a frase inteira vai para o texto do exame.
     private static func lesion(_ pieces: [ViewerMeasures.HematomaLine], number: Int) throws -> MeasureOutcome {
         let result = try LesionResult(segments: pieces.map(\.line.segment))
-        for item in pieces { if let viewer = item.viewer { ViewerMeasures.rename(item.line.roi, to: lesionPrefix + "\(number)", in: viewer) } }
+        for item in pieces { ViewerMeasures.rename(item.line.roi, to: lesionPrefix + "\(number)", in: item.viewer) }
         var text = result.fragment
         if let volume = result.volumeML { text += "\nVolume estimado (A x B x C x 0,52): \(Fmt.number(volume, decimals: 1)) mL. Se for hematoma, N e depois H." }
         if let warning = result.warning { text += "\n" + warning }
@@ -161,23 +301,10 @@ import IsiXPluginKit
 
     // MARK: estenose da carótida
 
-    /// Duas linhas sem outro nome, em qualquer corte do exame aberto: a menor é a luz na estenose; a maior, a carótida
-    /// distal. Com outras linhas por perto, valem as duas selecionadas ou as duas já com o nome da medida.
-    static func stenosis(front: IsiXViewer, viewers: [IsiXViewer]) throws -> MeasureOutcome {
-        var fresh: [ViewerMeasures.HematomaLine] = []
-        var named: [ViewerMeasures.HematomaLine] = []
-        for viewer in viewers {
-            for slice in 0..<((try? viewer.series().sliceCount) ?? 0) {
-                for line in (try? ViewerMeasures.lines(in: viewer, slice: slice)) ?? [] {
-                    let item = piece(line, viewer: viewer)
-                    if nascetNames.contains(line.roi.name) {
-                        if !named.contains(where: { ViewerMeasures.isSame($0, item) }) { named.append(item) }
-                    } else if !isLabelled(line.roi.name), !fresh.contains(where: { ViewerMeasures.isSame($0, item) }) {
-                        fresh.append(item)
-                    }
-                }
-            }
-        }
+    /// Duas linhas sem outro nome, em qualquer corte do exame aberto ou no MPR: a menor é a luz na estenose; a maior, a
+    /// carótida distal. Com outras linhas por perto, valem as duas selecionadas ou as duas já com o nome da medida.
+    static func stenosis(_ scene: Scene) throws -> MeasureOutcome {
+        let fresh = everyLine(scene) { !isLabelled($0) }, named = everyLine(scene, where: nascetNames.contains)
         let selected = fresh.filter { $0.line.roi.isSelected }
         guard let pair = [selected, fresh, named].first(where: { $0.count == 2 }) else {
             throw PluginFailure("NASCET precisa de duas linhas neste exame: a menor luz na estenose e a carótida interna distal normal, "
@@ -185,7 +312,7 @@ import IsiXPluginKit
         }
         let result = try NascetResult(pair[0].line.segment, pair[1].line.segment)
         let byLength = pair.sorted { $0.line.segment.lengthMM < $1.line.segment.lengthMM }
-        for (item, name) in zip(byLength, nascetNames) { if let viewer = item.viewer { ViewerMeasures.rename(item.line.roi, to: name, in: viewer) } }
+        for (item, name) in zip(byLength, nascetNames) { ViewerMeasures.rename(item.line.roi, to: name, in: item.viewer) }
         let sentences = result.sentences()
         return MeasureOutcome(title: "Estenose carotídea (NASCET)", text: result.summary,
                               entry: ReportEntry(kind: .nascet, sentence: sentences[.dfStar] ?? "",

@@ -5,10 +5,10 @@ import Foundation
 
 /// O que as linhas de um corte devem ser. Só os casos claros: na dúvida, `nil`, e o usuário escolhe.
 enum MeasureGuess: Equatable, Sendable {
-    case midline, evans, callosal, lesion
+    case midline, evans, callosal, lesion, cobb
 
-    /// `lines` e `points`: o que há no corte da frente, em coordenadas do paciente.
-    static func of(_ lines: [Segment], points: Int, plane: ImagePlane?) -> MeasureGuess? {
+    /// `lines` e `points`: o que há em uma imagem, em coordenadas do paciente. `isSpine`: o exame inclui a coluna.
+    static func of(_ lines: [Segment], points: Int, plane: ImagePlane?, isSpine: Bool = false) -> MeasureGuess? {
         let byLength = lines.sorted { $0.lengthMM > $1.lengthMM }
         guard let longest = byLength.first, longest.lengthMM > 1e-6 else { return nil }
         if points == 1 { return lines.count == 1 ? .midline : nil }
@@ -20,6 +20,7 @@ enum MeasureGuess: Equatable, Sendable {
         case 2:
             let shorter = byLength[1]
             let angle = Geometry.acuteAngle(longest, shorter) ?? 0
+            if isSpine, plane == .coronal || plane == .sagittal, areEndplates(longest, shorter, angle: angle) { return .cobb }
             let direction = longest.end - longest.start
             let isTransverse = abs(direction.x) >= 0.85 * longest.lengthMM
             let isAnteroposterior = abs(direction.y) >= 0.85 * longest.lengthMM
@@ -38,6 +39,29 @@ enum MeasureGuess: Equatable, Sendable {
         default:
             return nil
         }
+    }
+
+    /// Uma linha em cada platô: mais deitadas que em pé, do tamanho de um corpo vertebral ou maiores, e separadas. Os diâmetros de uma
+    /// lesão se cruzam, perto de 90°; as linhas dos platôs só se cruzam se prolongadas, e em um ângulo menor.
+    private static func areEndplates(_ first: Segment, _ second: Segment, angle: Double) -> Bool {
+        let isLying = [first, second].allSatisfy { line in
+            line.lengthMM >= 15 && abs(line.end.z - line.start.z) <= 0.87 * line.lengthMM
+        }
+        return isLying && (Geometry.gap(first, second) >= 5 || angle < 45)
+    }
+}
+
+/// O que é um ângulo desenhado com as ferramentas do IsiX: Ângulo (três pontos) ou Ângulo de Cobb (duas linhas).
+enum AngleGuess: Equatable, Sendable {
+    /// `other`: só o número, sem dizer de quê.
+    case callosal, cobb, other
+
+    static func of(isTwoLines: Bool, degrees: Double, plane: ImagePlane?, regions: [StudyRegion]) -> AngleGuess {
+        let isHead = regions.contains(.brain), isSpine = regions.contains(.spine)
+        if plane == .coronal, isHead, !(isTwoLines && isSpine) { return .callosal }
+        if isTwoLines { return isHead && !isSpine ? .other : .cobb }
+        // Três pontos no coronal da coluna: as linhas dos platôs prolongadas até se cruzarem. No sagital há outros ângulos.
+        return isSpine && plane == .coronal && degrees < 90 ? .cobb : .other
     }
 }
 

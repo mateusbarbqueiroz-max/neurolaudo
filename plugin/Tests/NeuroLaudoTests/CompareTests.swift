@@ -279,6 +279,20 @@ final class CompareTests: XCTestCase {
         }
     }
 
+    func testCallosalAngleOfBothExams() throws {
+        try onMain { h in
+        let pair = try openPair(h)
+        for viewer in [pair.now, pair.before] { viewer.stubGeometry = Harness.coronalGeometry }
+        h.addAngle(pair.now, [(110, 60), (140, 100), (170, 60)], slice: try pair.now.currentPosition().slice)
+        h.addAngle(pair.before, [(100, 70), (140, 100), (180, 70)], slice: try pair.before.currentPosition().slice)
+        for front in [pair.now, pair.before] {
+            XCTAssertTrue(h.context.stubPress("g", viewer: front))
+            XCTAssertEqual(h.presenter.copied.last,
+                           "Sistema ventricular: ângulo caloso de 74° (reduzido, abaixo de 90°). No exame de 28/10/1970: 106°.")
+        }
+        }
+    }
+
     func testEvansOfBothExams() throws {
         try onMain { h in
         let pair = try openPair(h)

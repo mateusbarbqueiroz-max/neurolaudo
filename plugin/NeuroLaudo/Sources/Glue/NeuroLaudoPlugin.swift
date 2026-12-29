@@ -240,14 +240,14 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
 
         // Medidas e texto para o laudo.
         try add(Command.measure, "Medir (reconhece a medida desenhada)", .roiTools, to: context) { try $0.measure($1, $2) }
-        try add(Command.evans, "Índice de Evans", .roiTools, to: context) {
-            try $0.measured($1, $2) { front, _, _ in try ViewerMeasures.evans(in: front) }
+        try add(Command.evans, "Índice de Evans", .roiTools, to: context) { plugin, viewer, window in
+            try plugin.measured(viewer, window) { front, viewers, _ in try MeasureCommand.evans(plugin.measureScene(front, viewers)) }
         }
-        try add(Command.callosal, "Índice do corpo caloso", .roiTools, to: context) {
-            try $0.measured($1, $2) { front, _, _ in try ViewerMeasures.callosalIndex(in: front) }
+        try add(Command.callosal, "Corpo caloso (índice ou ângulo)", .roiTools, to: context) { plugin, viewer, window in
+            try plugin.measured(viewer, window) { front, viewers, _ in try MeasureCommand.corpusCallosum(plugin.measureScene(front, viewers)) }
         }
-        try add(Command.midline, "Desvio da linha média", .roiTools, to: context) {
-            try $0.measured($1, $2) { front, _, _ in try ViewerMeasures.midlineShift(in: front) }
+        try add(Command.midline, "Desvio da linha média", .roiTools, to: context) { plugin, viewer, window in
+            try plugin.measured(viewer, window) { front, viewers, _ in try MeasureCommand.midline(plugin.measureScene(front, viewers)) }
         }
         try add(Command.hematoma, "Volume de hematoma (A x B x C x 0,52)", .roiTools, to: context) { try $0.hematoma($1, $2) }
         try add(Command.stenosis, "Estenose carotídea (NASCET)", .roiTools, to: context) { try $0.stenosis($1, $2) }

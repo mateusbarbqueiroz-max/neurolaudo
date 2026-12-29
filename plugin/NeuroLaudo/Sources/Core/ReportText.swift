@@ -9,18 +9,20 @@ import Foundation
 struct ReportEntry: Equatable, Sendable {
     /// A ordem dos tipos é a ordem das frases no texto.
     enum Kind: Int, CaseIterable, Comparable, Sendable {
-        case midline, hematoma, lesion, aspects, evans, callosal, fazekas, gca, koedam, mta, volumetry, lesions, nascet
+        case cobb, midline, hematoma, lesion, aspects, evans, callosalAngle, callosal, fazekas, gca, koedam, mta, volumetry, lesions, nascet
 
         static func < (lhs: Kind, rhs: Kind) -> Bool { lhs.rawValue < rhs.rawValue }
 
         /// Nome curto, para o painel.
         var label: String {
             switch self {
+            case .cobb: return "Cobb"
             case .midline: return "Linha média"
             case .hematoma: return "Hematoma"
             case .lesion: return "Lesão"
             case .aspects: return "ASPECTS"
             case .evans: return "Evans"
+            case .callosalAngle: return "Ângulo caloso"
             case .callosal: return "Corpo caloso"
             case .fazekas: return "Fazekas"
             case .gca: return "GCA"
