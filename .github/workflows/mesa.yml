@@ -10,16 +10,19 @@ on:
       exames:
         description: "exames a gerar (vazio: todos)"
         default: ""
+      maquina:
+        description: "tipo de Mac: xcode-27 (macOS 27, às vezes sem vaga por horas) ou macos-26"
+        default: "xcode-27"
 
 permissions:
   contents: write
 
 concurrency:
-  group: mesa
+  group: mesa-${{ inputs.maquina }}
 
 jobs:
   mesa:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.maquina }}
     timeout-minutes: 170
     env:
       GH_TOKEN: ${{ github.token }}
