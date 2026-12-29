@@ -114,6 +114,14 @@ import AppKit
         return Transfer(isRunning: Self.runningPhases.contains(Int(phase)), expected: Int(expected))
     }
 
+    /// A janela da busca automática existe (o usuário a abriu, ou o IsiX a religou ao abrir) e uma das buscas traz exames.
+    var fetchesAlone: Bool {
+        let current = NSSelectorFromString("currentAutoQueryController")
+        guard let type = NSClassFromString("QueryController") as? NSObject.Type, type.responds(to: current),
+              type.perform(current)?.takeUnretainedValue() != nil else { return false }
+        return AutomaticFetch.brings(UserDefaults.standard.array(forKey: AutomaticFetch.settingsKey))
+    }
+
     func watchTransfers(_ handler: (@MainActor @Sendable (String) -> Void)?) {
         NotificationCenter.default.removeObserver(self, name: Self.transferChange, object: nil)
         onTransfer = handler

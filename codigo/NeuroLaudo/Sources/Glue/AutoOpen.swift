@@ -4,7 +4,8 @@
 //    protocolo reconhece o exame, o complemento abre as outras séries dele.
 //  • Exame ainda chegando do PACS: o complemento espera ele acabar de chegar. A quem já começou a ler (rolou uma série,
 //    usou um comando), só avisa, sem mexer nas janelas.
-//  • Exame que chega sem ninguém pedir: abre só se não há nada na tela.
+//  • Exame que chega sem ninguém pedir: abre só se não há nada na tela, e fica na lista se o IsiX está buscando exames
+//    sozinho (Rede › Janela de consulta/recuperação automática): entre um laudo e o seguinte, a tela vazia é de quem lê.
 //
 //  O IsiX diz quantas imagens o PACS prometeu e se ainda está recebendo: com a transferência acabada e todas no banco de
 //  dados, o exame está completo. Sem essa informação (exame enviado por outro computador, por exemplo), o fim é o
@@ -46,6 +47,22 @@ import IsiXPluginKit
     func set(_ value: String, forKey key: String) { texts[key] = value }
 }
 
+/// As buscas automáticas do IsiX (Rede › Janela de consulta/recuperação automática), como ele as guarda nas preferências.
+enum AutomaticFetch {
+    static let settingsKey = "savedAutoDICOMQuerySettingsArray"
+
+    /// Alguma busca com intervalo marcado recupera o que encontra?
+    static func brings(_ saved: [Any]?) -> Bool {
+        (saved ?? []).contains { item in
+            guard let query = item as? [String: Any] else { return false }
+            return number(query["autoRetrieving"]) != 0 && number(query["autoRefreshQueryResults"]) != 0
+        }
+    }
+
+    /// O IsiX aceita o número guardado como texto.
+    private static func number(_ value: Any?) -> Int { (value as? NSNumber)?.intValue ?? Int(value as? String ?? "") ?? 0 }
+}
+
 @MainActor final class AutoOpen {
     static let settingsKey = "NeuroLaudoAbrirAoChegar"
     /// Uma transferência sem imagem nova por este tempo não vai acabar, diga o IsiX o que disser.
@@ -78,6 +95,8 @@ import IsiXPluginKit
 
     /// O que o IsiX sabe da transferência de um exame.
     var transfer: ((_ study: String) -> Transfer?)?
+    /// O IsiX está buscando exames sozinho: o que chega não foi pedido agora.
+    var fetchesAlone: (() -> Bool)?
     /// Antes de abrir séries: para o IsiX, as teclas do atalho deixam de estar apertadas.
     var releaseKeys: (() -> Void)?
 
@@ -223,6 +242,7 @@ import IsiXPluginKit
             PluginLog.note("exame completo\(isBeingRead ? ", já em leitura: as janelas ficam como estão" : "")")
             if isBeingRead { didArrange?(study, nil) } else { arrange(study) }
         } else if isAlone, !wasClosed, viewers.isEmpty {
+            if fetchesAlone?() == true { return PluginLog.note("exame da busca automática do IsiX: fica na lista") }
             open(study)
         }
     }
