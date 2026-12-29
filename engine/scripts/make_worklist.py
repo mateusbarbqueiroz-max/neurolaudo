@@ -3,6 +3,7 @@
 Uso: python engine/scripts/make_worklist.py pasta_saida [exame ...]
 Cada exame sai em uma pasta com o nome da chave em EXAMES. São fantomas: nenhum dado de paciente. Servem para
 testar protocolos de exibição, técnica do laudo e medidas; o contraste imita o de cada sequência, sem rigor.
+Os de GRANDES têm o tamanho de um exame de verdade (512 x 512, séries de centenas de cortes) e só saem se pedidos pelo nome.
 """
 from __future__ import annotations
 
@@ -85,8 +86,11 @@ def _cortes(vol, plano, passo):
     o = -(N - 1) / 2 * SP
     topo = (N - 1) / 2 * SP
     salto = max(1, round(passo / SP))
-    for i in range(8, N - 8, salto):
-        c = o + i * SP
+    # Um passo menor que o voxel repete o mesmo corte do volume em posições seguidas.
+    lugares = [(i, i * SP) for i in range(8, N - 8, salto)] if passo >= SP else \
+        [(int(d / SP + 1e-6), d) for d in np.arange(8 * SP, (N - 8) * SP, passo)]
+    for i, d in lugares:
+        c = o + d
         if plano == "ax":
             yield vol[i], [o, o, c]
         elif plano == "cor":
@@ -96,8 +100,8 @@ def _cortes(vol, plano, passo):
 
 
 def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", nascimento="19580301", fabricante="SIEMENS",
-          campo=None, instituicao="CLINICA FANTOMA", hora="080000", sufixo=""):
-    """Grava um exame. Cada série: (descrição, contraste, plano, passo em mm, extras do cabeçalho)."""
+          campo=None, instituicao="CLINICA FANTOMA", hora="080000", sufixo="", escala=1):
+    """Grava um exame. Cada série: (descrição, contraste, plano, passo em mm, extras do cabeçalho). `escala` multiplica a matriz."""
     estudo, quadro = generate_uid(), generate_uid()
     rng = np.random.default_rng(3)
     for numero, (descricao, contraste, plano, passo, extras) in enumerate(series, start=1):
@@ -110,6 +114,7 @@ def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", n
         if extras.get("_um"):
             cortes = cortes[len(cortes) // 2:][:1]
         for k, (rotulos, posicao) in enumerate(cortes, start=1):
+            rotulos = rotulos.repeat(escala, 0).repeat(escala, 1)
             classe = CTImageStorage if tc else MRImageStorage
             if extras.get("_captura"):
                 classe = SecondaryCaptureImageStorage
@@ -127,7 +132,7 @@ def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", n
             ds.Modality, ds.SeriesDescription, ds.SeriesNumber, ds.InstanceNumber = modalidade, descricao, numero, k
             ds.ImageType = ["ORIGINAL", "PRIMARY", "AXIAL" if plano == "ax" else "MPR"]
             ds.ImagePositionPatient, ds.ImageOrientationPatient = [round(float(p), 3) for p in posicao], PLANOS[plano][0]
-            ds.PixelSpacing, ds.SliceThickness = [SP, SP], passo
+            ds.PixelSpacing, ds.SliceThickness = [SP / escala, SP / escala], passo
             if campo:
                 ds.MagneticFieldStrength = campo
             for chave, valor in extras.items():
@@ -208,12 +213,25 @@ EXAMES = {
     "tc-torax": dict(vol=coluna, modalidade="CT", nome="TC CRANIO", ident="PL01", exame="TC TORAX", data="20261210", series=[
         ("AX PULMAO", "tc", "ax", 5, {}), ("AX MEDIASTINO", "tc", "ax", 5, {})]),
 }
+GRANDES = {
+    "angio-tc-grande": dict(vol=pescoco, modalidade="CT", nome="ANGIO GRANDE", ident="PL11", exame="ANGIO TC ARTERIAL CERVICAL E INTRACRANIANA",
+                            data="20261229", escala=4, series=[
+        ("Topograma 0.6 T20s", "tc", "cor", 5, {"_um": True}), ("Cranio 5.0 H31s", "tc", "ax", 5, {"ConvolutionKernel": "H31s"}),
+        ("Angio 0.6 H26f", "tc+", "ax", 0.3, IODO), ("Venosa 0.6 H26f", "tc+", "ax", 0.3, IODO), ("Cranio 0.6 H60s", "tc", "ax", 0.3, {"ConvolutionKernel": "H60s"})]),
+    "angio-tc-grande-anterior": dict(vol=pescoco, modalidade="CT", nome="ANGIO GRANDE", ident="PL11", exame="ANGIO TC ARTERIAL CERVICAL E INTRACRANIANA",
+                                     data="20260610", escala=4, series=[
+        ("Cranio 5.0 H31s", "tc", "ax", 5, {"ConvolutionKernel": "H31s"}), ("Angio 0.6 H26f", "tc+", "ax", 0.3, IODO)]),
+    "rm-grande": dict(vol=cranio, modalidade="MR", nome="RM GRANDE", ident="PL12", exame="RM ENCEFALO", data="20261229", campo=3, escala=4, series=[
+        ("localizer", "t1", "sag", 30, {}), ("ep2d_diff_3scan_trace_p2_TRACEW", "dwi", "ax", 5, {}), ("ep2d_diff_3scan_trace_p2_ADC", "adc", "ax", 5, {}),
+        ("t2_space_dark-fluid_sag_p2_iso", "flair", "sag", 1, {}), ("t2_tse_tra_512", "t2", "ax", 5, {}), ("SWI_Images", "swi", "ax", 1.6, {}),
+        ("t1_mprage_sag_p2_iso", "t1", "sag", 1, {}), ("t1_mprage_sag_p2_iso_GD", "t1+", "sag", 1, GD)]),
+}
 
 
 def main(argv: list[str]) -> None:
     out, pedidos = argv[0], argv[1:] or list(EXAMES)
     for chave in pedidos:
-        exame = dict(EXAMES[chave])
+        exame = dict({**EXAMES, **GRANDES}[chave])
         vol = exame.pop("vol")()
         series = exame.pop("series")
         grava(os.path.join(out, chave), vol, series, **exame)
