@@ -20,6 +20,16 @@ final class NextExamTests: XCTestCase {
         XCTAssertEqual(rows[ListOrder.reach], 0)
     }
 
+    /// O que ficou de semanas atrás sem a marca "ditado" foi laudado antes do NeuroLaudo, ou em outro programa.
+    func testAnExamMuchOlderThanTheOneJustReportedIsNotWaiting() {
+        let day = 86_400.0, now = Date(timeIntervalSince1970: 100 * day)
+        XCTAssertTrue(ListOrder.mayBeWaiting(now.addingTimeInterval(-2.5 * day), after: now), "na segunda-feira ainda se lauda a sexta")
+        XCTAssertFalse(ListOrder.mayBeWaiting(now.addingTimeInterval(-10 * day), after: now))
+        XCTAssertTrue(ListOrder.mayBeWaiting(now.addingTimeInterval(10 * day), after: now), "de trás para diante, o mais novo vem depois")
+        XCTAssertTrue(ListOrder.mayBeWaiting(nil, after: now))
+        XCTAssertTrue(ListOrder.mayBeWaiting(now, after: nil))
+    }
+
     private func exam(_ uid: String, hour: Double) -> StudyInfo {
         StudyInfo(uid: uid, date: Date(timeIntervalSince1970: hour * 3_600), modalities: ["CT"], description: "TC CRANIO")
     }

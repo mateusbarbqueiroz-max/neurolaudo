@@ -4,17 +4,46 @@ PROCESSO="IsiX DICOM Viewer.app/Contents/MacOS/"
 fechar_isix() { pkill -f "$PROCESSO" 2>/dev/null; for i in $(seq 1 20); do pgrep -f "$PROCESSO" >/dev/null || return 0; sleep 0.5; done; pkill -9 -f "$PROCESSO"; sleep 1; }
 
 # Abre o IsiX em português, com um banco de dados só do teste, o PACS de teste na lista de servidores e os links ligados.
+# `abrir_isix pref`: os servidores são os das preferências do IsiX (o que `conferir-pacs.sh copiar` ou `busca_automatica` puseram).
+# Não usar -hideListenerError YES: o IsiX entra em "modo servidor" e esconde a lista de exames ao abrir.
 abrir_isix() {
-  local EXE; EXE="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
+  local EXE i servidores=()
+  EXE="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
+  [ "${1:-}" = pref ] || servidores=(-AETITLE ISIXTESTE -AEPORT 11113
+    -SERVERS '({Activated = 1; AETitle = PACSFALSO; Address = "127.0.0.1"; Port = 11112; Description = "PACS de teste"; QR = 1; Send = 1; retrieveMode = 0; TransferSyntax = 0;})')
   # O IsiX reabre um exame com as janelas de quando ele foi fechado; para ver a primeira abertura, isso fica desligado.
   defaults write "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" automaticWorkspaceLoad -bool NO
-  nohup "$EXE" -hideListenerError YES -moveToApplicationsFolderAlertSuppress YES -AppleLanguages '(pt-BR)' -AppleLocale pt_BR \
+  nohup "$EXE" -moveToApplicationsFolderAlertSuppress YES -AppleLanguages '(pt-BR)' -AppleLocale pt_BR \
     -DATABASELOCATION 1 -DATABASELOCATIONURL "$BANCO" -DEFAULT_DATABASELOCATION 1 -DEFAULT_DATABASELOCATIONURL "$BANCO" \
-    -AUTOCLEANINGSPACE NO -AUTOCLEANINGDATE NO -AUTOROUTINGACTIVATED NO -STORESCP YES -AETITLE ISIXTESTE -AEPORT 11113 \
-    -SERVERS '({Activated = 1; AETitle = PACSFALSO; Address = "127.0.0.1"; Port = 11112; Description = "PACS de teste"; QR = 1; Send = 1; retrieveMode = 0; TransferSyntax = 0;})' \
+    -AUTOCLEANINGSPACE NO -AUTOCLEANINGDATE NO -AUTOROUTINGACTIVATED NO -STORESCP YES ${servidores[@]+"${servidores[@]}"} \
     -publishDICOMBonjour NO -searchDICOMBonjour NO -checkForUpdatesPlugins NO -SUEnableAutomaticChecks NO -LinkSchemeSupport YES -httpXMLRPCServer NO \
     > "$RUNNER_TEMP/isix-saida.txt" 2>&1 &
-  sleep 7; frente
+  for i in $(seq 1 40); do sleep 0.7; rato janelas | grep -q "^banco DB" && break; done
+  sleep 1; frente
+}
+
+# A busca automática do próprio IsiX, no PACS de teste: busca_automatica SEGUNDOS (0 desliga). Traz RM e TC e um exame anterior de cada
+# paciente. Usar com o IsiX fechado e abrir com `abrir_isix pref`. Em `restartAutoQueryAndRetrieve` está a diferença entre ela recomeçar
+# quando o IsiX abre ou só quando a janela dela for aberta; o IsiX não tem tela para isso.
+busca_automatica() {
+  local f="$RUNNER_TEMP/preferencias.plist" id; id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
+  defaults export "$id" "$f"
+  python3 - "$f" "$1" <<'PY'
+import plistlib, sys
+f, s = sys.argv[1], int(sys.argv[2])
+with open(f, "rb") as entrada:
+    d = plistlib.load(entrada)
+d["savedAutoDICOMQuerySettingsArray"] = [{
+    "instanceName": "Exames de hoje", "DICOMNodes": ["127.0.0.1:11112"], "DICOMNodesAETitle": ["PACSFALSO"], "dateFilterMatrix": 0,
+    "birthdateFilterMatrix": 0, "PatientModeMatrix": 0, "modalityStrings": ["MR", "CT"], "autoRefreshQueryResults": -s, "autoRetrieving": True,
+    "NumberOfPreviousStudyToRetrieve": 1, "retrieveSameModality": True, "retrieveSameDescription": False}] if s else []
+d["SERVERS"] = [{"Activated": True, "AETitle": "PACSFALSO", "Address": "127.0.0.1", "Port": "11112", "Description": "PACS de teste", "QR": True,
+                 "Send": True, "retrieveMode": 0, "TransferSyntax": 0}]
+d["AETITLE"], d["AEPORT"], d["restartAutoQueryAndRetrieve"] = "ISIXTESTE", "11113", bool(s)
+with open(f, "wb") as saida:
+    plistlib.dump(d, saida)
+PY
+  defaults import "$id" "$f"
 }
 
 # Compila o complemento que veio com o passo (CODIGO=1 em mesa.sh), instala e reabre o IsiX. Cerca de 30 s.
@@ -84,7 +113,8 @@ motor() {
 # O programa que está com o teclado agora.
 foco() { /usr/bin/osascript -e 'tell application "System Events" to get name of first process whose frontmost is true'; }
 
-# Lê N exames seguidos só pelo teclado, a partir da linha da lista na altura Y (plantao Y N): Enter, N T, U, U, N X e seta.
+# Lê N exames seguidos só pelo teclado, a partir da linha da lista na altura Y (plantao Y N): Enter, N T, U, U, N X. O NeuroLaudo
+# deixa marcado o próximo por laudar.
 # Mostra os tempos, as janelas que sobraram e a memória do IsiX. Uns 11 s por exame: até 8 por passo.
 plantao() {
   local i a t abre par fim r ouvinte fluxo="$RUNNER_TEMP/fluxo.txt"
@@ -106,7 +136,7 @@ plantao() {
     a=$(linhas); t=$(segundo); r=1; teclar n; sleep 0.12; teclar x
     fim=$(depois $t $a "exame concluído" 10) || { r=2; teclar n; sleep 0.12; teclar x; fim=$(depois $t $a "exame concluído" 20); }; sleep 0.7
     echo "$i: abriu em $abre s, U em $par s, concluiu em $fim s (${r}x), restam $(imagens) janelas, $(ps axo rss,comm | awk '/IsiX DICOM Viewer$/ {print int($1 / 1024)}') MB: $(pbpaste | tr '\n' ' ' | cut -c1-60)"
-    rato tecla 125; sleep 0.4
+    sleep 0.4
   done
   kill $ouvinte; wait $ouvinte 2>/dev/null
 }

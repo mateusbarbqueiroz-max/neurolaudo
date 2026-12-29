@@ -164,7 +164,7 @@ final class DailyTests: XCTestCase {
 
     // MARK: o próximo da lista
 
-    /// A lista do IsiX na ordem da tela: um por laudar, o exame que se lê, o antigo dele, um já ditado e outro por laudar.
+    /// A lista do IsiX na ordem da tela: um de outra semana, o exame que se lê, o antigo dele, um já ditado e um por laudar.
     @MainActor private func fillList(_ h: Harness) {
         let date = Date(timeIntervalSince1970: 100 * 86_400)
         var done = IsiXStudy(stubUID: "done", patientID: "P3", studyDescription: "TC FACE", studyDate: date, modalities: ["CT"])
@@ -194,16 +194,16 @@ final class DailyTests: XCTestCase {
     func testTheNextExamIsLookedForFromTheTopWhenTheListEnds() throws {
         try onMain { h in
         fillList(h)
-        h.desk.list = ["other", "study-0", "done", "study-1"]
+        h.desk.list = ["other", "ct", "study-0", "done", "study-1"]
         _ = try finishFirst(h)
-        XCTAssertEqual(h.desk.requests.suffix(2), [.select("other"), .previousApp])
+        XCTAssertEqual(h.desk.requests.suffix(2), [.select("ct"), .previousApp])
         }
     }
 
     func testNoNextExamWhenTheWholeListIsDone() throws {
         try onMain { h in
         fillList(h)
-        h.desk.list = ["study-1", "study-0", "done"]
+        h.desk.list = ["other", "study-1", "study-0", "done"]
         let text = try finishFirst(h)
         XCTAssertEqual(h.desk.requests.suffix(2), [.close(["study-1"]), .previousApp])
         XCTAssertFalse(text.contains("próximo"), text)

@@ -748,8 +748,10 @@ extension NeuroLaudoPlugin {
     /// um já ditado. Com algum exame ainda na tela, o próximo é ele.
     private func nextToReport(after study: String, closing: Set<String>) -> String? {
         guard studiesOnScreen().isSubset(of: closing), let database = try? context?.database() else { return nil }
+        let reported = ((try? database.study(withInstanceUID: study)) ?? nil)?.studyDate
         return desk?.nextInList(after: study) { uid in
-            guard !finished.contains(uid), let exam = (try? database.study(withInstanceUID: uid)) ?? nil, exam.state < Self.dictated else { return false }
+            guard !finished.contains(uid), let exam = (try? database.study(withInstanceUID: uid)) ?? nil, exam.state < Self.dictated,
+                  ListOrder.mayBeWaiting(exam.studyDate, after: reported) else { return false }
             return !CompareCommand.isOld(exam, database: database)
         }
     }
