@@ -109,6 +109,45 @@ import AppKit
         for item in windows.reversed() { item.window.orderFront(nil) }
         first.window.makeKeyAndOrderFront(nil)
         send("tileWindows:")
+        // Várias séries abertas de uma vez: às vezes uma nasce com zoom absurdo e o passa às outras do mesmo plano. Ao abrir,
+        // o IsiX amplia no máximo 3 vezes; fora disso, a imagem volta a caber inteira.
+        settle { [weak self] _ in
+            for item in self?.shown ?? [] {
+                if let zoom = Self.magnification(item.window), !(0.7...3.2).contains(zoom) { Self.fit(item.window) }
+            }
+        }
+    }
+
+    // MARK: zoom
+
+    /// A vista da imagem de uma janela, se ela tem zoom.
+    private static func image(_ window: NSWindow) -> NSView? {
+        let selector = NSSelectorFromString("imageView")
+        guard let controller = window.windowController, controller.responds(to: selector),
+              let view = controller.perform(selector)?.takeUnretainedValue() as? NSView,
+              ["scaleValue", "origin"].allSatisfy({ view.responds(to: NSSelectorFromString($0)) }) else { return nil }
+        return view
+    }
+
+    private static func number(_ object: NSObject, _ key: String) -> Double? {
+        guard object.responds(to: NSSelectorFromString(key)) else { return nil }
+        return (object.value(forKey: key) as? NSNumber)?.doubleValue
+    }
+
+    /// Quantas vezes a imagem está maior do que inteira na janela.
+    private static func magnification(_ window: NSWindow) -> Double? {
+        guard let view = image(window), view.responds(to: NSSelectorFromString("curDCM")), let pixels = view.value(forKey: "curDCM") as? NSObject,
+              let width = number(pixels, "pwidth"), let height = number(pixels, "pheight"), let scale = number(view, "scaleValue"),
+              width > 0, height > 0 else { return nil }
+        let size = view.convertToBacking(view.bounds).size, ratio = number(pixels, "pixelRatio") ?? 1
+        let whole = min(Double(size.width) / width, Double(size.height) / (height * (ratio > 0 ? ratio : 1)))
+        return whole > 0 ? scale / whole : nil
+    }
+
+    /// A imagem inteira na janela.
+    private static func fit(_ window: NSWindow) {
+        let selector = NSSelectorFromString("scaleToFit")
+        if let view = image(window), view.responds(to: selector) { view.perform(selector) }
     }
 
     // MARK: par com o exame anterior
@@ -124,25 +163,9 @@ import AppKit
 
     private var kept: [Kept] = []
 
-    /// A vista da imagem de uma janela.
-    private static func image(_ window: NSWindow) -> NSView? {
-        let selector = NSSelectorFromString("imageView")
-        guard let controller = window.windowController, controller.responds(to: selector) else { return nil }
-        return controller.perform(selector)?.takeUnretainedValue() as? NSView
-    }
-
-    private static let zoomKeys = ["scaleValue", "origin"]
-    private static func hasZoom(_ view: NSView) -> Bool { zoomKeys.allSatisfy { view.responds(to: NSSelectorFromString($0)) } }
-
-    /// A imagem inteira na janela.
-    private static func fit(_ window: NSWindow) {
-        let selector = NSSelectorFromString("scaleToFit")
-        if let view = image(window), view.responds(to: selector) { view.perform(selector) }
-    }
-
     func keepLayout() {
         kept = shown.map { item in
-            let view = Self.image(item.window).flatMap { Self.hasZoom($0) ? $0 : nil }
+            let view = Self.image(item.window)
             return Kept(window: item.window, frame: item.window.frame, place: item.place, scale: view?.value(forKey: "scaleValue") as? NSNumber,
                         origin: view?.value(forKey: "origin") as? NSValue)
         }
@@ -160,7 +183,7 @@ import AppKit
             // O zoom do par passou para as outras janelas do mesmo plano, mesmo as que não mudaram de lugar.
             for item in before where item.window.isVisible && (isFirst || item.window.frame != item.frame) {
                 item.window.setFrame(item.frame, display: true)
-                guard let view = Self.image(item.window), Self.hasZoom(view) else { continue }
+                guard let view = Self.image(item.window) else { continue }
                 if let scale = item.scale { view.setValue(scale, forKey: "scaleValue") }
                 if let origin = item.origin { view.setValue(origin, forKey: "origin") }
             }
