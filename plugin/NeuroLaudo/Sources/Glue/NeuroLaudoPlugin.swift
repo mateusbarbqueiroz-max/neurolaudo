@@ -2,6 +2,9 @@
 //
 //  Config/Info.plist aponta para esta classe em NSPrincipalClass, como
 //  $(PRODUCT_MODULE_NAME).$(ISIX_PLUGIN_ENTRY_CLASS) = NeuroLaudo.NeuroLaudoPlugin.
+//
+//  Um comando chega por três caminhos (menu, tecla ou painel) e todos passam por `perform`. O que cada um faz está em
+//  DailyCommands.swift.
 
 #if canImport(AppKit)
 import AppKit
@@ -9,138 +12,80 @@ import AppKit
 import Foundation
 import IsiXPluginKit
 
-/// O que o complemento mostra ao usuário. A implementação com AppKit fica em
-/// UI/AppKitPresenter.swift; os testes usam `SilentPresenter`.
-@MainActor protocol Presenting: AnyObject {
-    /// Mostra um resultado, com opção de copiar o texto para o laudo.
-    func show(_ outcome: MeasureOutcome, in window: NSWindow?)
-    /// Abre o painel do ASPECTS do exame `study`, com o aviso `note` (para que exame vai a pontuação).
-    /// `onChange` recebe o que foi marcado a cada mudança do usuário, ou `nil` quando ele limpa o painel, e devolve
-    /// o novo aviso.
-    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String)
-    /// Pergunta a nota da escala de Scheltens de cada lado; `nil` se o usuário cancelou.
-    func askMTA(in window: NSWindow?, completion: @escaping @MainActor @Sendable (MTAScore?) -> Void)
-    /// Fecha o que estiver aberto, ao desativar o complemento.
-    func closeAll()
-}
-
-/// Guarda o que seria mostrado, sem interface: para testes e para compilar sem AppKit.
-@MainActor final class SilentPresenter: Presenting {
-    var shown: [MeasureOutcome] = []
-    var aspectsRequests = 0
-    var aspectsStudy: String?
-    var aspectsNote: String?
-    /// O que o painel do ASPECTS chamaria; os testes o chamam no lugar do usuário.
-    var aspectsChange: (@MainActor @Sendable (AspectsChoice?) -> String)?
-    var mtaAnswer: MTAScore?
-
-    func show(_ outcome: MeasureOutcome, in window: NSWindow?) { shown.append(outcome) }
-
-    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String) {
-        aspectsRequests += 1
-        aspectsStudy = study
-        aspectsNote = note
-        aspectsChange = onChange
-    }
-
-    func askMTA(in window: NSWindow?, completion: @escaping @MainActor @Sendable (MTAScore?) -> Void) {
-        completion(mtaAnswer)
-    }
-
-    func closeAll() {}
-}
-
-@MainActor enum PresenterFactory {
-    static func make() -> Presenting {
-        #if canImport(AppKit)
-        return AppKitPresenter()
-        #else
-        return SilentPresenter()
-        #endif
-    }
-}
-
 public final class NeuroLaudoPlugin: IsiXPlugin {
     /// Identificadores dos comandos: o IsiX os distingue por eles, não pelos títulos.
     enum Command {
+        static let measure = Palette.measure
         static let evans = "medida-evans"
         static let midline = "medida-linha-media"
         static let callosal = "medida-corpo-caloso"
         static let hematoma = "medida-hematoma"
+        static let stenosis = Palette.stenosis
         static let aspects = "medida-aspects"
-        static let mta = "escala-scheltens"
-        static let reportText = "texto-laudo"
+        static let scales = Palette.scales
+        static let reportText = Palette.findings
+        static let technique = Palette.technique
         static let clinicToggle = "texto-laudo-clinica"
-        static let protocolAuto = "protocolo-neuro"
-        static let comparePrior = "comparar-anterior"
+        static let protocolAuto = Palette.nextSeries
+        static let comparePrior = Palette.comparePrior
+        static let finish = Palette.finish
+        static let closeOthers = Palette.closeOthers
         static let autoOpenToggle = "abrir-ao-chegar"
+        static let digitsToggle = "numeros-tc"
         static let seriesNames = "nomes-series"
         static let volumetry = "volumetria"
         static let lesions = "lesoes-flair"
+        static let panel = "painel"
         static let about = "sobre"
         static let selfTest = "autoteste"
         static let selfTestMiddle = "autoteste-meio"
         static let selfTestHematoma = "autoteste-hematoma"
     }
 
-    static let aboutText = """
-        Janelas de TC (menu Plugins › Image Filters, ou ⌃⌥ + número sobre a imagem): \
-        1 Encéfalo, 2 AVC, 3 Subdural, 4 Osso, 5 Angio-TC, 6 Partes moles.
+    typealias Handler = @MainActor @Sendable (NeuroLaudoPlugin, IsiXViewer?, NSWindow?) throws -> Void
 
-        Medidas (menu Plugins › ROI Tools), sempre no corte atual:
-        • Índice de Evans: duas linhas, cornos frontais e diâmetro interno do crânio.
-        • Desvio da linha média: uma linha sobre a linha média ideal e um ponto no septo pelúcido.
-        • Volume de hematoma (A x B x C x 0,52): duas linhas em um corte e a terceira em outro plano, no mesmo \
-        exame, em outra janela ou no MPR. O comando junta as três.
-        • ASPECTS: painel com as dez regiões.
-        • Escala de Scheltens (MTA): a nota de cada lado, dada por quem lê, vira a frase do laudo.
-        • Índice do corpo caloso: no corte sagital médio, quatro linhas, o maior diâmetro anteroposterior \
-        e as espessuras do joelho, do corpo e do esplênio.
-        • Texto para o laudo: junta as frases das medidas e da volumetria deste exame, uma por linha, \
-        para copiar e colar no Laudite. Vale a última medida de cada tipo; nada fica gravado depois que o IsiX fecha.
-        • Clínica do texto para o laudo: troca o formato das frases entre as máscaras do DF Star e do Sabin.
-
-        Exames (menu Plugins › Database):
-        • Protocolo de neuro: abre as séries do exame na ordem do protocolo.
-        • Comparar com exame anterior: abre a série equivalente do exame anterior.
-        • Nomes das séries: lista os nomes de exame e de série do banco, sem dados de paciente, \
-        para copiar e mandar a quem mantém o NeuroLaudo; assim ele aprende os nomes do serviço.
-        • Abrir exame ao chegar: liga ou desliga a abertura automática, pelo protocolo de neuro, \
-        do exame que chega pela rede. Vem ligada. Se o próprio IsiX já abriu o exame (botão do PACS, \
-        IsiX 6.0.4 ou mais novo), o complemento não abre outras janelas: use o Protocolo de neuro.
-
-        Volumetria cerebral (menu Plugins › Image Filters), com a série T1 volumétrica sem contraste aberta: \
-        mede hipocampos, amígdalas, tálamos, ventrículos, córtex e substância branca, compara com adultos \
-        saudáveis da mesma idade e sexo e grava no exame um relatório e um mapa colorido. Leva alguns minutos \
-        e exige o motor de volumetria instalado. Uso em pesquisa, não validado para diagnóstico.
-
-        Lesões no FLAIR (menu Plugins › Image Filters), com a série FLAIR aberta (de preferência 3D): \
-        volume total das lesões de substância branca (WMH-SynthSeg), com o exame anterior do mesmo paciente \
-        medido neste Mac. Grava no exame um relatório e o mapa das lesões em vermelho. Leva alguns minutos. \
-        Uso em pesquisa, não validado para diagnóstico.
-
-        Uso em apoio à leitura. Sem certificação para diagnóstico.
-        """
-
-    private var context: IsiXPluginContext?
-    private var keyObservation: IsiXObservation?
-    /// Trocado pelos testes; criado na ativação se ninguém o definiu.
+    private(set) var context: IsiXPluginContext?
+    /// Trocados pelos testes; criados na ativação se ninguém os definiu.
     var presenter: Presenting?
+    var desk: DeskManaging?
     /// Onde ficam as opções. Trocado pelos testes; por padrão, as preferências do IsiX.
     var settings: SettingsStore?
     /// As opções em uso desde a ativação.
-    private var settingsInUse: SettingsStore?
+    private(set) var settingsInUse: SettingsStore?
     /// A clínica do texto para o laudo (Sabin ou DF Star).
     var clinic: ClinicStyle { settingsInUse.map(ReportCommands.clinic(in:)) ?? .standard }
-    /// Espera da abertura automática (ver AutoOpen). Os testes usam zero.
-    var autoOpenDelay: TimeInterval = AutoOpen.defaultDelay
-    private var eventObservation: IsiXObservation?
-    private var autoOpen: AutoOpen?
+    /// Esperas da arrumação automática (ver AutoOpen). Os testes usam zero.
+    var autoOpenTiming = AutoOpen.Timing()
+    private(set) var autoOpen: AutoOpen?
     /// Quem roda a volumetria. Trocado pelos testes; por padrão, o motor instalado no Mac.
     var engine: (any VolumetryEngine)?
     private var volumetryTask: IsiXTask?
     /// As frases para o laudo, por exame, enquanto o IsiX está aberto.
     var reports = ReportStore()
+    /// As notas das escalas visuais, por exame, para o painel delas reabrir como ficou.
+    var scales: [String: VisualScales] = [:]
+    var tracker = StudyTracker()
+    var router = KeyRouter()
+    /// Exames com frases que ainda não foram copiadas juntas.
+    var uncopied: Set<String> = []
+    /// O exame em que "concluir" avisou de séries por abrir, e quando: o segundo pedido conclui.
+    var finishWarning: (study: String, at: Date)?
+    var finished: Set<String> = []
+    var dayCount: DayCount?
+    var techniqueCache: [String: TechniqueLines] = [:]
+    var patientOfStudy: [String: String] = [:]
+    /// O par à mostra, lado a lado, com o exame anterior.
+    var pairShown: (current: SeriesPlace, prior: SeriesPlace)?
+    /// Procura o nível do exame anterior, em segundo plano.
+    var levelTask: Task<Void, Never>?
+    /// O exame de cada janela aberta, para saber de quem era a que fechou.
+    var studyOfViewer: [IsiXViewerID: String] = [:]
+    var refreshPending = false
+    /// O relógio; trocado pelos testes.
+    var now: () -> Date = { Date() }
+
+    private var handlers: [String: (title: String, needsViewer: Bool, run: Handler)] = [:]
+    private var observations: [IsiXObservation] = []
 
     public init() {}
 
@@ -149,238 +94,185 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     public func activate(with context: IsiXPluginContext) throws {
         self.context = context
         if presenter == nil { presenter = PresenterFactory.make() }
+        if desk == nil { desk = PresenterFactory.makeDesk() }
         let store = settings ?? DefaultsStore()
         settingsInUse = store
-        autoOpen = AutoOpen(store: store, delay: autoOpenDelay)
+        router.plainDigits = store.bool(forKey: Self.digitsKey) ?? true
+        dayCount = DayCount(store: store, now: { [weak self] in self?.now() ?? Date() })
+        let arranger = AutoOpen(store: store, context: context, timing: autoOpenTiming)
+        arranger.now = { [weak self] in self?.now() ?? Date() }
+        arranger.didArrange = { [weak self] study, applied in self?.arranged(study: study, applied: applied) }
+        autoOpen = arranger
 
-        try registerWindowCommands(context)
-        try registerMeasureCommands(context)
-        try registerStudyCommands(context)
-        try context.register(IsiXCommand(id: Command.volumetry, title: "Volumetria cerebral (pesquisa)…",
-                                         placement: .imageFilters, requirement: .viewer)) { [weak self] invocation in
-            guard let self, let context = self.context else { return }
-            guard let viewer = invocation.viewer else {
-                PluginLog.note("volumetria: comando chamado sem série aberta")
-                return
-            }
-            do {
-                try self.startVolumetry(in: viewer, context: context)
-            } catch {
-                PluginLog.note("volumetria: recusada. \(Self.describe(error))")
-                throw error
-            }
-        }
-
-        try context.register(IsiXCommand(id: Command.lesions, title: "Lesões no FLAIR (pesquisa)…",
-                                         placement: .imageFilters, requirement: .viewer)) { [weak self] invocation in
-            guard let self, let context = self.context, let viewer = invocation.viewer else { return }
-            do {
-                try self.startVolumetry(in: viewer, context: context, analysis: .lesions)
-            } catch {
-                PluginLog.note("lesões: recusada. \(Self.describe(error))")
-                throw error
-            }
-        }
-
-        try context.register(IsiXCommand(id: Command.about, title: "NeuroLaudo: ajuda", placement: .other,
-                                         requirement: .none)) { [weak self] invocation in
-            let version = self?.context?.info.version ?? ""
-            self?.presenter?.show(MeasureOutcome(title: "NeuroLaudo \(version)", text: Self.aboutText), in: invocation.parentWindow)
-        }
-        // Só no teste automático (IsiX aberto com -NeuroLaudoAutoteste YES).
-        let selfTest = store.bool(forKey: SelfTest.settingsKey) == true
-        if selfTest {
-            try context.register(IsiXCommand(id: Command.selfTest, title: "NeuroLaudo: autoteste", placement: .other,
-                                             requirement: .viewer)) { invocation in
-                guard let viewer = invocation.viewer else { return }
-                SelfTest.runAndLog(in: viewer)
-            }
-        }
-        if selfTest {
-            // Leva a série ao corte do meio, para as capturas do teste automático mostrarem imagem.
-            try context.register(IsiXCommand(id: Command.selfTestMiddle, title: "NeuroLaudo: corte do meio", placement: .other,
-                                             requirement: .viewer)) { invocation in
-                guard let viewer = invocation.viewer else { return }
-                let count = try viewer.series().sliceCount
-                try viewer.setCurrentSlice(count / 2)
-                PluginLog.note("autoteste: corte \(count / 2 + 1) de \(count)")
-            }
-        }
-        if selfTest {
-            try context.register(IsiXCommand(id: Command.selfTestHematoma, title: "NeuroLaudo: autoteste do hematoma",
-                                             placement: .other, requirement: .viewer)) { invocation in
-                guard let viewer = invocation.viewer else { return }
-                SelfTest.runHematomaAndLog(front: viewer, context: context)
-            }
-        }
+        try registerCommands(context)
+        // As teclas sobre a imagem. O que não é do complemento segue para o IsiX.
+        observations.append(try context.interceptInput([.keyDown]) { [weak self] event in self?.handleKey(event) ?? false })
+        observations.append(try context.observe([.imagesAdded, .viewerOpened, .viewerWillClose]) { [weak self] event in
+            self?.handle(event)
+        })
         // Prova de que o IsiX carregou e ativou o complemento; ver PluginLog.
-        let count = NeuroWindowPresets.ct.count + 11 + (selfTest ? 3 : 0)
-        PluginLog.note("NeuroLaudo \(context.info.version) ativado, \(count) comandos")
+        PluginLog.note("NeuroLaudo \(context.info.version) ativado, \(handlers.count) comandos")
     }
 
     public func deactivate() {
-        keyObservation?.invalidate()
-        keyObservation = nil
-        eventObservation?.invalidate()
-        eventObservation = nil
+        observations.forEach { $0.invalidate() }
+        observations = []
+        handlers = [:]
         autoOpen = nil
         volumetryTask?.cancel()
         volumetryTask = nil
+        levelTask?.cancel()
+        levelTask = nil
         presenter?.closeAll()
         presenter = nil
+        desk = nil
         reports = ReportStore()
+        tracker = StudyTracker()
         context = nil
     }
 
-    // MARK: janelas
+    // MARK: comandos
 
-    private func registerWindowCommands(_ context: IsiXPluginContext) throws {
+    /// Registra um comando no menu do IsiX, com ⌃⌥ + letra se ele tiver uma na paleta.
+    private func add(_ id: String, _ title: String, _ placement: IsiXCommand.Placement, needsViewer: Bool = true,
+                     to context: IsiXPluginContext, run: @escaping Handler) throws {
+        handlers[id] = (title, needsViewer, run)
+        let letter = id == Command.panel ? Palette.prefix : Palette.action(id: id)?.key
+        let shortcut = letter?.first.map { IsiXKeyboardShortcut($0, modifiers: [.control, .option]) }
+        try context.register(IsiXCommand(id: id, title: title, placement: placement, requirement: needsViewer ? .viewer : .none,
+                                         shortcut: shortcut)) { [weak self] invocation in
+            self?.perform(id, viewer: invocation.viewer, window: invocation.parentWindow)
+        }
+    }
+
+    /// Executa um comando, venha ele do menu, de uma tecla ou do painel. Um erro vira aviso na tela, sem alerta do IsiX.
+    func perform(_ id: String, viewer given: IsiXViewer?, window: NSWindow?) {
+        guard let entry = handlers[id], let context else { return }
+        router.disarm()
+        presenter?.showKeys(for: nil, in: window)
+        let viewer = given ?? (try? context.frontmostViewer())
+        do {
+            if entry.needsViewer, viewer == nil { throw PluginFailure("Abra uma série do exame e repita o comando.") }
+            try entry.run(self, viewer, window)
+        } catch {
+            PluginLog.note("\(id): não deu. \(Self.describe(error))")
+            presenter?.show(.problem(entry.title, Self.describe(error)), in: window)
+        }
+        refreshPanel()
+    }
+
+    private func registerCommands(_ context: IsiXPluginContext) throws {
+        // Janelas.
         for preset in NeuroWindowPresets.ct {
-            try context.register(IsiXCommand(id: preset.id, title: preset.title, placement: .imageFilters,
-                                             requirement: .viewer)) { invocation in
-                guard let viewer = invocation.viewer else { return }
+            try add(preset.id, preset.title, .imageFilters, to: context) { _, viewer, _ in
+                guard let viewer else { return }
                 try WindowCommands.apply(preset, to: viewer)
             }
         }
-        // ⌃⌥ + número sobre a imagem. Qualquer outra tecla segue para o IsiX.
-        keyObservation = try context.interceptInput([.keyDown]) { [weak self] event in
-            guard let preset = WindowCommands.preset(forKeyCode: event.keyCode, modifiers: event.modifierFlags),
-                  let viewer = try? self?.context?.viewer(withID: event.viewerID) else { return false }
+        try add(Command.volumetry, "Volumetria cerebral (pesquisa)…", .imageFilters, to: context) { plugin, viewer, _ in
+            guard let viewer else { return }
+            try plugin.startVolumetry(in: viewer, context: context)
+        }
+        try add(Command.lesions, "Lesões no FLAIR (pesquisa)…", .imageFilters, to: context) { plugin, viewer, _ in
+            guard let viewer else { return }
+            try plugin.startVolumetry(in: viewer, context: context, analysis: .lesions)
+        }
+
+        // Medidas e texto para o laudo.
+        try add(Command.measure, "Medir (reconhece a medida desenhada)", .roiTools, to: context) { try $0.measure($1, $2) }
+        try add(Command.evans, "Índice de Evans", .roiTools, to: context) { plugin, viewer, window in
+            guard let viewer else { return }
+            plugin.present(try ViewerMeasures.evans(in: viewer), study: ReportCommands.study(of: viewer), in: window)
+        }
+        try add(Command.callosal, "Índice do corpo caloso", .roiTools, to: context) { plugin, viewer, window in
+            guard let viewer else { return }
+            plugin.present(try ViewerMeasures.callosalIndex(in: viewer), study: ReportCommands.study(of: viewer), in: window)
+        }
+        try add(Command.midline, "Desvio da linha média", .roiTools, to: context) { plugin, viewer, window in
+            guard let viewer else { return }
+            plugin.present(try ViewerMeasures.midlineShift(in: viewer), study: ReportCommands.study(of: viewer), in: window)
+        }
+        try add(Command.hematoma, "Volume de hematoma (A x B x C x 0,52)", .roiTools, to: context) { try $0.hematoma($1, $2) }
+        try add(Command.stenosis, "Estenose carotídea (NASCET)", .roiTools, to: context) { try $0.stenosis($1, $2) }
+        try add(Command.aspects, "ASPECTS…", .roiTools, needsViewer: false, to: context) { plugin, viewer, _ in plugin.openAspects(viewer) }
+        try add(Command.scales, "Escalas visuais (Fazekas, GCA, MTA, Koedam)…", .roiTools, to: context) { try $0.openScales($1, $2) }
+        try add(Command.reportText, "Texto para o laudo (medidas deste exame)", .roiTools, needsViewer: false, to: context) {
+            $0.copyFindings($1, $2)
+        }
+        try add(Command.technique, "Técnica e exame anterior", .roiTools, needsViewer: false, to: context) { try $0.copyTechnique($1, $2) }
+        try add(Command.clinicToggle, ReportCommands.clinicToggleTitle, .roiTools, needsViewer: false, to: context) { plugin, _, window in
+            guard let store = plugin.settingsInUse else { return }
+            plugin.presenter?.show(ReportCommands.toggleClinic(in: store), in: window)
+        }
+
+        // Exames.
+        try add(Command.protocolAuto, "Protocolo de neuro (RM ou TC)", .database, needsViewer: false, to: context) { try $0.nextSeries($1, $2) }
+        try add(Command.comparePrior, "Comparar com exame anterior", .database, needsViewer: false, to: context) { try $0.compare($1, $2) }
+        try add(Command.finish, "Concluir o exame", .database, to: context) { try $0.finish($1, $2) }
+        try add(Command.closeOthers, "Fechar janelas de outros pacientes", .database, to: context) { try $0.closeOthers($1, $2) }
+        try add(Command.autoOpenToggle, "Arrumar o exame sozinho: ligar ou desligar", .database, needsViewer: false, to: context) {
+            $0.toggleOption(Command.autoOpenToggle, window: $2)
+        }
+        try add(Command.digitsToggle, "Números 1 a 6 como janelas de TC: ligar ou desligar", .database, needsViewer: false, to: context) {
+            $0.toggleOption(Command.digitsToggle, window: $2)
+        }
+        try add(Command.seriesNames, "Nomes das séries (para ensinar o NeuroLaudo)", .database, needsViewer: false, to: context) { plugin, _, window in
+            plugin.presenter?.show(try SeriesNames.outcome(database: try context.database()), in: window)
+        }
+
+        // O botão da barra de ferramentas (Config/Info.plist, IsiXPlanarToolbarCommand) chama o painel, que precisa de uma janela.
+        try add(Command.panel, "NeuroLaudo", .other, to: context) { plugin, _, _ in plugin.togglePanel() }
+        try add(Command.about, "NeuroLaudo: ajuda", .other, needsViewer: false, to: context) { plugin, _, window in
+            plugin.presenter?.show(MeasureOutcome(title: "NeuroLaudo \(context.info.version)", text: HelpText.text, style: .window), in: window)
+        }
+        // Só no teste automático (IsiX aberto com -NeuroLaudoAutoteste YES).
+        if settingsInUse?.bool(forKey: SelfTest.settingsKey) == true { try registerSelfTest(context) }
+    }
+
+    private func registerSelfTest(_ context: IsiXPluginContext) throws {
+        try add(Command.selfTest, "NeuroLaudo: autoteste", .other, to: context) { _, viewer, _ in
+            if let viewer { SelfTest.runAndLog(in: viewer) }
+        }
+        // Leva a série ao corte do meio, para as capturas do teste automático mostrarem imagem.
+        try add(Command.selfTestMiddle, "NeuroLaudo: corte do meio", .other, to: context) { _, viewer, _ in
+            guard let viewer else { return }
+            let count = try viewer.series().sliceCount
+            try viewer.setCurrentSlice(count / 2)
+            PluginLog.note("autoteste: corte \(count / 2 + 1) de \(count)")
+        }
+        try add(Command.selfTestHematoma, "NeuroLaudo: autoteste do hematoma", .other, to: context) { _, viewer, _ in
+            if let viewer { SelfTest.runHematomaAndLog(front: viewer, context: context) }
+        }
+    }
+
+    // MARK: teclas
+
+    private func handleKey(_ event: IsiXViewerInput) -> Bool {
+        guard let context, let viewer = try? context.viewer(withID: event.viewerID) else { return false }
+        let flags = event.modifierFlags
+        let press = KeyPress(characters: event.characters, keyCode: event.keyCode, control: flags.contains(.control),
+                             option: flags.contains(.option), command: flags.contains(.command), shift: flags.contains(.shift))
+        router.takenByIsiX = desk?.keysTakenByIsiX() ?? []
+        let isCT = (try? viewer.series().modality)?.uppercased() == "CT"
+        let window = desk?.window(number: event.windowNumber)
+        switch router.route(press, isCT: isCT, now: now()) {
+        case .pass:
+            return false
+        case .arm:
+            presenter?.showKeys(for: KeyRouter.armedSeconds, in: window)
+        case .disarm:
+            presenter?.showKeys(for: nil, in: window)
+        case .panel:
+            presenter?.showKeys(for: nil, in: window)
+            togglePanel()
+        case .run(let id):
+            perform(id, viewer: viewer, window: window)
+        case .window(let digit):
+            presenter?.showKeys(for: nil, in: window)
+            guard let preset = NeuroWindowPresets.preset(forDigit: digit) else { return false }
             return (try? WindowCommands.apply(preset, to: viewer)) != nil
         }
-    }
-
-    // MARK: medidas
-
-    private func registerMeasureCommands(_ context: IsiXPluginContext) throws {
-        try context.register(IsiXCommand(id: Command.evans, title: "Índice de Evans", placement: .roiTools,
-                                         requirement: .viewer)) { [weak self] invocation in
-            guard let viewer = invocation.viewer else { return }
-            self?.present(try ViewerMeasures.evans(in: viewer), study: ReportCommands.study(of: viewer), in: invocation.parentWindow)
-        }
-        try context.register(IsiXCommand(id: Command.callosal, title: "Índice do corpo caloso", placement: .roiTools,
-                                         requirement: .viewer)) { [weak self] invocation in
-            guard let viewer = invocation.viewer else { return }
-            self?.present(try ViewerMeasures.callosalIndex(in: viewer), study: ReportCommands.study(of: viewer),
-                          in: invocation.parentWindow)
-        }
-        try context.register(IsiXCommand(id: Command.midline, title: "Desvio da linha média", placement: .roiTools,
-                                         requirement: .viewer)) { [weak self] invocation in
-            guard let viewer = invocation.viewer else { return }
-            self?.present(try ViewerMeasures.midlineShift(in: viewer), study: ReportCommands.study(of: viewer),
-                          in: invocation.parentWindow)
-        }
-        try context.register(IsiXCommand(id: Command.hematoma, title: "Volume de hematoma (A x B x C x 0,52)", placement: .roiTools,
-                                         requirement: .viewer)) { [weak self] invocation in
-            guard let viewer = invocation.viewer else { return }
-            let viewers = ViewerMeasures.viewersOfSameStudy(as: viewer, among: (try? context.openViewers()) ?? [])
-            self?.present(try ViewerMeasures.hematoma(in: viewers, reconstructions: (try? context.mprWindows()) ?? []),
-                          study: ReportCommands.study(of: viewer),
-                          in: invocation.parentWindow)
-        }
-        try context.register(IsiXCommand(id: Command.aspects, title: "ASPECTS…", placement: .roiTools,
-                                         requirement: .none)) { [weak self] invocation in
-            guard let self, let context = self.context else { return }
-            let study = ReportCommands.study(of: invocation.viewer ?? (try? context.frontmostViewer()))
-            let label = study.flatMap { ReportCommands.examLabel($0, database: try? context.database()) }
-            let note = ReportCommands.aspectsNote(ReportCommands.aspectsDestination(panel: study, front: study), label: label)
-            self.presenter?.showAspects(for: study, note: note) { [weak self] choice in
-                self?.aspectsChanged(choice, panelStudy: study, label: label) ?? ""
-            }
-        }
-        try context.register(IsiXCommand(id: Command.mta, title: "Escala de Scheltens (MTA)…", placement: .roiTools,
-                                         requirement: .viewer)) { [weak self] invocation in
-            guard let self, let viewer = invocation.viewer else { return }
-            let study = ReportCommands.study(of: viewer)
-            let window = invocation.parentWindow
-            self.presenter?.askMTA(in: window) { [weak self] score in
-                guard let self, let score else { return }
-                // Copiar leva a frase no formato da clínica; a referência para a idade fica só na janela.
-                let sentence = score.entry.sentence(for: self.clinic)
-                self.present(MeasureOutcome(title: "Escala de Scheltens (MTA)",
-                                            text: sentence + "\n\n" + MTAScore.ageNote,
-                                            copyText: sentence, entry: score.entry),
-                             study: study, in: window)
-            }
-        }
-        try context.register(IsiXCommand(id: Command.clinicToggle, title: ReportCommands.clinicToggleTitle,
-                                         placement: .roiTools, requirement: .none)) { [weak self] invocation in
-            guard let self, let store = self.settingsInUse else { return }
-            self.presenter?.show(ReportCommands.toggleClinic(in: store), in: invocation.parentWindow)
-        }
-        try context.register(IsiXCommand(id: Command.reportText, title: "Texto para o laudo (medidas deste exame)",
-                                         placement: .roiTools, requirement: .none)) { [weak self] invocation in
-            guard let self, let context = self.context else { return }
-            // O exame da série aberta; sem série aberta (ou sem exame identificado), o último exame medido.
-            let viewer = invocation.viewer ?? (try? context.frontmostViewer())
-            let target = ReportCommands.textStudy(viewer: viewer, store: self.reports)
-            let outcome = ReportCommands.outcome(study: target.study, store: self.reports,
-                                                 database: try? context.database(), note: target.note,
-                                                 style: self.clinic)
-            self.presenter?.show(outcome, in: invocation.parentWindow)
-        }
-    }
-
-    /// Mostra o resultado de uma medida e guarda a frase dela no texto para o laudo do exame.
-    private func present(_ outcome: MeasureOutcome, study: String?, in window: NSWindow?) {
-        presenter?.show(ReportCommands.record(outcome, study: study, in: &reports), in: window)
-    }
-
-    /// Uma mudança no painel do ASPECTS, aberto no exame `panelStudy`: guarda a frase se a janela da frente
-    /// ainda for desse exame (ou se não houver janela) e devolve o aviso que o painel mostra.
-    private func aspectsChanged(_ choice: AspectsChoice?, panelStudy: String?, label: String?) -> String {
-        let front = ReportCommands.study(of: try? context?.frontmostViewer())
-        let destination = ReportCommands.aspectsDestination(panel: panelStudy, front: front)
-        if case .study(let study) = destination { recordAspects(choice, study: study) }
-        return ReportCommands.aspectsNote(destination, label: label)
-    }
-
-    private func recordAspects(_ choice: AspectsChoice?, study: String) {
-        if let choice, !choice.sentence.isEmpty {
-            reports.record(ReportEntry(kind: .aspects, sentence: choice.sentence, styled: choice.styled), study: study)
-        } else {
-            reports.remove(.aspects, study: study)
-        }
-    }
-
-    // MARK: exames
-
-    private func registerStudyCommands(_ context: IsiXPluginContext) throws {
-        try context.register(IsiXCommand(id: Command.protocolAuto, title: "Protocolo de neuro (RM ou TC)", placement: .database,
-                                         requirement: .none)) { [weak self] invocation in
-            guard let self, let context = self.context else { return }
-            let viewer = invocation.viewer ?? (try? context.frontmostViewer())
-            let outcome = try ProtocolCommands.apply(context: context, viewer: viewer)
-            // Só interrompe o usuário se faltou alguma série do protocolo.
-            if outcome.text.contains("Não encontrei") {
-                self.presenter?.show(outcome, in: invocation.parentWindow)
-            }
-        }
-        try context.register(IsiXCommand(id: Command.comparePrior, title: "Comparar com exame anterior", placement: .database,
-                                         requirement: .none)) { [weak self] invocation in
-            guard let self, let context = self.context else { return }
-            let viewer = invocation.viewer ?? (try? context.frontmostViewer())
-            _ = try ProtocolCommands.compareWithPrior(context: context, viewer: viewer)
-        }
-        try context.register(IsiXCommand(id: Command.autoOpenToggle, title: "Abrir exame ao chegar: ligar ou desligar",
-                                         placement: .database, requirement: .none)) { [weak self] invocation in
-            guard let self, let autoOpen = self.autoOpen else { return }
-            autoOpen.isEnabled.toggle()
-            let text = autoOpen.isEnabled
-                ? "Ligada: o exame que chegar pela rede abre arrumado pelo protocolo de neuro, se o IsiX ainda não o tiver aberto."
-                : "Desligada: os exames chegam ao banco de dados e não abrem sozinhos."
-            self.presenter?.show(MeasureOutcome(title: "Abertura automática", text: text), in: invocation.parentWindow)
-        }
-        try context.register(IsiXCommand(id: Command.seriesNames, title: "Nomes das séries (para ensinar o NeuroLaudo)",
-                                         placement: .database, requirement: .none)) { [weak self] invocation in
-            guard let self, let context = self.context else { return }
-            self.presenter?.show(try SeriesNames.outcome(database: try context.database()), in: invocation.parentWindow)
-        }
-        // O exame que chega (por exemplo, pelo botão do PACS) abre sozinho.
-        eventObservation = try context.observe([.imagesAdded]) { [weak self] event in
-            guard let self, let context = self.context else { return }
-            self.autoOpen?.handle(event, context: context)
-        }
+        return true
     }
 
     // MARK: volumetria
@@ -407,6 +299,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             await finish(done.outcome, done.stored)
         }
         volumetryTask = task
+        presenter?.show(MeasureOutcome(title: analysis.taskName, text: "Começou. Leva alguns minutos; pode continuar laudando. "
+            + "Um aviso aparece quando terminar.", copyText: ""), in: nil)
         return task
     }
 
@@ -414,8 +308,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
                                  analysis: EngineAnalysis, context: IsiXPluginContext) {
         let tag = analysis == .volumetry ? "volumetria" : "lesões"
         if let stored {
-            if !stored.sentence.isEmpty { reports.record(ReportEntry(kind: analysis.reportKind, sentence: stored.sentence,
-                                                                     styled: stored.clinicSentences), study: study) }
+            if !stored.sentence.isEmpty { record(ReportEntry(kind: analysis.reportKind, sentence: stored.sentence,
+                                                             styled: stored.clinicSentences), study: study) }
             let compared = stored.comparedWith.map { ", comparado com o exame de \($0)" } ?? ""
             PluginLog.note("\(tag): concluída, relatório \(stored.reportSeriesUID ?? "-") (\(stored.pages) página(s)\(compared)), "
                 + "mapa \(stored.mapSeriesUID ?? "-")")
@@ -424,7 +318,11 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         } else {
             PluginLog.note("\(tag): não concluída. \(outcome.text.prefix(300))")
         }
-        presenter?.show(outcome, in: nil)
+        // Chega minutos depois, com o usuário em outro exame: uma janela que espera, sem trocar o que ele copiou.
+        var shown = outcome
+        shown.style = .window
+        presenter?.show(shown, in: nil)
+        refreshPanel()
     }
 
     // MARK: apoio

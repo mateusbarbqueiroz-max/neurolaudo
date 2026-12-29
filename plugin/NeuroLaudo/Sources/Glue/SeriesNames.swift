@@ -41,6 +41,6 @@ import IsiXPluginKit
         }
         let read = { (code: String) in found.studies.filter { $0.modality == code }.count }
         PluginLog.note("nomes das séries: \(read("MR")) exame(s) de RM, \(read("CT")) de TC, \(names) nome(s) de série")
-        return MeasureOutcome(title: "Nomes das séries", text: text)
+        return MeasureOutcome(title: "Nomes das séries", text: text, style: .window)
     }
 }

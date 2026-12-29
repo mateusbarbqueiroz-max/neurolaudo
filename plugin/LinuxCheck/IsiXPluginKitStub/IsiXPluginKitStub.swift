@@ -35,6 +35,7 @@ public struct IsiXCommand: Hashable, Sendable {
         case roiTools
         case database
         case other
+        case report
     }
 
     public enum Requirement: Hashable, Sendable {
@@ -46,12 +47,39 @@ public struct IsiXCommand: Hashable, Sendable {
     public var title: String
     public var placement: Placement
     public var requirement: Requirement
+    public var shortcut: IsiXKeyboardShortcut?
 
     public init(id: String, title: String, placement: Placement = .other, requirement: Requirement = .none) {
+        self.init(id: id, title: title, placement: placement, requirement: requirement, shortcut: nil)
+    }
+
+    public init(id: String, title: String, placement: Placement = .other, requirement: Requirement = .none,
+                shortcut: IsiXKeyboardShortcut?) {
         self.id = id
         self.title = title
         self.placement = placement
         self.requirement = requirement
+        self.shortcut = shortcut
+    }
+}
+
+/// O atalho que o complemento sugere para um comando; o usuário pode trocá-lo nos ajustes do IsiX.
+public struct IsiXKeyboardShortcut: Hashable, Sendable {
+    public struct Modifiers: OptionSet, Hashable, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let command = Modifiers(rawValue: 1)
+        public static let shift = Modifiers(rawValue: 2)
+        public static let option = Modifiers(rawValue: 4)
+        public static let control = Modifiers(rawValue: 8)
+    }
+
+    public var key: String
+    public var modifiers: Modifiers
+
+    public init(_ key: Character, modifiers: Modifiers = .command) {
+        self.key = String(key)
+        self.modifiers = modifiers
     }
 }
 
@@ -668,6 +696,8 @@ public struct IsiXStudy: Hashable, Sendable {
     public var accessionNumber: String?
     public var patientBirthDate: Date?
     public var patientSex: String?
+    public var state: Int = 0
+    public var imageCount: Int = 0
 
     public init(stubUID: String, patientID: String?, studyDescription: String? = nil, studyDate: Date?, modalities: [String]) {
         self.studyInstanceUID = stubUID
@@ -811,6 +841,7 @@ public struct IsiXStudyQuery: Hashable, Sendable {
                                                               modality: series.modality),
                                 geometry: geometry)
         stubContext?.stubViewers.append(viewer)
+        stubContext?.stubEmit(.viewerOpened(viewer.id), kind: .viewerOpened)
         return viewer
     }
 }
@@ -1096,6 +1127,24 @@ public struct IsiXMPRSnapshot: Sendable {
                                _ handler: @escaping @MainActor @Sendable (IsiXViewerInput) -> Bool) throws -> IsiXObservation {
         stubInputHandlers.append((kinds, handler))
         return IsiXObservation()
+    }
+
+    /// Só do stub: aperta uma tecla sobre a imagem; verdadeiro se o complemento ficou com ela.
+    @discardableResult
+    public func stubPress(_ characters: String, code: UInt16 = 0, modifiers: NSEvent.ModifierFlags = [],
+                          viewer: IsiXViewer? = nil) -> Bool {
+        guard let target = viewer ?? stubViewers.last else { return false }
+        let event = IsiXViewerInput(kind: .keyDown, viewerID: target.id, position: IsiXSlicePosition(slice: 0, phase: 0),
+                                    location: IsiXPixelPoint(x: 0, y: 0), modifierFlags: modifiers,
+                                    characters: characters, keyCode: code)
+        return stubInputHandlers.contains { $0.kinds.contains(.keyDown) && $0.handler(event) }
+    }
+
+    /// Só do stub: fecha uma janela, como o usuário faria.
+    public func stubClose(_ viewer: IsiXViewer) {
+        viewer.stubIsOpen = false
+        stubViewers.removeAll { $0 === viewer }
+        stubEmit(.viewerWillClose(viewer.id), kind: .viewerWillClose)
     }
 
     /// Só do stub: executa um comando registrado, como o menu faria.

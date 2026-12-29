@@ -32,6 +32,11 @@
 		<string>roi</string>
 		<string>database.read</string>
 		<string>database.import</string>
+		<string>command.shortcut</string>
 	</array>
+	<key>IsiXPlanarToolbarCommand</key>
+	<string>painel</string>
+	<key>IsiXPlanarToolbarSymbol</key>
+	<string>brain.head.profile</string>
 </dict>
 </plist>

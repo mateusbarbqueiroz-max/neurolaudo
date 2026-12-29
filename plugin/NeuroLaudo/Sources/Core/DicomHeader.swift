@@ -16,6 +16,14 @@ enum ImagePlane: String, CaseIterable, Sendable {
         case .sagittal: return "sagital"
         }
     }
+
+    /// O plano mais próximo da orientação de uma imagem, pelas direções das linhas e das colunas dela.
+    static func of(row: Vec3, column: Vec3) -> ImagePlane? {
+        let normal = row.cross(column)
+        let x = abs(normal.x), y = abs(normal.y), z = abs(normal.z)
+        guard max(x, y, z) > 0.5 else { return nil }
+        return z >= x && z >= y ? .axial : (y >= x ? .coronal : .sagittal)
+    }
 }
 
 struct DicomHeader: Equatable, Sendable {
@@ -38,13 +46,8 @@ struct DicomHeader: Equatable, Sendable {
     /// O plano mais próximo da orientação da imagem.
     var plane: ImagePlane? {
         guard orientation.count == 6 else { return nil }
-        let row = Vec3(x: orientation[0], y: orientation[1], z: orientation[2])
-        let column = Vec3(x: orientation[3], y: orientation[4], z: orientation[5])
-        let normal = Vec3(x: row.y * column.z - row.z * column.y, y: row.z * column.x - row.x * column.z,
-                          z: row.x * column.y - row.y * column.x)
-        let x = abs(normal.x), y = abs(normal.y), z = abs(normal.z)
-        guard max(x, y, z) > 0.5 else { return nil }
-        return z >= x && z >= y ? .axial : (y >= x ? .coronal : .sagittal)
+        return ImagePlane.of(row: Vec3(x: orientation[0], y: orientation[1], z: orientation[2]),
+                             column: Vec3(x: orientation[3], y: orientation[4], z: orientation[5]))
     }
 }
 

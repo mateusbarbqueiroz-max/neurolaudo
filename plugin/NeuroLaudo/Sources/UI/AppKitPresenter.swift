@@ -7,6 +7,11 @@
 import AppKit
 
 @MainActor final class AppKitPresenter: Presenting {
+    private let notice = NoticeHUD()
+    private let keys = KeysHUD()
+    private var palette: PalettePanel?
+    private var scales: ScalesPanelController?
+    private var results: [ResultWindow] = []
     private var aspectsPanel: AspectsPanelController?
     /// O exame do painel do ASPECTS; outro exame começa com o painel limpo.
     private var aspectsStudy: String?
@@ -18,81 +23,31 @@ import AppKit
         pasteboard.setString(text, forType: .string)
     }
 
+    func copy(_ text: String) { Self.copy(text) }
+
     func show(_ outcome: MeasureOutcome, in window: NSWindow?) {
-        let alert = NSAlert()
-        alert.messageText = outcome.title
-        if outcome.text.count > 900 {
-            // Texto longo (lista de séries, por exemplo): numa área que rola, para o aviso caber na tela.
-            alert.informativeText = "Use Copiar para levar o texto inteiro."
-            let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 560, height: 340))
-            scroll.hasVerticalScroller = true
-            scroll.borderType = .bezelBorder
-            let view = NSTextView(frame: NSRect(origin: .zero, size: scroll.contentSize))
-            view.isEditable = false
-            view.isSelectable = true
-            view.font = NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-            // Cresce para baixo com o texto, para a área rolar até o fim.
-            view.minSize = NSSize(width: 0, height: scroll.contentSize.height)
-            view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-            view.isVerticallyResizable = true
-            view.isHorizontallyResizable = false
-            view.textContainer?.containerSize = NSSize(width: scroll.contentSize.width, height: CGFloat.greatestFiniteMagnitude)
-            view.textContainer?.widthTracksTextView = true
-            view.string = outcome.text
-            view.autoresizingMask = [.width]
-            scroll.documentView = view
-            alert.accessoryView = scroll
-        } else {
-            alert.informativeText = outcome.text
+        keys.hide()
+        if outcome.style == .window {
+            results.removeAll { !$0.isVisible }
+            let result = ResultWindow(outcome)
+            results.append(result)
+            result.show()
+            return
         }
-        // Copiar leva `copyText` quando há (o texto para o laudo, sem as notas); vazio: só Fechar.
-        let text = outcome.copyText ?? outcome.text
-        if !text.isEmpty { alert.addButton(withTitle: "Copiar") }
-        alert.addButton(withTitle: "Fechar")
-        if let window, window.isVisible, window.attachedSheet == nil {
-            alert.beginSheetModal(for: window) { response in
-                guard response == .alertFirstButtonReturn, !text.isEmpty else { return }
-                Task { @MainActor in AppKitPresenter.copy(text) }
-            }
-        } else if alert.runModal() == .alertFirstButtonReturn, !text.isEmpty {
-            AppKitPresenter.copy(text)
-        }
+        if let text = outcome.copied { Self.copy(text) }
+        notice.show(outcome, near: window)
     }
 
-    func askMTA(in window: NSWindow?, completion: @escaping @MainActor @Sendable (MTAScore?) -> Void) {
-        let alert = NSAlert()
-        alert.messageText = "Escala de Scheltens (MTA)"
-        alert.informativeText = "Nota de cada lado, no coronal oblíquo perpendicular ao hipocampo: "
-            + "0 normal; 1 fissura coroide alargada; 2 também corno temporal alargado e perda de altura do hipocampo; "
-            + "3 redução moderada; 4 redução acentuada."
-        let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 60))
-        func row(_ title: String, y: CGFloat) -> NSPopUpButton {
-            let label = NSTextField(labelWithString: title)
-            label.frame = NSRect(x: 0, y: y + 3, width: 140, height: 20)
-            let popup = NSPopUpButton(frame: NSRect(x: 150, y: y, width: 80, height: 26), pullsDown: false)
-            popup.addItems(withTitles: MTAScore.range.map(String.init))
-            popup.setAccessibilityLabel(title)
-            box.addSubview(label)
-            box.addSubview(popup)
-            return popup
-        }
-        let right = row("Hipocampo direito", y: 32)
-        let left = row("Hipocampo esquerdo", y: 0)
-        alert.accessoryView = box
-        alert.addButton(withTitle: "Pronto")
-        alert.addButton(withTitle: "Cancelar")
-        if let window, window.isVisible, window.attachedSheet == nil {
-            alert.beginSheetModal(for: window) { response in
-                Task { @MainActor in
-                    completion(response == .alertFirstButtonReturn
-                               ? MTAScore(left: left.indexOfSelectedItem, right: right.indexOfSelectedItem) : nil)
-                }
-            }
-        } else {
-            let response = alert.runModal()
-            completion(response == .alertFirstButtonReturn
-                       ? MTAScore(left: left.indexOfSelectedItem, right: right.indexOfSelectedItem) : nil)
-        }
+    func showKeys(for seconds: TimeInterval?, in window: NSWindow?) {
+        guard let seconds else { return keys.hide() }
+        notice.hide()
+        keys.present(near: window, for: seconds)
+    }
+
+    func askScales(_ start: VisualScales, in window: NSWindow?, onDone: @escaping @MainActor @Sendable (VisualScales) -> Void) {
+        let panel = scales ?? ScalesPanelController()
+        scales = panel
+        panel.show(start, onDone: onDone)
     }
 
     func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String) {
@@ -102,19 +57,97 @@ import AppKit
         aspectsStudy = study
         aspectsPanel?.onChange = onChange
         aspectsPanel?.note = note
-        aspectsPanel?.showWindow(nil)
         aspectsPanel?.window?.makeKeyAndOrderFront(nil)
     }
 
+    // MARK: painel
+
+    var isPanelVisible: Bool { palette?.isVisible ?? false }
+
+    func showPanel(_ state: PanelState, actions: PanelActions) {
+        let panel = palette ?? PalettePanel()
+        palette = panel
+        panel.show(state, actions: actions)
+    }
+
+    func updatePanel(_ state: PanelState) { palette?.update(state) }
+    func hidePanel() { palette?.hide() }
+
     func closeAll() {
+        notice.hide()
+        keys.hide()
+        palette?.hide()
+        scales?.close()
+        results.forEach { $0.close() }
+        results = []
         aspectsPanel?.close()
         aspectsPanel = nil
         aspectsStudy = nil
     }
 }
 
-/// Painel flutuante com as dez regiões do ASPECTS e a frase pronta para o laudo. Cada mudança
-/// também vai para o texto para o laudo do exame.
+/// Um texto longo (ajuda, relatório da volumetria), em janela que espera ser fechada e não trava o resto.
+@MainActor final class ResultWindow: NSObject {
+    private let panel: KeyPanel
+    private let text: String
+
+    var isVisible: Bool { panel.isVisible }
+
+    init(_ outcome: MeasureOutcome) {
+        text = outcome.copied ?? ""
+        panel = KeyPanel(title: outcome.title, size: NSSize(width: 660, height: 420))
+        super.init()
+        panel.styleMask.insert(.resizable)
+        let scroll = NSTextView.scrollableTextView()
+        if let view = scroll.documentView as? NSTextView {
+            view.isEditable = false
+            view.font = .monospacedSystemFont(ofSize: 12.5, weight: .regular)
+            view.textContainerInset = NSSize(width: 10, height: 10)
+            view.string = outcome.text
+        }
+        let copy = NSButton(title: "Copiar", target: self, action: #selector(copyText(_:)))
+        copy.isHidden = text.isEmpty
+        let close = NSButton(title: "Fechar", target: self, action: #selector(closeWindow(_:)))
+        close.keyEquivalent = "\r"
+        let buttons = NSStackView(views: [copy, close])
+        buttons.spacing = 12
+        let stack = NSStackView(views: [scroll, buttons])
+        stack.orientation = .vertical
+        stack.alignment = .trailing
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 12, right: 12)
+        panel.contentView = stack
+        NSLayoutConstraint.activate([scroll.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
+                                     scroll.trailingAnchor.constraint(equalTo: stack.trailingAnchor)])
+        // Uma linha de texto por linha da tela, até o limite: a ajuda aparece inteira, sem rolar.
+        let lines = outcome.text.components(separatedBy: "\n")
+        let longest = CGFloat(lines.map(\.count).max() ?? 0)
+        panel.setContentSize(NSSize(width: min(max(longest * 7.7 + 40, 460), 860), height: min(max(CGFloat(lines.count) * 16 + 90, 180), 720)))
+        panel.onKey = { [weak self] _, code in
+            guard code == KeyPanel.Code.escape else { return false }
+            self?.close()
+            return true
+        }
+        panel.center()
+    }
+
+    /// Com outro programa na frente, aparece sem tirar o foco dele.
+    func show() {
+        if NSApp.isActive { panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
+    }
+
+    func close() { panel.orderOut(nil) }
+
+    @objc private func copyText(_ sender: Any?) {
+        AppKitPresenter.copy(text)
+        close()
+    }
+
+    @objc private func closeWindow(_ sender: Any?) { close() }
+}
+
+/// Painel flutuante com as dez regiões do ASPECTS e a frase pronta para o laudo. Cada mudança também vai para o texto
+/// para o laudo do exame. Pelo teclado: 1 a 6 marcam M1 a M6; C, L, K e I, as outras; D e E, o lado; Enter copia e fecha.
 @MainActor final class AspectsPanelController: NSWindowController {
     private var boxes: [(code: String, button: NSButton)] = []
     private let sidePopup = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -132,15 +165,13 @@ import AppKit
     }
 
     init() {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 470),
-                            styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: true)
-        panel.title = "ASPECTS"
-        panel.isFloatingPanel = true
-        panel.hidesOnDeactivate = false
+        let panel = KeyPanel(title: "ASPECTS", size: NSSize(width: 540, height: 470))
         super.init(window: panel)
         buildContent(in: panel)
         update()
         panel.center()
+        panel.setFrameAutosaveName("NeuroLaudoASPECTS")
+        panel.onKey = { [weak self] letter, code in self?.key(letter, code) ?? false }
     }
 
     @available(*, unavailable)
@@ -183,12 +214,32 @@ import AppKit
         buttons.spacing = 12
 
         let hint = NSTextField(labelWithString: "Marque as regiões com sinais de isquemia precoce:")
-        let stack = NSStackView(views: [sidePopup, hint, columns, scoreLabel, sentenceLabel, buttons, noteLabel])
+        let keys = NSTextField(labelWithString: "Teclado: 1 a 6 = M1 a M6; C, L, K (cápsula), I; D/E = lado; Enter copia e fecha.")
+        keys.font = .systemFont(ofSize: 11)
+        keys.textColor = .tertiaryLabelColor
+        let stack = NSStackView(views: [sidePopup, hint, columns, scoreLabel, sentenceLabel, buttons, noteLabel, keys])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
         stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
         panel.contentView = stack
+    }
+
+    /// As teclas de cada região. K é a cápsula interna (IC), porque I é a ínsula.
+    private static let regionKeys = ["c": "C", "l": "L", "k": "IC", "i": "I", "1": "M1", "2": "M2", "3": "M3", "4": "M4", "5": "M5", "6": "M6"]
+
+    private func key(_ letter: String, _ code: UInt16) -> Bool {
+        if code == KeyPanel.Code.escape { close(); return true }
+        if KeyPanel.Code.enter.contains(code) { copySentence(nil); close(); return true }
+        if letter == "d" || letter == "e" {
+            sidePopup.selectItem(at: letter == "d" ? 0 : 1)
+        } else if let region = Self.regionKeys[letter], let box = boxes.first(where: { $0.code == region })?.button {
+            box.state = box.state == .on ? .off : .on
+        } else {
+            return false
+        }
+        changed(nil)
+        return true
     }
 
     private var affected: Set<String> {

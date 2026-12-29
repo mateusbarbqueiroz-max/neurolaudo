@@ -1,0 +1,461 @@
+//  NeuroLaudo — o que cada comando do dia a dia faz. Todos passam por `NeuroLaudoPlugin.perform`, que transforma um erro em aviso.
+
+#if canImport(AppKit)
+import AppKit
+#endif
+import Foundation
+import IsiXPluginKit
+
+extension NeuroLaudoPlugin {
+    static let digitsKey = "NeuroLaudoNumerosTC"
+    static let closePreviousKey = "NeuroLaudoFecharAnterior"
+    static let panelOpenKey = "NeuroLaudoPainelAberto"
+    /// Opção que só existe no painel: fechar o paciente anterior quando se abre outro.
+    static let closePreviousOption = "fechar-anterior"
+    /// Por quanto tempo o segundo X conclui o exame com séries por abrir.
+    static let finishConfirmSeconds: TimeInterval = 20
+
+    // MARK: medidas
+
+    /// Mostra um resultado, guarda a frase dele no texto do exame e a copia no formato da clínica.
+    func present(_ outcome: MeasureOutcome, study: String?, in window: NSWindow?) {
+        if outcome.entry != nil, let study { uncopied.insert(study) }
+        presenter?.show(ReportCommands.record(outcome, study: study, in: &reports, style: clinic), in: window)
+    }
+
+    func record(_ entry: ReportEntry, study: String) {
+        reports.record(entry, study: study)
+        uncopied.insert(study)
+    }
+
+    private func sameStudy(as viewer: IsiXViewer) -> [IsiXViewer] {
+        ViewerMeasures.viewersOfSameStudy(as: viewer, among: (try? context?.openViewers()) ?? [viewer])
+    }
+
+    func measure(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+        guard let viewer else { return }
+        let study = ReportCommands.study(of: viewer)
+        let last = study.flatMap { reports.book(for: $0) }?.numbers(of: .lesion).last ?? 0
+        present(try MeasureCommand.run(front: viewer, viewers: sameStudy(as: viewer), reconstructions: (try? context?.mprWindows()) ?? [],
+                                       lesionNumber: last + 1), study: study, in: window)
+    }
+
+    func hematoma(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+        guard let viewer else { return }
+        present(try ViewerMeasures.hematoma(in: sameStudy(as: viewer), reconstructions: (try? context?.mprWindows()) ?? []),
+                study: ReportCommands.study(of: viewer), in: window)
+    }
+
+    func stenosis(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+        guard let viewer else { return }
+        present(try MeasureCommand.stenosis(front: viewer, viewers: sameStudy(as: viewer)), study: ReportCommands.study(of: viewer), in: window)
+    }
+
+    func openAspects(_ viewer: IsiXViewer?) {
+        let study = ReportCommands.study(of: viewer)
+        let label = study.flatMap { ReportCommands.examLabel($0, database: try? context?.database()) }
+        let note = ReportCommands.aspectsNote(ReportCommands.aspectsDestination(panel: study, front: study), label: label)
+        presenter?.showAspects(for: study, note: note) { [weak self] choice in
+            self?.aspectsChanged(choice, panelStudy: study, label: label) ?? ""
+        }
+    }
+
+    private func aspectsChanged(_ choice: AspectsChoice?, panelStudy: String?, label: String?) -> String {
+        let front = ReportCommands.study(of: try? context?.frontmostViewer())
+        let destination = ReportCommands.aspectsDestination(panel: panelStudy, front: front)
+        if case .study(let study) = destination {
+            if let choice, !choice.sentence.isEmpty {
+                record(ReportEntry(kind: .aspects, sentence: choice.sentence, styled: choice.styled), study: study)
+            } else {
+                reports.remove(.aspects, study: study)
+            }
+            refreshPanel()
+        }
+        return ReportCommands.aspectsNote(destination, label: label)
+    }
+
+    func openScales(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+        let study = ReportCommands.study(of: viewer)
+        presenter?.askScales(study.flatMap { scales[$0] } ?? VisualScales(), in: window) { [weak self] scales in
+            self?.scalesDone(scales, study: study, window: window)
+        }
+    }
+
+    private func scalesDone(_ given: VisualScales, study: String?, window: NSWindow?) {
+        let entries = given.entries
+        if let study {
+            scales[study] = given
+            for kind in [ReportEntry.Kind.fazekas, .gca, .koedam, .mta] { reports.remove(kind, study: study) }
+            for entry in entries { record(entry, study: study) }
+        }
+        let sentences = entries.map { $0.sentence(for: clinic) }.joined(separator: "\n")
+        var notes: [String] = []
+        if !given.incomplete.isEmpty { notes.append("Falta a nota de um lado: " + given.incomplete.joined(separator: ", ") + ".") }
+        if entries.contains(where: { $0.kind == .mta }) { notes.append(MTAScore.ageNote) }
+        if study == nil, !entries.isEmpty { notes.append(ReportCommands.notRecordedNote) }
+        guard !entries.isEmpty || !notes.isEmpty else { return }
+        presenter?.show(MeasureOutcome(title: "Escalas visuais", text: ([sentences] + notes).filter { !$0.isEmpty }.joined(separator: "\n"),
+                                       copyText: sentences), in: window)
+        refreshPanel()
+    }
+
+    // MARK: texto
+
+    func copyFindings(_ viewer: IsiXViewer?, _ window: NSWindow?) {
+        // O exame da série aberta; sem série aberta (ou sem exame identificado), o último exame medido.
+        let target = ReportCommands.textStudy(viewer: viewer, store: reports)
+        let outcome = ReportCommands.outcome(study: target.study, store: reports, database: try? context?.database(),
+                                             note: target.note, style: clinic)
+        if let study = target.study, outcome.copied != nil { uncopied.remove(study) }
+        presenter?.show(outcome, in: window)
+    }
+
+    /// O exame em que a lista ou a imagem da frente está.
+    private func targetStudy(_ viewer: IsiXViewer?, _ database: IsiXDatabase) throws -> String {
+        try ProtocolCommands.targetStudyUID(viewer: viewer, database: database, listFirst: desk?.isDatabaseInFront ?? false)
+    }
+
+    func copyTechnique(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+        guard let database = try context?.database() else { return }
+        let study = try targetStudy(viewer, database)
+        guard let lines = try techniqueLines(of: study, database: database) else {
+            throw PluginFailure("Este exame não é de ressonância nem de tomografia.")
+        }
+        presenter?.show(MeasureOutcome(title: "Técnica e exame anterior", text: lines.block(for: clinic) + "\n\n" + lines.note,
+                                       copyText: lines.block(for: clinic)), in: window)
+    }
+
+    /// As linhas de técnica e de exame anterior, guardadas até o exame receber mais imagens.
+    private func techniqueLines(of study: String, database: IsiXDatabase) throws -> TechniqueLines? {
+        if let known = techniqueCache[study] { return known }
+        let lines = try TechniqueLines(study: study, database: database)
+        techniqueCache[study] = lines
+        return lines
+    }
+
+    // MARK: exames
+
+    func nextSeries(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+        guard let context, let autoOpen else { return }
+        let study = try targetStudy(viewer, try context.database())
+        autoOpen.leaveAlone(study)
+        var outcome = try autoOpen.quietly {
+            try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study))
+        }
+        desk?.tile()
+        if !otherPatients(than: study).isEmpty { outcome.text += " Há outro paciente na tela: J fecha." }
+        presenter?.show(outcome, in: nil)
+    }
+
+    /// O exame aberto foi arrumado sozinho (`applied`) ou acabou de chegar com a leitura já começada (`nil`).
+    func arranged(study: String, applied: MeasureOutcome?) {
+        if var outcome = applied {
+            desk?.tile()
+            if !otherPatients(than: study).isEmpty { outcome.text += " Há outro paciente na tela: J fecha." }
+            presenter?.show(outcome, in: nil)
+        } else if case let left = unseenSeries(of: study), !left.isEmpty {
+            presenter?.show(MeasureOutcome(title: "Exame completo", text: "Chegaram todas as séries; \(left.count) por abrir. K abre.",
+                                           copyText: ""), in: nil)
+        }
+        refreshPanel()
+    }
+
+    /// As séries de imagem do exame que ainda não passaram pela tela.
+    func unseenSeries(of study: String) -> [SeriesInfo] {
+        guard let context, let database = try? context.database(), let all = try? database.series(inStudy: study) else { return [] }
+        let seen = tracker.seenSeries(of: study).union(ProtocolCommands.openSeriesUIDs(context))
+        return ProtocolCommands.unopened(all.map(SeriesInfo.init), open: seen)
+    }
+
+    private func place(of viewer: IsiXViewer?) -> SeriesPlace? {
+        guard let viewer, viewer.isOpen, let summary = try? viewer.series(), let study = summary.studyInstanceUID,
+              let series = summary.seriesInstanceUID else { return nil }
+        return SeriesPlace(study: study, series: series)
+    }
+
+    func compare(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+        guard let context, let autoOpen else { return }
+        if let pair = pairShown, let front = place(of: viewer), front == pair.current || front == pair.prior {
+            pairShown = nil
+            desk?.tile()
+            presenter?.show(MeasureOutcome(title: "Todas as janelas", text: "U compara de novo.", copyText: ""), in: window)
+            return
+        }
+        let plan = try CompareCommand.plan(context: context, viewer: viewer)
+        let isShown = { (candidate: IsiXViewer) in self.place(of: candidate) == plan.prior }
+        let prior = try (try context.openViewers()).first(where: isShown)
+            ?? autoOpen.quietly { try context.database().openViewer(forSeries: plan.prior.series) }
+        guard let current = viewer, let prior else { throw PluginFailure("O IsiX não abriu a série do exame anterior.") }
+        PluginLog.note("comparação: série equivalente do exame anterior aberta")
+        desk?.pair(plan.current, with: plan.prior)
+        pairShown = (plan.current, plan.prior)
+        levelTask = Task { @MainActor [weak self] in
+            let level = await CompareCommand.align(prior, to: current)
+            guard let self, self.pairShown?.prior == plan.prior else { return }
+            if level != .unavailable { self.desk?.lockSeries() }
+            self.presenter?.show(CompareCommand.outcome(plan, level: level), in: window)
+        }
+    }
+
+    func finish(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+        guard let study = ReportCommands.study(of: viewer) else {
+            throw PluginFailure("O IsiX não informou de que exame é esta janela. Feche-a pelo botão vermelho.")
+        }
+        let left = unseenSeries(of: study)
+        let isConfirmed = finishWarning.map { $0.study == study && now().timeIntervalSince($0.at) <= Self.finishConfirmSeconds } ?? false
+        if !left.isEmpty, !isConfirmed {
+            finishWarning = (study, now())
+            let names = left.prefix(5).map { $0.description.isEmpty ? "sem nome" : $0.description }.joined(separator: "; ")
+            let more = left.count > 5 ? " e mais \(left.count - 5)" : ""
+            presenter?.show(.problem(left.count == 1 ? "Falta abrir uma série" : "Faltam abrir \(left.count) séries",
+                                     "\(names)\(more). K abre; concluir de novo fecha assim mesmo."), in: window)
+            return
+        }
+        finishWarning = nil
+        // Só o que ainda não foi copiado junto: não troca o que o usuário já levou para o laudo.
+        let text = uncopied.contains(study) ? reports.book(for: study)?.text(for: clinic) : nil
+        uncopied.remove(study)
+        if finished.insert(study).inserted { dayCount?.add() }
+        let today = dayCount?.today ?? 0
+        let count = today == 1 ? "Hoje: 1 exame." : "Hoje: \(today) exames."
+        presenter?.show(MeasureOutcome(title: "Exame concluído", text: [text, text == nil ? nil : "", count].compactMap { $0 }.joined(separator: "\n"),
+                                       copyText: text ?? ""), in: nil)
+        desk?.close(studies: samePatient(as: study))
+        PluginLog.note("exame concluído, \(today) hoje")
+        desk?.returnToPreviousApp()
+    }
+
+    func closeOthers(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+        guard let study = ReportCommands.study(of: viewer) else { throw PluginFailure("O IsiX não informou de que exame é esta janela.") }
+        let others = otherPatients(than: study)
+        guard !others.isEmpty else {
+            presenter?.show(MeasureOutcome(title: "Outros pacientes", text: "Só este paciente está na tela.", copyText: ""), in: window)
+            return
+        }
+        desk?.close(studies: others)
+        desk?.tile()
+        presenter?.show(MeasureOutcome(title: "Outros pacientes", text: others.count == 1 ? "Fechado o exame do outro paciente."
+            : "Fechados \(others.count) exames de outros pacientes.", copyText: ""), in: nil)
+    }
+
+    // MARK: pacientes na tela
+
+    /// Quem é o paciente de um exame. Sem identificação, cada exame conta como um paciente.
+    private func patient(of study: String) -> String {
+        if let known = patientOfStudy[study] { return known }
+        let id = (try? context?.database().study(withInstanceUID: study))?.patientID ?? ""
+        let key = id.isEmpty ? "exame " + study : "paciente " + id
+        patientOfStudy[study] = key
+        return key
+    }
+
+    private func studiesOnScreen() -> Set<String> {
+        Set(((try? context?.openViewers()) ?? []).compactMap { ReportCommands.study(of: $0) }.filter { !$0.isEmpty })
+    }
+
+    func otherPatients(than study: String) -> Set<String> {
+        let mine = patient(of: study)
+        return studiesOnScreen().filter { patient(of: $0) != mine }
+    }
+
+    private func samePatient(as study: String) -> Set<String> {
+        let mine = patient(of: study)
+        return studiesOnScreen().filter { patient(of: $0) == mine }.union([study])
+    }
+
+    // MARK: eventos
+
+    func handle(_ event: IsiXEvent) {
+        switch event {
+        case .imagesAdded(let added):
+            for study in Set(added.images.map(\.studyInstanceUID)) { techniqueCache[study] = nil }
+            autoOpen?.imagesAdded(added)
+        case .viewerOpened(let id):
+            viewerOpened(id)
+        case .viewerWillClose(let id):
+            if let study = studyOfViewer.removeValue(forKey: id) { left(study) }
+        default:
+            return
+        }
+        refreshPanel()
+    }
+
+    /// O IsiX avisa toda vez que uma janela carrega uma série, inclusive quando uma miniatura troca a série dela.
+    private func viewerOpened(_ id: IsiXViewerID) {
+        guard let context, let place = place(of: try? context.viewer(withID: id)) else { return }
+        tracker.saw(series: place.series, study: place.study)
+        let before = studyOfViewer.updateValue(place.study, forKey: id)
+        guard before != place.study else { return }
+        if let before { left(before) }
+        let others = Set(studyOfViewer.filter { $0.key != id }.values)
+        let mine = patient(of: place.study)
+        if others.union(before.map { [$0] } ?? []).contains(where: { patient(of: $0) == mine }) {
+            // Outro exame do mesmo paciente, para comparar: o usuário escolhe o que abrir dele.
+            autoOpen?.leaveAlone(place.study)
+        } else {
+            if settingsInUse?.bool(forKey: Self.closePreviousKey) == true { closePrevious(than: place.study) }
+            autoOpen?.studyOpened(place.study)
+        }
+        if settingsInUse?.bool(forKey: Self.panelOpenKey) == true, presenter?.isPanelVisible == false { openPanel() }
+    }
+
+    /// Fecha os outros pacientes, fora do aviso do IsiX: a janela nova ainda está sendo montada.
+    private func closePrevious(than study: String) {
+        let close: @MainActor @Sendable () -> Void = { [weak self] in
+            guard let self, case let others = self.otherPatients(than: study), !others.isEmpty else { return }
+            self.desk?.close(studies: others)
+        }
+        guard autoOpenTiming.window > 0 else { return close() }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(autoOpenTiming.window * 500_000_000))
+            close()
+        }
+    }
+
+    private func left(_ study: String) {
+        guard !studyOfViewer.values.contains(study) else { return }
+        autoOpen?.studyClosed(study)
+        if let pair = pairShown, pair.current.study == study || pair.prior.study == study { pairShown = nil }
+    }
+
+    // MARK: opções
+
+    func toggleOption(_ id: String, window: NSWindow?) {
+        guard let store = settingsInUse, let autoOpen else { return }
+        let title: String, text: String
+        switch id {
+        case Command.autoOpenToggle:
+            autoOpen.isEnabled.toggle()
+            title = "Arrumar o exame sozinho"
+            text = autoOpen.isEnabled ? "Ligado: ao abrir um exame de neuro, as séries do protocolo abrem lado a lado."
+                : "Desligado: o exame abre como o IsiX abre. K continua arrumando."
+        case Command.digitsToggle:
+            router.plainDigits.toggle()
+            store.set(router.plainDigits, forKey: Self.digitsKey)
+            title = "Números na TC"
+            text = router.plainDigits ? "Ligado: 1 a 6 sobre a TC são as janelas de neuro."
+                : "Desligado: os números sozinhos voltam ao IsiX. As janelas de neuro ficam em ⌃⌥1 a ⌃⌥6."
+        case Self.closePreviousOption:
+            let isOn = !(store.bool(forKey: Self.closePreviousKey) ?? false)
+            store.set(isOn, forKey: Self.closePreviousKey)
+            title = "Fechar o paciente anterior"
+            text = isOn ? "Ligado: abrir um exame fecha as janelas dos outros pacientes." : "Desligado: J fecha os outros pacientes."
+        default:
+            return
+        }
+        presenter?.show(MeasureOutcome(title: title, text: text, copyText: ""), in: window)
+        refreshPanel()
+    }
+
+    private var options: [PanelOption] {
+        [PanelOption(id: Command.autoOpenToggle, title: "Arrumar o exame sozinho", isOn: autoOpen?.isEnabled ?? false),
+         PanelOption(id: Command.digitsToggle, title: "1 a 6: janelas de TC", isOn: router.plainDigits),
+         PanelOption(id: Self.closePreviousOption, title: "Fechar o paciente anterior ao abrir outro",
+                     isOn: settingsInUse?.bool(forKey: Self.closePreviousKey) ?? false)]
+    }
+
+    // MARK: painel
+
+    func togglePanel() {
+        if presenter?.isPanelVisible == true {
+            settingsInUse?.set(false, forKey: Self.panelOpenKey)
+            presenter?.hidePanel()
+        } else {
+            openPanel()
+        }
+    }
+
+    private func openPanel() {
+        settingsInUse?.set(true, forKey: Self.panelOpenKey)
+        presenter?.showPanel(panelState(), actions: PanelActions(
+            run: { [weak self] in self?.perform($0, viewer: nil, window: nil) },
+            copyLine: { [weak self] in self?.copyPanelLine($0) },
+            removeLine: { [weak self] in self?.removePanelLine($0) },
+            toggle: { [weak self] in self?.toggleOption($0, window: nil) },
+            refresh: { [weak self] in self?.refreshPanel() },
+            closed: { [weak self] in self?.settingsInUse?.set(false, forKey: Self.panelOpenKey) }))
+    }
+
+    /// Atualiza o painel logo depois do que está acontecendo; vários pedidos seguidos viram um.
+    func refreshPanel() {
+        guard presenter?.isPanelVisible == true, !refreshPending else { return }
+        refreshPending = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.refreshPending = false
+            self.presenter?.updatePanel(self.panelState())
+        }
+    }
+
+    static let techniqueLine = "tecnica"
+    static let priorLine = "anterior"
+
+    func panelState() -> PanelState {
+        var state = PanelState(clinic: clinic, finishedToday: dayCount?.today ?? 0, options: options)
+        guard let context, let study = ReportCommands.study(of: try? context.frontmostViewer()), let database = try? context.database() else {
+            return state
+        }
+        let found = try? database.study(withInstanceUID: study)
+        state.patient = found?.patientName ?? ""
+        state.exam = ReportCommands.examLabel(study, database: database) ?? ""
+        if let lines = (try? techniqueLines(of: study, database: database)) ?? nil {
+            state.lines.append(PanelLine(id: Self.techniqueLine, label: "Técnica", text: lines.technique[clinic] ?? ""))
+            state.lines.append(PanelLine(id: Self.priorLine, label: "Exame anterior", text: lines.prior[clinic] ?? ""))
+        }
+        if let book = reports.book(for: study) {
+            state.lines += book.ordered.map { entry in
+                PanelLine(id: "\(entry.kind.rawValue)-\(entry.number)", label: entry.kind.label, text: book.sentence(entry, for: clinic),
+                          warning: entry.warning, isRemovable: true)
+            }
+        }
+        state.unopened = unseenSeries(of: study).map(\.description)
+        state.otherPatients = Set(otherPatients(than: study).map { patient(of: $0) }).count
+        return state
+    }
+
+    private func copyPanelLine(_ id: String) {
+        guard let line = panelState().lines.first(where: { $0.id == id }), !line.text.isEmpty else { return }
+        presenter?.copy(line.text)
+    }
+
+    /// Tira do texto a frase de uma linha do painel.
+    private func removePanelLine(_ id: String) {
+        let parts = id.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 2, let kind = ReportEntry.Kind(rawValue: parts[0]),
+              let study = ReportCommands.study(of: try? context?.frontmostViewer()) else { return }
+        reports.remove(kind, number: parts[1], study: study)
+        refreshPanel()
+    }
+}
+
+/// As duas linhas que todo laudo tem.
+struct TechniqueLines: Sendable {
+    var technique: [ClinicStyle: String]
+    var prior: [ClinicStyle: String]
+    var note: String
+
+    /// `nil` se o exame não é de RM nem de TC.
+    @MainActor init?(study uid: String, database: IsiXDatabase) throws {
+        guard let study = try database.study(withInstanceUID: uid),
+              let facts = Technique.facts(study: study.studyDescription, series: try HeaderReader.series(inStudy: uid, database: database)) else {
+            return nil
+        }
+        technique = facts.styled
+        var before: StudyInfo?
+        if let patientID = study.patientID, !patientID.isEmpty {
+            let candidates = try database.studies(matching: IsiXStudyQuery(patientID: patientID)).map(StudyInfo.init)
+            before = PriorStudies.mentioned(for: StudyInfo(study), among: candidates)
+        }
+        prior = PriorStudies.line(before)
+        note = "Exame anterior procurado só neste Mac, não no PACS."
+    }
+
+    /// As duas linhas juntas, com os títulos que as máscaras do DF Star têm: uma seleção e uma colagem trocam as duas.
+    func block(for style: ClinicStyle) -> String {
+        let first = technique[style] ?? "", second = prior[style] ?? ""
+        switch style {
+        case .dfStar: return "TÉCNICA:\n\n\(first)\n\nEXAMES ANTERIORES:\n\n\(second)"
+        case .sabin: return first + "\n" + second
+        }
+    }
+}

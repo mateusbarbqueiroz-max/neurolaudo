@@ -71,9 +71,9 @@ struct LesionResult: Equatable, Sendable {
         return "Atenção: duas das medidas formam só \(Fmt.number(angle, decimals: 0))°; os diâmetros devem ser perpendiculares entre si."
     }
 
-    /// A frase, com o número da lesão quando há mais de uma no exame.
-    func styled(number: Int, of total: Int) -> [ClinicStyle: String] {
-        let name = total > 1 ? "Lesão \(number)" : "Lesão"
+    /// A frase; com `number`, a que vale quando o exame tem mais de uma lesão.
+    func styled(number: Int? = nil) -> [ClinicStyle: String] {
+        let name = number.map { "Lesão \($0)" } ?? "Lesão"
         return [.sabin: "\(name) medindo \(fragment).", .dfStar: "\(name): medindo \(fragment)."]
     }
 }

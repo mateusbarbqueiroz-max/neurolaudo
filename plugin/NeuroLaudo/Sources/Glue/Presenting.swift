@@ -1,0 +1,180 @@
+//  NeuroLaudo — o que o complemento mostra e o que ele pede às janelas do IsiX. As versões com AppKit ficam em UI/;
+//  os testes usam as silenciosas, que só guardam o que foi pedido.
+
+#if canImport(AppKit)
+import AppKit
+#endif
+import Foundation
+import IsiXPluginKit
+
+/// Uma linha do painel: uma frase pronta, que um clique copia.
+struct PanelLine: Equatable, Sendable {
+    var id: String
+    var label: String
+    var text: String
+    var warning: String? = nil
+    /// Uma medida, que o usuário pode tirar do texto.
+    var isRemovable = false
+}
+
+/// O que o painel mostra sobre o exame da frente. O nome do paciente só aparece na tela: não é copiado nem registrado.
+struct PanelState: Equatable, Sendable {
+    var patient = ""
+    var exam = ""
+    var clinic = ClinicStyle.standard
+    var lines: [PanelLine] = []
+    /// Séries do exame que ainda não foram abertas.
+    var unopened: [String] = []
+    /// Outros pacientes com janela aberta.
+    var otherPatients = 0
+    var finishedToday = 0
+    var options: [PanelOption] = []
+}
+
+/// Uma opção que o painel liga e desliga.
+struct PanelOption: Equatable, Sendable {
+    var id: String
+    var title: String
+    var isOn: Bool
+}
+
+/// O que o usuário pode fazer no painel.
+struct PanelActions: Sendable {
+    var run: @MainActor @Sendable (_ command: String) -> Void
+    var copyLine: @MainActor @Sendable (_ line: String) -> Void
+    var removeLine: @MainActor @Sendable (_ line: String) -> Void
+    var toggle: @MainActor @Sendable (_ option: String) -> Void
+    /// Outra janela veio para a frente, ou o painel abriu.
+    var refresh: @MainActor @Sendable () -> Void
+    /// O usuário fechou o painel pelo botão dele.
+    var closed: @MainActor @Sendable () -> Void
+}
+
+/// O que o complemento mostra ao usuário.
+@MainActor protocol Presenting: AnyObject {
+    /// Mostra um resultado do jeito que ele pede (`outcome.style`) e copia o que ele manda copiar.
+    func show(_ outcome: MeasureOutcome, in window: NSWindow?)
+    /// Copia um texto sem mostrar nada.
+    func copy(_ text: String)
+    /// Abre o painel do ASPECTS do exame `study`, com o aviso `note` (para que exame vai a pontuação).
+    /// `onChange` recebe o que foi marcado a cada mudança do usuário, ou `nil` quando ele limpa o painel, e devolve
+    /// o novo aviso.
+    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String)
+    /// Abre o painel das escalas visuais com as notas já dadas; `onDone` recebe as notas quando o usuário termina.
+    func askScales(_ scales: VisualScales, in window: NSWindow?, onDone: @escaping @MainActor @Sendable (VisualScales) -> Void)
+    /// Mostra as letras dos comandos enquanto a próxima tecla é esperada; `nil` esconde.
+    func showKeys(for seconds: TimeInterval?, in window: NSWindow?)
+    /// O painel fixo.
+    var isPanelVisible: Bool { get }
+    func showPanel(_ state: PanelState, actions: PanelActions)
+    func updatePanel(_ state: PanelState)
+    func hidePanel()
+    /// Fecha o que estiver aberto, ao desativar o complemento.
+    func closeAll()
+}
+
+/// Guarda o que seria mostrado, sem interface: para testes e para compilar sem AppKit.
+@MainActor final class SilentPresenter: Presenting {
+    var shown: [MeasureOutcome] = []
+    /// O que foi para a área de transferência, na ordem.
+    var copied: [String] = []
+    var aspectsRequests = 0
+    var aspectsStudy: String?
+    var aspectsNote: String?
+    /// O que o painel do ASPECTS chamaria; os testes o chamam no lugar do usuário.
+    var aspectsChange: (@MainActor @Sendable (AspectsChoice?) -> String)?
+    /// As notas que o usuário daria; `nil`: ele fecha o painel sem terminar.
+    var scalesAnswer: VisualScales?
+    var scalesShown: VisualScales?
+    var keysShown = false
+    var panel: PanelState?
+    var panelActions: PanelActions?
+
+    func show(_ outcome: MeasureOutcome, in window: NSWindow?) {
+        shown.append(outcome)
+        if outcome.style == .notice, let text = outcome.copied { copied.append(text) }
+    }
+
+    func copy(_ text: String) { copied.append(text) }
+
+    func showAspects(for study: String?, note: String, onChange: @escaping @MainActor @Sendable (AspectsChoice?) -> String) {
+        aspectsRequests += 1
+        aspectsStudy = study
+        aspectsNote = note
+        aspectsChange = onChange
+    }
+
+    func askScales(_ scales: VisualScales, in window: NSWindow?, onDone: @escaping @MainActor @Sendable (VisualScales) -> Void) {
+        scalesShown = scales
+        if let scalesAnswer { onDone(scalesAnswer) }
+    }
+
+    func showKeys(for seconds: TimeInterval?, in window: NSWindow?) { keysShown = seconds != nil }
+
+    var isPanelVisible: Bool { panel != nil }
+    func showPanel(_ state: PanelState, actions: PanelActions) { panel = state; panelActions = actions }
+    func updatePanel(_ state: PanelState) { if panel != nil { panel = state } }
+    func hidePanel() { panel = nil }
+    func closeAll() { panel = nil }
+}
+
+/// Uma série do banco, para achar a janela dela.
+struct SeriesPlace: Hashable, Sendable {
+    var study: String
+    var series: String
+}
+
+/// O que o complemento pede às janelas do IsiX e o kit não oferece. Usa os comandos de menu do próprio IsiX.
+@MainActor protocol DeskManaging: AnyObject {
+    /// Janela › Janelas do visualizador 2D lado a lado.
+    func tile()
+    /// Põe as duas séries lado a lado, na área das imagens e na frente das outras janelas. Falso se não achou as janelas.
+    @discardableResult func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
+    /// Trava as séries dos exames à mostra para rolarem juntas a partir do corte em que estão.
+    func lockSeries()
+    /// Fecha as janelas destes exames.
+    func close(studies: Set<String>)
+    /// Volta ao programa que estava na frente antes do IsiX (o do laudo, em geral).
+    func returnToPreviousApp()
+    /// As letras que o usuário deu a ferramentas do IsiX.
+    func keysTakenByIsiX() -> Set<String>
+    /// A janela com este número (o de um evento de teclado).
+    func window(number: Int) -> NSWindow?
+    /// A lista de exames está na frente das imagens?
+    var isDatabaseInFront: Bool { get }
+}
+
+@MainActor final class SilentDesk: DeskManaging {
+    enum Request: Equatable { case tile, pair(SeriesPlace, SeriesPlace), lock, close(Set<String>), previousApp }
+    var requests: [Request] = []
+    var takenKeys: Set<String> = []
+    /// Chamado ao fechar exames, para o teste tirar as janelas.
+    var onClose: ((Set<String>) -> Void)?
+
+    func tile() { requests.append(.tile) }
+    func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pair(current, prior)); return true }
+    func lockSeries() { requests.append(.lock) }
+    func close(studies: Set<String>) { requests.append(.close(studies)); onClose?(studies) }
+    func returnToPreviousApp() { requests.append(.previousApp) }
+    func keysTakenByIsiX() -> Set<String> { takenKeys }
+    func window(number: Int) -> NSWindow? { nil }
+    var isDatabaseInFront = false
+}
+
+@MainActor enum PresenterFactory {
+    static func make() -> Presenting {
+        #if canImport(AppKit)
+        return AppKitPresenter()
+        #else
+        return SilentPresenter()
+        #endif
+    }
+
+    static func makeDesk() -> DeskManaging {
+        #if canImport(AppKit)
+        return AppKitDesk()
+        #else
+        return SilentDesk()
+        #endif
+    }
+}

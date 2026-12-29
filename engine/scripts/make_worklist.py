@@ -142,6 +142,9 @@ def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", n
                 ds.RescaleIntercept, ds.RescaleSlope, ds.WindowCenter, ds.WindowWidth = -1024, 1, 40, 80
                 ds.PixelData = (valores + 1024).astype(np.int16).tobytes()
             else:
+                # Os aparelhos gravam a janela de cada série; sem ela, o visualizador a calcula do primeiro corte.
+                claro = max(v for v, tecido in zip(tabela, range(8)) if tecido != LESAO)
+                ds.WindowCenter, ds.WindowWidth = round(float(claro) / 2), round(float(claro))
                 ds.PixelData = np.clip(valores, 0, 4095).astype(np.uint16).tobytes()
             ds.save_as(os.path.join(pasta, f"IM{k:04d}.dcm"), enforce_file_format=True)
 

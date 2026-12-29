@@ -14,7 +14,7 @@ import IsiXPluginKit
     }
 
     static let unidentifiedFrontNote = "A janela da frente não tem exame identificado: este é o texto do último exame medido."
-    static let notRecordedNote = "Esta medida não entrou no texto para o laudo: o IsiX não informou de que exame é esta série."
+    static let notRecordedNote = "Não entrou no texto para o laudo: o IsiX não informou de que exame é esta série."
 
     /// O exame do texto: o da série da frente; sem série aberta, ou se a da frente não tiver exame
     /// identificado, o último exame medido (no segundo caso, com um aviso).
@@ -24,40 +24,31 @@ import IsiXPluginKit
         return (last, viewer == nil ? nil : unidentifiedFrontNote)
     }
 
-    /// Guarda a frase de uma medida no texto do exame `study`. Sem exame identificado, nada é guardado
-    /// e o resultado diz isso; Copiar continua levando só a medida.
-    static func record(_ outcome: MeasureOutcome, study: String?, in store: inout ReportStore) -> MeasureOutcome {
+    /// Guarda a frase de uma medida no texto do exame `study` e a põe para copiar, no formato da clínica. Sem exame
+    /// identificado, a frase é copiada mas não é guardada, e o resultado diz isso.
+    static func record(_ outcome: MeasureOutcome, study: String?, in store: inout ReportStore, style: ClinicStyle) -> MeasureOutcome {
         guard let entry = outcome.entry else { return outcome }
-        guard let study else {
-            var shown = outcome
-            shown.copyText = outcome.copyText ?? outcome.text
-            shown.text += "\n\n" + notRecordedNote
-            return shown
+        var shown = outcome
+        if let study {
+            store.record(entry, study: study)
+        } else {
+            shown.text += "\n" + notRecordedNote
         }
-        store.record(entry, study: study)
-        return outcome
+        if shown.copyText == nil { shown.copyText = store.book(for: study ?? "")?.sentence(entry, for: style) ?? entry.sentence(for: style) }
+        return shown
     }
 
-    /// O texto do exame `study`. Copiar leva só as frases; o resto é para conferir antes de colar.
+    /// O texto do exame `study`. Só as frases são copiadas; o resto é para conferir antes de colar.
     static func outcome(study: String?, store: ReportStore, database: IsiXDatabase?, note: String? = nil,
                         style: ClinicStyle = .standard) -> MeasureOutcome {
         guard let study, let book = store.book(for: study), !book.isEmpty else {
-            return MeasureOutcome(title: title, text: "Ainda não há medidas deste exame. Faça as medidas (menu Plugins › "
-                + "ROI Tools) ou a volumetria e chame este comando de novo. Vale o que foi medido desde que o IsiX foi aberto.",
-                copyText: "")
-        }
-        var notes: [String] = []
-        if let label = examLabel(study, database: database) { notes.append("Exame: \(label).") }
-        notes.append("Frases no formato das máscaras do \(style.name). Para usar o do \(style.other.name): "
-            + "Plugins › ROI Tools › \(clinicToggleTitle).")
-        if let note { notes.append(note) }
-        notes.append("Vale a última medida de cada tipo feita neste exame desde que o IsiX foi aberto; refaça uma "
-            + "medida para trocá-la. Copiar leva só as frases acima.")
-        if !book.warnings.isEmpty {
-            notes.append("Antes de colar, confira:\n" + book.warnings.map { "• " + $0 }.joined(separator: "\n"))
+            return .problem(title, "Ainda não há frases deste exame. Meça alguma coisa (G) e aperte F de novo.")
         }
         let text = book.text(for: style)
-        return MeasureOutcome(title: title, text: text + "\n\n" + notes.joined(separator: "\n\n"), copyText: text)
+        var notes = [style.name + (examLabel(study, database: database).map { " · " + $0 } ?? "")]
+        if let note { notes.append(note) }
+        if !book.warnings.isEmpty { notes.append("Antes de colar, confira:\n" + book.warnings.map { "• " + $0 }.joined(separator: "\n")) }
+        return MeasureOutcome(title: title, text: text + "\n\n" + notes.joined(separator: "\n"), copyText: text)
     }
 
     // MARK: clínica
@@ -74,9 +65,8 @@ import IsiXPluginKit
     static func toggleClinic(in settings: SettingsStore) -> MeasureOutcome {
         let now = clinic(in: settings).other
         settings.set(now == .sabin, forKey: clinicSettingsKey)
-        return MeasureOutcome(title: "Texto para o laudo", text: "Agora o texto para o laudo segue as máscaras do \(now.name). "
-            + "Vale também para as medidas já feitas. Chame este comando de novo para voltar ao \(now.other.name).",
-            copyText: "")
+        return MeasureOutcome(title: "Frases do " + now.name, text: "O texto para o laudo agora segue as máscaras do \(now.name). "
+            + "Vale também para o que já foi medido.", copyText: "")
     }
 
     // MARK: painel do ASPECTS

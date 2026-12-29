@@ -12,6 +12,25 @@ struct ReportEntry: Equatable, Sendable {
         case midline, hematoma, lesion, aspects, evans, callosal, fazekas, gca, koedam, mta, volumetry, lesions, nascet
 
         static func < (lhs: Kind, rhs: Kind) -> Bool { lhs.rawValue < rhs.rawValue }
+
+        /// Nome curto, para o painel.
+        var label: String {
+            switch self {
+            case .midline: return "Linha média"
+            case .hematoma: return "Hematoma"
+            case .lesion: return "Lesão"
+            case .aspects: return "ASPECTS"
+            case .evans: return "Evans"
+            case .callosal: return "Corpo caloso"
+            case .fazekas: return "Fazekas"
+            case .gca: return "GCA"
+            case .koedam: return "Koedam"
+            case .mta: return "MTA"
+            case .volumetry: return "Volumetria"
+            case .lesions: return "Lesões no FLAIR"
+            case .nascet: return "Estenose (NASCET)"
+            }
+        }
     }
 
     var kind: Kind
@@ -22,6 +41,8 @@ struct ReportEntry: Equatable, Sendable {
     var styled: [ClinicStyle: String] = [:]
     /// Distingue as frases do mesmo tipo: o número da lesão, o lado da carótida.
     var number = 0
+    /// A frase com o número, para quando o exame tem mais de uma do mesmo tipo ("Lesão 1: medindo…").
+    var numbered: [ClinicStyle: String] = [:]
 
     func sentence(for style: ClinicStyle) -> String { styled[style] ?? sentence }
 }
@@ -39,8 +60,17 @@ struct ReportBook: Equatable, Sendable {
     var ordered: [ReportEntry] {
         entries.values.sorted { $0.kind != $1.kind ? $0.kind < $1.kind : $0.number < $1.number }
     }
+    /// Uma das frases do exame, com o número dela se houver outra do mesmo tipo.
+    func sentence(_ entry: ReportEntry, for style: ClinicStyle) -> String {
+        let isAlone = numbers(of: entry.kind).count < 2
+        return (isAlone ? nil : entry.numbered[style]) ?? entry.sentence(for: style)
+    }
+
+    /// Os números das frases de um tipo.
+    func numbers(of kind: ReportEntry.Kind) -> [Int] { entries.keys.filter { $0.kind == kind }.map(\.number).sorted() }
+
     /// O texto para colar: uma frase por linha, na ordem dos tipos, no formato da clínica.
-    func text(for style: ClinicStyle) -> String { ordered.map { $0.sentence(for: style) }.joined(separator: "\n") }
+    func text(for style: ClinicStyle) -> String { ordered.map { sentence($0, for: style) }.joined(separator: "\n") }
     var warnings: [String] { ordered.compactMap(\.warning) }
 
     mutating func record(_ entry: ReportEntry) { entries[Key(kind: entry.kind, number: entry.number)] = entry }

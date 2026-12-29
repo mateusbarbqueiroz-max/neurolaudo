@@ -8,10 +8,31 @@ import IsiXPluginKit
 struct MeasureOutcome: Equatable, Sendable {
     var title: String
     var text: String
-    /// O que o botão Copiar copia; `nil`: o texto inteiro; vazio: sem botão Copiar.
+    /// O que é copiado. `nil`: nada em um aviso, o texto inteiro em uma janela. Vazio: nada.
     var copyText: String? = nil
     /// A frase que entra no texto para o laudo do exame, se o comando mediu algo.
     var entry: ReportEntry? = nil
+    var style = Style.notice
+
+    /// Como o resultado aparece.
+    enum Style: Equatable, Sendable {
+        /// Aviso sobre a imagem, que copia sozinho, não pede clique e some.
+        case notice
+        /// O comando não deu certo: aviso que diz o que fazer; nada é copiado.
+        case problem
+        /// Texto longo, em janela, com os botões Copiar e Fechar.
+        case window
+    }
+
+    /// O que vai para a área de transferência, se algo vai.
+    var copied: String? {
+        let text = style == .window ? copyText ?? self.text : copyText
+        return style == .problem || text?.isEmpty != false ? nil : text
+    }
+
+    static func problem(_ title: String, _ text: String) -> MeasureOutcome {
+        MeasureOutcome(title: title, text: text, copyText: "", style: .problem)
+    }
 }
 
 extension Vec3 {
@@ -61,24 +82,24 @@ struct MeasuredLine: Sendable {
     }
 
     /// As duas linhas que valem: as duas selecionadas, se houver exatamente duas
-    /// selecionadas; senão, as duas únicas do corte.
-    static func twoLines(in viewer: IsiXViewer) throws -> (MeasuredLine, MeasuredLine) {
-        let all = try lines(in: viewer)
+    /// selecionadas; senão, as duas únicas do corte (ou de `lines`).
+    static func twoLines(in viewer: IsiXViewer, lines given: [MeasuredLine]? = nil) throws -> (MeasuredLine, MeasuredLine) {
+        let all = try given ?? lines(in: viewer)
         let selected = all.filter(\.roi.isSelected)
         if selected.count == 2 { return (selected[0], selected[1]) }
         guard all.count == 2 else { throw MeasureError.needsTwoLines(found: all.count) }
         return (all[0], all[1])
     }
 
-    private static func rename(_ roi: IsiXROI, to name: String, in viewer: IsiXViewer) {
+    static func rename(_ roi: IsiXROI, to name: String, in viewer: IsiXViewer) {
         // Rotular a medida na imagem é um extra: se falhar, o resultado continua valendo.
         _ = try? viewer.updateROI(roi.id, IsiXROIUpdate(name: name))
     }
 
     // MARK: Índice de Evans
 
-    static func evans(in viewer: IsiXViewer) throws -> MeasureOutcome {
-        let (a, b) = try twoLines(in: viewer)
+    static func evans(in viewer: IsiXViewer, lines given: [MeasuredLine]? = nil) throws -> MeasureOutcome {
+        let (a, b) = try twoLines(in: viewer, lines: given)
         let result = try NeuroMeasures.evans(a.segment, b.segment)
         let horns = a.segment.lengthMM <= b.segment.lengthMM ? a : b
         let skull = a.segment.lengthMM <= b.segment.lengthMM ? b : a
@@ -90,8 +111,8 @@ struct MeasuredLine: Sendable {
 
     // MARK: Índice do corpo caloso
 
-    static func callosalIndex(in viewer: IsiXViewer) throws -> MeasureOutcome {
-        let all = try lines(in: viewer)
+    static func callosalIndex(in viewer: IsiXViewer, lines given: [MeasuredLine]? = nil) throws -> MeasureOutcome {
+        let all = try given ?? lines(in: viewer)
         let selected = all.filter(\.roi.isSelected)
         let chosen = selected.count == 4 ? selected : all
         let result = try NeuroMeasures.callosalIndex(chosen.map(\.segment))
@@ -108,9 +129,10 @@ struct MeasuredLine: Sendable {
     /// Uma linha sobre a linha média ideal e um ponto no septo pelúcido. Sem
     /// ponto, vale uma segunda linha: a mais longa é a linha média, e o septo é
     /// a ponta da outra que fica mais longe dela.
-    static func midlineShift(in viewer: IsiXViewer) throws -> MeasureOutcome {
-        let all = try lines(in: viewer)
-        let marks = try points(in: viewer)
+    static func midlineShift(in viewer: IsiXViewer, lines given: [MeasuredLine]? = nil,
+                             marks givenMarks: [(roi: IsiXROI, point: Vec3)]? = nil) throws -> MeasureOutcome {
+        let all = try given ?? lines(in: viewer)
+        let marks = try givenMarks ?? points(in: viewer)
         guard let longest = all.max(by: { $0.segment.lengthMM < $1.segment.lengthMM }) else {
             throw MeasureError.needsLineAndPoint
         }
@@ -224,7 +246,7 @@ struct MeasuredLine: Sendable {
         return longestFirst
     }
 
-    private static func isSame(_ a: HematomaLine, _ b: HematomaLine) -> Bool {
+    static func isSame(_ a: HematomaLine, _ b: HematomaLine) -> Bool {
         a.line.roi.id == b.line.roi.id || sameLine(a.line.segment, b.line.segment)
     }
 

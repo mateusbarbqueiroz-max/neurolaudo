@@ -8,14 +8,43 @@ import IsiXPluginKit
     let presenter = SilentPresenter()
     let plugin = NeuroLaudoPlugin()
     let settings = MemoryStore()
+    let desk = SilentDesk()
+    private(set) var clock = Date(timeIntervalSince1970: 1_000_000)
 
     /// `selfTest`: ativa como o teste automático no servidor Mac (-NeuroLaudoAutoteste YES).
-    init(selfTest: Bool = false) throws {
+    init(selfTest: Bool = false, timing: AutoOpen.Timing = .immediate) throws {
         plugin.presenter = presenter
         plugin.settings = settings
-        plugin.autoOpenDelay = 0
+        plugin.desk = desk
+        plugin.autoOpenTiming = timing
         if selfTest { settings.set(true, forKey: SelfTest.settingsKey) }
+        plugin.now = { [weak self] in self?.clock ?? Date() }
+        desk.onClose = { [weak self] studies in
+            guard let context = self?.context else { return }
+            for viewer in context.stubViewers where studies.contains(viewer.stubSeries.studyInstanceUID ?? "") { context.stubClose(viewer) }
+        }
         try plugin.activate(with: context)
+    }
+
+    /// Passa o tempo.
+    func advance(_ seconds: TimeInterval) { clock = clock.addingTimeInterval(seconds) }
+
+    /// Uma miniatura troca a série de uma janela.
+    func replace(_ viewer: IsiXViewer, series: String, study: String) {
+        viewer.stubSeries.seriesInstanceUID = series
+        viewer.stubSeries.studyInstanceUID = study
+        context.stubEmit(.viewerOpened(viewer.id), kind: .viewerOpened)
+    }
+
+    /// Executa um comando que não deve dar certo e devolve o aviso mostrado.
+    func problem(_ id: String, viewer: IsiXViewer? = nil, file: StaticString = #filePath, line: UInt = #line) throws -> String {
+        let before = presenter.shown.count, copied = presenter.copied.count
+        try context.stubRun(id, viewer: viewer)
+        XCTAssertEqual(presenter.shown.count, before + 1, file: file, line: line)
+        let shown = try XCTUnwrap(presenter.shown.last, file: file, line: line)
+        XCTAssertEqual(shown.style, .problem, shown.text, file: file, line: line)
+        XCTAssertEqual(presenter.copied.count, copied, "um aviso de problema não mexe no que está copiado", file: file, line: line)
+        return shown.text
     }
 
     /// Um recebimento que terminou, com uma imagem por série informada.

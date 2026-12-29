@@ -1,15 +1,13 @@
-//  NeuroLaudo — abre sozinho o exame que chega, já arrumado pelo protocolo de neuro.
+//  NeuroLaudo — arruma sozinho o exame que se abre e abre o que chega.
 //
-//  Quando um recebimento termina e trouxe um único exame, o exame é aberto pelo
-//  protocolo de neuro, a menos que algo dele já esteja aberto.
+//  • Exame aberto pelo usuário (duplo clique na lista, botão do PACS): o IsiX mostra só a primeira série. Se um
+//    protocolo reconhece o exame, o complemento abre as outras séries dele.
+//  • Exame ainda chegando do PACS: o complemento espera ele parar de chegar. Se isso demora, só avisa, para não
+//    mexer nas janelas de quem já começou a ler.
+//  • Exame que chega sem ninguém pedir: abre só se não há nada na tela.
 //
-//  O botão do PACS pede "busque este exame e depois abra" (then=Open). Até a
-//  versão 6.0.3 o IsiX buscava e não abria, e era este arquivo que abria. Desde
-//  a 6.0.4 o próprio IsiX abre o exame assim que chega a primeira série (e
-//  confere a chegada a cada meio segundo). Para não empilhar janelas enquanto o
-//  médico já lê, o complemento espera alguns segundos depois do fim do
-//  recebimento e não faz nada se o IsiX já abriu o exame. Exames que chegam
-//  sem link (enviados pelo PACS, por exemplo) continuam abrindo pelo complemento.
+//  Cada lote de imagens recebidas é um aviso «completo» do IsiX, então o fim da chegada é o silêncio: alguns
+//  segundos sem imagem nova do exame.
 
 import Foundation
 import IsiXPluginKit
@@ -18,6 +16,8 @@ import IsiXPluginKit
 @MainActor protocol SettingsStore: AnyObject {
     func bool(forKey key: String) -> Bool?
     func set(_ value: Bool, forKey key: String)
+    func text(forKey key: String) -> String?
+    func set(_ value: String, forKey key: String)
 }
 
 @MainActor final class DefaultsStore: SettingsStore {
@@ -28,25 +28,57 @@ import IsiXPluginKit
     func set(_ value: Bool, forKey key: String) {
         UserDefaults.standard.set(value, forKey: key)
     }
+
+    func text(forKey key: String) -> String? { UserDefaults.standard.string(forKey: key) }
+
+    func set(_ value: String, forKey key: String) {
+        UserDefaults.standard.set(value, forKey: key)
+    }
 }
 
 @MainActor final class MemoryStore: SettingsStore {
     private var values: [String: Bool] = [:]
+    private var texts: [String: String] = [:]
     func bool(forKey key: String) -> Bool? { values[key] }
     func set(_ value: Bool, forKey key: String) { values[key] = value }
+    func text(forKey key: String) -> String? { texts[key] }
+    func set(_ value: String, forKey key: String) { texts[key] = value }
 }
 
 @MainActor final class AutoOpen {
     static let settingsKey = "NeuroLaudoAbrirAoChegar"
-    /// Segundos de espera depois do fim do recebimento, para o IsiX abrir antes, se for abrir.
-    static let defaultDelay: TimeInterval = 3
+
+    /// Esperas, em segundos. Os testes usam zero, que faz tudo na hora.
+    struct Timing: Sendable {
+        /// Sem imagem nova por este tempo, o exame parou de chegar. O IsiX confere a pasta de chegada a cada poucos segundos.
+        var quiet: TimeInterval = 10
+        /// Entre a primeira janela e a arrumação: o IsiX pode estar abrindo as outras séries por conta própria.
+        var window: TimeInterval = 0.6
+        /// Depois disto, o exame que acaba de chegar não é mais rearrumado, só avisado.
+        var late: TimeInterval = 20
+
+        static let immediate = Timing(quiet: 0, window: 0)
+    }
 
     private let store: SettingsStore
-    let delay: TimeInterval
+    private let context: IsiXPluginContext
+    private let timing: Timing
+    var now: () -> Date = { Date() }
+    /// As séries do protocolo foram abertas (`outcome`) ou, se `nil`, o exame terminou de chegar tarde demais para arrumar.
+    var didArrange: ((_ study: String, _ outcome: MeasureOutcome?) -> Void)?
 
-    init(store: SettingsStore, delay: TimeInterval = AutoOpen.defaultDelay) {
+    /// Exames chegando e a hora da última imagem de cada um.
+    private var lastImage: [String: Date] = [:]
+    /// Exames abertos enquanto ainda chegavam, e quando.
+    private var openedWhileArriving: [String: Date] = [:]
+    /// Exames com janela aberta sobre os quais já se decidiu.
+    private var settled: Set<String> = []
+    private var quietDepth = 0
+
+    init(store: SettingsStore, context: IsiXPluginContext, timing: Timing) {
         self.store = store
-        self.delay = delay
+        self.context = context
+        self.timing = timing
     }
 
     /// Ligado até o usuário desligar.
@@ -55,54 +87,106 @@ import IsiXPluginKit
         set { store.set(newValue, forKey: Self.settingsKey) }
     }
 
-    /// O exame a abrir depois de um recebimento, ou `nil`.
-    ///
-    /// Só quando o recebimento terminou e trouxe um único exame. Se o IsiX
-    /// informou quais imagens vieram pela rede, só essas contam: arquivos
+    private func after(_ seconds: TimeInterval, _ work: @escaping @MainActor @Sendable () -> Void) {
+        guard seconds > 0 else { return work() }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            work()
+        }
+    }
+
+    /// Abre janelas a pedido de um comando do complemento, sem que elas contem como «o usuário abriu um exame».
+    func quietly<T>(_ body: () throws -> T) rethrows -> T {
+        quietDepth += 1
+        defer { quietDepth -= 1 }
+        return try body()
+    }
+
+    // MARK: chegada
+
+    /// Os exames das imagens que chegaram. Se o IsiX informou quais vieram pela rede, só essas contam: arquivos
     /// importados à mão no mesmo momento não disparam a abertura.
-    static func studyToOpen(after added: IsiXImagesAdded) -> String? {
-        guard added.isComplete else { return nil }
+    static func arrivingStudies(_ added: IsiXImagesAdded) -> Set<String> {
         let fromNetwork = Set(added.sopInstanceUIDsByCallingAETitle.values.joined())
         let images = fromNetwork.isEmpty ? added.images : added.images.filter { fromNetwork.contains($0.sopInstanceUID) }
-        let studies = Set(images.map(\.studyInstanceUID))
-        return studies.count == 1 ? studies.first : nil
+        return Set(images.map(\.studyInstanceUID))
     }
 
-    /// Trata um evento do IsiX. Sem espera, abre na hora e devolve os nomes das séries abertas;
-    /// com espera, agenda a abertura e devolve uma lista vazia.
-    @discardableResult
-    func handle(_ event: IsiXEvent, context: IsiXPluginContext) -> [String] {
-        guard isEnabled, case .imagesAdded(let added) = event, let studyUID = Self.studyToOpen(after: added) else { return [] }
-        guard delay > 0 else { return open(studyUID, context: context) }
-        let nanoseconds = UInt64(delay * 1_000_000_000)
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: nanoseconds)
-            self?.open(studyUID, context: context)
-        }
-        return []
+    func imagesAdded(_ added: IsiXImagesAdded) {
+        let moment = now()
+        for study in Self.arrivingStudies(added) { lastImage[study] = moment }
+        guard added.isComplete else { return }
+        after(timing.quiet) { [weak self] in self?.checkArrivals() }
     }
 
-    /// Abre o exame pelo protocolo de neuro, a menos que algo dele já esteja aberto.
-    @discardableResult
-    func open(_ studyUID: String, context: IsiXPluginContext) -> [String] {
-        guard isEnabled else { return [] }
-        if Self.isOpen(studyUID, context: context) {
-            PluginLog.note("exame recebido já estava aberto (pelo IsiX); nada aberto pelo complemento")
-            return []
+    private func checkArrivals() {
+        let limit = now().addingTimeInterval(0.05 - timing.quiet)
+        let ended = lastImage.filter { $0.value <= limit }.map(\.key)
+        // Vários exames chegando juntos: nenhum abre sozinho.
+        let isAlone = lastImage.count == 1
+        for study in ended {
+            lastImage[study] = nil
+            arrived(study, isAlone: isAlone)
         }
+    }
+
+    private func arrived(_ study: String, isAlone: Bool) {
+        let opened = openedWhileArriving.removeValue(forKey: study)
+        guard isEnabled else { return }
+        let viewers = (try? context.openViewers()) ?? []
+        if viewers.contains(where: { ReportCommands.study(of: $0) == study }) {
+            guard let opened else { return }
+            if now().timeIntervalSince(opened) <= timing.late { arrange(study) } else { didArrange?(study, nil) }
+        } else if isAlone, viewers.isEmpty {
+            open(study)
+        }
+    }
+
+    /// Abre um exame que chegou: pelo protocolo de neuro ou, se ele não é reconhecido, a primeira série.
+    private func open(_ study: String) {
+        settled.insert(study)
         do {
-            let opened = try ProtocolCommands.openArrived(studyUID: studyUID, context: context)
-            if !opened.isEmpty { PluginLog.note("exame recebido aberto: \(opened.count) série(s)") }
-            return opened
+            let opened = try quietly { try ProtocolCommands.openArrived(studyUID: study, context: context) }
+            guard !opened.isEmpty else { return }
+            PluginLog.note("exame recebido aberto: \(opened.count) série(s)")
+            didArrange?(study, MeasureOutcome(title: "Exame recebido", text: "Séries abertas: " + opened.joined(separator: "; ") + "."))
         } catch {
             PluginLog.note("exame recebido não pôde ser aberto: \(NeuroLaudoPlugin.describe(error))")
-            return []
         }
     }
 
-    /// Há alguma janela aberta com uma série deste exame?
-    static func isOpen(_ studyUID: String, context: IsiXPluginContext) -> Bool {
-        let viewers = (try? context.openViewers()) ?? []
-        return viewers.contains { (try? $0.series().studyInstanceUID) == studyUID }
+    // MARK: abertura
+
+    /// Uma janela passou a mostrar um exame de um paciente que não estava na tela.
+    func studyOpened(_ study: String) {
+        guard isEnabled, quietDepth == 0, !settled.contains(study) else { return }
+        settled.insert(study)
+        if lastImage[study] != nil {
+            openedWhileArriving[study] = now()
+        } else {
+            after(timing.window) { [weak self] in self?.arrange(study) }
+        }
+    }
+
+    /// Este exame não deve ser arrumado sozinho enquanto estiver na tela.
+    func leaveAlone(_ study: String) { settled.insert(study) }
+
+    /// A última janela do exame fechou: aberto de novo, é arrumado de novo.
+    func studyClosed(_ study: String) {
+        settled.remove(study)
+        openedWhileArriving[study] = nil
+    }
+
+    private func arrange(_ study: String) {
+        guard isEnabled else { return }
+        // Com mais de uma janela, o IsiX (ou o usuário) já escolheu como abrir.
+        let viewers = ((try? context.openViewers()) ?? []).filter { ReportCommands.study(of: $0) == study }
+        guard viewers.count == 1 else { return }
+        do {
+            let outcome = try quietly { try ProtocolCommands.apply(context: context, studyUID: study, onlyRecognized: true) }
+            didArrange?(study, outcome)
+        } catch {
+            PluginLog.note("exame aberto não foi arrumado: \(NeuroLaudoPlugin.describe(error))")
+        }
     }
 }
