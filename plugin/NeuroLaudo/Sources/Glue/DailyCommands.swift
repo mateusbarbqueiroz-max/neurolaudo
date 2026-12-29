@@ -769,7 +769,7 @@ extension NeuroLaudoPlugin {
             if now().timeIntervalSince(frontCheckedAt) >= Self.frontCheckSeconds {
                 frontCheckedAt = now()
                 noteFront(isCertain: false)
-                autoOpen?.scrolled(id)
+                autoOpen?.scrolled(id, to: position.slice)
             }
             return
         default:
