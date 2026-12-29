@@ -36,6 +36,9 @@ struct ScreenMemory: Sendable {
     static let togetherSeconds: TimeInterval = 10
     /// Entre o IsiX fechar um exame e terminar de carregar o do link, com folga para uma série grande.
     static let replacedSeconds: TimeInterval = 30
+    /// Ao fechar tudo, o IsiX esconde as janelas uma a uma, e cada uma passa pela frente por um instante. Só conta como janela
+    /// em que se lia a que já estava na frente este tempo antes; ir até o PACS e clicar leva mais do que isso.
+    static let passingSeconds: TimeInterval = 1
     static let capacity = 12
 
     private var windows: [IsiXViewerID: Shown] = [:]
@@ -49,8 +52,8 @@ struct ScreenMemory: Sendable {
     private var concluded: Set<String> = []
     /// Exames abertos só para comparar: ao saírem da tela, não contam como exame que se lia.
     private var aside: Set<String> = []
-    /// A janela em que o usuário está e o exame que se lê nela.
-    private var front: (id: IsiXViewerID, study: String?)?
+    /// As janelas em que o usuário esteve, da mais antiga à de agora, e o exame que se lia em cada uma.
+    private var fronts: [(id: IsiXViewerID, study: String?, since: Date)] = []
 
     /// Os exames à mostra.
     var studies: Set<String> { Set(windows.values.map(\.place.study)) }
@@ -82,7 +85,18 @@ struct ScreenMemory: Sendable {
     mutating func moved(to slice: Int, in id: IsiXViewerID) { windows[id]?.slice = slice }
 
     /// A janela em que o usuário está. Com o par do U na tela, `study` é o exame atual, mesmo na janela do anterior.
-    mutating func focus(on id: IsiXViewerID, reading study: String?) { front = (id, study) }
+    /// `isCertain`: não é uma que só passou pela frente; ele deu um comando nela, ou o complemento a pôs ali.
+    mutating func focus(on id: IsiXViewerID, reading study: String?, at time: Date, isCertain: Bool) {
+        if let last = fronts.last, last.id == id {
+            fronts[fronts.count - 1] = (id, study, isCertain ? .distantPast : last.since)
+        } else if isCertain {
+            fronts = [(id, study, .distantPast)]
+        } else {
+            // De todas as que passaram pela frente há pouco, sobra a última em que ele ficou.
+            let left = fronts.last { time.timeIntervalSince($0.since) >= Self.passingSeconds }?.since
+            fronts = fronts.filter { item in left.map { item.since >= $0 } ?? true } + [(id, study, time)]
+        }
+    }
 
     /// A janela fechou. Devolve o exame dela.
     @discardableResult
@@ -95,6 +109,8 @@ struct ScreenMemory: Sendable {
         let whole = rest.removeValue(forKey: study)
         guard aside.remove(study) == nil else { return study }
         let last = closed.filter { $0.shown.place.study == study && time.timeIntervalSince($0.at) <= Self.togetherSeconds }
+        let start = last.map(\.at).min() ?? time
+        let front = fronts.last { start.timeIntervalSince($0.since) >= Self.passingSeconds } ?? fronts.last
         let left = last.map(\.shown), focus = last.last { $0.id == front?.id }?.shown.place ?? (left.count == 1 ? left[0].place : nil)
         gone.removeAll { $0.study == study }
         gone.append(Gone(study: study, windows: whole?.map { item in left.last { $0.place == item.place } ?? item } ?? left, at: time,

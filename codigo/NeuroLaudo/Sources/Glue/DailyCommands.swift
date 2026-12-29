@@ -260,7 +260,7 @@ extension NeuroLaudoPlugin {
             let notes = [left == 0 ? "" : "Chegaram todas as séries; \(left) por abrir. K abre.", comparisonNote(study)].filter { !$0.isEmpty }
             if !notes.isEmpty { tell(MeasureOutcome(title: "Exame completo", text: notes.joined(separator: "\n"), copyText: ""), about: study) }
         }
-        noteFront()
+        noteFront(isCertain: true)
         refreshPanel()
     }
 
@@ -357,7 +357,7 @@ extension NeuroLaudoPlugin {
         if let closes { memory.openedAside(closes) }
         pairShown = ShownPair(viewer: current.id, priorViewer: prior.id, current: plan.current, prior: plan.prior, closes: closes,
                               isWaiting: !plan.isMatched)
-        memory.focus(on: current.id, reading: plan.current.study)
+        memory.focus(on: current.id, reading: plan.current.study, at: now(), isCertain: true)
         guard plan.isMatched else {
             return tell(MeasureOutcome(title: "O exame anterior está chegando", text: "A série equivalente entra ao lado quando ele terminar de "
                 + "chegar. U volta ao exame inteiro.", copyText: ""), about: plan.current.study)
@@ -483,10 +483,9 @@ extension NeuroLaudoPlugin {
     }
 
     /// Anota em que janela o usuário está, para o exame voltar nela. Quando o IsiX fecha tudo, já é tarde para perguntar.
-    func noteFront(_ given: IsiXViewer? = nil) {
+    func noteFront(_ given: IsiXViewer? = nil, isCertain: Bool) {
         guard let front = given ?? (try? context?.frontmostViewer()) else { return }
-        PluginLog.note("TEMP frente: \((try? front.series().seriesDescription) ?? "-")")
-        memory.focus(on: front.id, reading: ReportCommands.study(of: examViewer(front)))
+        memory.focus(on: front.id, reading: ReportCommands.study(of: examViewer(front)), at: now(), isCertain: isCertain)
     }
 
     /// Uma janela mostrou outra série enquanto o par está na tela.
@@ -659,7 +658,7 @@ extension NeuroLaudoPlugin {
             // Quem rola uma série está nela; as outras janelas do exame rolam junto e também avisam.
             if now().timeIntervalSince(frontCheckedAt) >= Self.frontCheckSeconds {
                 frontCheckedAt = now()
-                noteFront()
+                noteFront(isCertain: false)
             }
             return
         default:

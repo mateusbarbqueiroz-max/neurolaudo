@@ -185,7 +185,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         presenter?.showKeys(for: nil, in: window)
         let front = given ?? (try? context.frontmostViewer())
         let viewer = Palette.aboutExam.contains(id) ? examViewer(front) : front
-        noteFront(front)
+        noteFront(front, isCertain: true)
         do {
             if entry.needsViewer, viewer == nil { throw PluginFailure("Abra uma série do exame e repita o comando.") }
             try entry.run(self, viewer, window)
