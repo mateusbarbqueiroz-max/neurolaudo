@@ -1,5 +1,6 @@
-//  NeuroLaudo — o painel fixo: o exame da frente, as frases prontas (um clique copia) e os comandos. Fica por cima dos
+//  NeuroLaudo — o painel fixo: o exame da frente, os comandos e as frases prontas (um clique copia). Fica por cima dos
 //  outros programas e não tira o foco deles, para colar no laudo com ⌘V logo depois do clique. Só compila em macOS.
+//  Os comandos vêm antes de tudo que muda de tamanho: cada botão fica sempre no mesmo lugar, exame após exame.
 
 #if canImport(AppKit)
 import AppKit
@@ -82,6 +83,16 @@ import AppKit
 
     private func text(_ string: String, size: CGFloat = 12, weight: NSFont.Weight = .regular, color: NSColor = .labelColor) -> NSTextField {
         OverlayPanel.label(string, size: size, weight: weight, color: color, width: inner)
+    }
+
+    /// Texto de uma linha só, para o que vem abaixo não mudar de lugar com um nome comprido.
+    private func header(_ string: String, size: CGFloat = 12, weight: NSFont.Weight = .regular, color: NSColor) -> NSTextField {
+        let label = OverlayPanel.label(string, size: size, weight: weight, color: color)
+        label.lineBreakMode = .byTruncatingTail
+        label.toolTip = string
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.widthAnchor.constraint(equalToConstant: inner).isActive = true
+        return label
     }
 
     private func title(_ string: String) -> NSTextField { text(string, size: 11, weight: .semibold, color: .secondaryLabelColor) }
@@ -175,33 +186,30 @@ import AppKit
     }
 
     private func rebuild() {
-        var views: [NSView] = []
         let hasExam = !state.exam.isEmpty || !state.patient.isEmpty
-        views.append(text(hasExam ? (state.patient.isEmpty ? "Paciente sem nome" : state.patient) : "Nenhum exame na frente", size: 14, weight: .semibold))
-        if !state.exam.isEmpty { views.append(text(state.exam, color: .secondaryLabelColor)) }
+        let name = hasExam ? (state.patient.isEmpty ? "Paciente sem nome" : state.patient) : "Nenhum exame na frente"
+        var views: [NSView] = [header(name, size: 14, weight: .semibold, color: state.otherPatients > 0 ? .systemRed : .labelColor),
+                               header(state.exam.isEmpty ? " " : state.exam, color: .secondaryLabelColor), separator()]
+        let first = [NeuroLaudoPlugin.Command.technique, NeuroLaudoPlugin.Command.reportText]
+        let elsewhere = first + [NeuroLaudoPlugin.Command.closeOthers, NeuroLaudoPlugin.Command.clinicToggle]
+        views += pairs(first + Palette.actions.map(\.id).filter { !elsewhere.contains($0) })
+        views.append(separator())
+
         if state.otherPatients > 0 {
             views.append(text(state.otherPatients == 1 ? "Há outro paciente na tela." : "Há \(state.otherPatients) outros pacientes na tela.",
                               weight: .semibold, color: .systemRed))
             if let button = action(NeuroLaudoPlugin.Command.closeOthers, width: inner) { views.append(button) }
         }
-        views.append(separator())
-
-        let clinic = NSSegmentedControl(labels: ClinicStyle.allCases.map(\.name), trackingMode: .selectOne, target: self, action: #selector(clinicChanged(_:)))
-        clinic.controlSize = .small
-        clinic.selectedSegment = ClinicStyle.allCases.firstIndex(of: state.clinic) ?? 0
-        views.append(row([title("Clique na frase para copiar"), clinic]))
-        views += state.lines.map(sentence)
-        views += pairs([NeuroLaudoPlugin.Command.technique, NeuroLaudoPlugin.Command.reportText])
-        views.append(separator())
-
         if !state.unopened.isEmpty {
             let names = state.unopened.prefix(4).map { $0.isEmpty ? "sem nome" : $0 }.joined(separator: "; ")
             let more = state.unopened.count > 4 ? " e mais \(state.unopened.count - 4)" : ""
             views.append(text("Por abrir: \(names)\(more)", size: 11, color: .systemYellow))
         }
-        let written: Set<String> = [NeuroLaudoPlugin.Command.technique, NeuroLaudoPlugin.Command.reportText, NeuroLaudoPlugin.Command.closeOthers,
-                                    NeuroLaudoPlugin.Command.clinicToggle]
-        views += pairs(Palette.actions.map(\.id).filter { !written.contains($0) })
+        let clinic = NSSegmentedControl(labels: ClinicStyle.allCases.map(\.name), trackingMode: .selectOne, target: self, action: #selector(clinicChanged(_:)))
+        clinic.controlSize = .small
+        clinic.selectedSegment = ClinicStyle.allCases.firstIndex(of: state.clinic) ?? 0
+        views.append(row([title("Clique na frase para copiar"), clinic]))
+        views += state.lines.map(sentence)
         views.append(separator())
 
         for (index, option) in state.options.enumerated() {

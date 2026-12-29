@@ -2,7 +2,7 @@
 // Posições em frações da janela (0 a 1); com "@" na frente, em pontos da tela.
 //   rato linha x0,y0,x1,y1 ...   arrasta o botão esquerdo
 //   rato clique x,y | duplo x,y | mover x,y
-//   rato rolar x,y,linhas,vezes  roda do mouse
+//   rato rolar x,y,linhas,vezes [ctrl|opt|cmd|shift]  roda do mouse
 //   rato tecla código [ctrl] [opt] [cmd] [shift]
 //   rato janelas | telas | resolucao larguraxaltura
 import CoreGraphics
@@ -38,6 +38,9 @@ func mouse(_ t: CGEventType, _ p: CGPoint, cliques: Int64 = 1) {
     usleep(40000)
 }
 
+let modificadores: CGEventFlags = [("ctrl", CGEventFlags.maskControl), ("opt", .maskAlternate), ("cmd", .maskCommand), ("shift", .maskShift)]
+    .reduce(into: []) { if args.contains($1.0) { $0.insert($1.1) } }
+
 switch verbo {
 case "linha":
     for a in args.dropFirst() {
@@ -58,19 +61,16 @@ case "rolar":
     let a = args[1], n = numeros(a)
     mouse(.mouseMoved, ponto(n[0], n[1], a))
     for _ in 0..<Int(n[3]) {
-        CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: Int32(n[2]), wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+        let e = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: Int32(n[2]), wheel2: 0, wheel3: 0)
+        if !modificadores.isEmpty { e?.flags = modificadores }
+        e?.post(tap: .cghidEventTap)
         usleep(60000)
     }
 case "tecla":
     guard args.count > 1, let codigo = UInt16(args[1]) else { exit(2) }
-    var f: CGEventFlags = []
-    if args.contains("ctrl") { f.insert(.maskControl) }
-    if args.contains("opt") { f.insert(.maskAlternate) }
-    if args.contains("cmd") { f.insert(.maskCommand) }
-    if args.contains("shift") { f.insert(.maskShift) }
     for baixo in [true, false] {
         let e = CGEvent(keyboardEventSource: nil, virtualKey: codigo, keyDown: baixo)
-        e?.flags = f
+        e?.flags = modificadores
         e?.post(tap: .cghidEventTap)
         usleep(30000)
     }
