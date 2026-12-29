@@ -18,7 +18,7 @@ enum HelpText {
           A   ASPECTS                                E   escalas: Fazekas, GCA, MTA, Koedam
           S   estenose carotídea (NASCET)            H   volume de hematoma (A x B x C x 0,52)
           M   linha média                            I   índice de Evans
-          C   índice do corpo caloso                 V   volumetria
+          C   corpo caloso: índice ou ângulo         V   volumetria
           L   lesões no FLAIR                        D   trocar DF Star / Sabin
           O   guardar a arrumação das janelas: os próximos exames deste tipo abrem igual
           Z   voltar ao exame que estava aberto antes deste, inclusive o que já foi concluído
@@ -36,6 +36,9 @@ enum HelpText {
           • cornos frontais e diâmetro interno do crânio: índice de Evans
           • uma linha na linha média e um ponto no septo pelúcido: desvio
           • quatro linhas no sagital médio: índice do corpo caloso
+          • ferramenta Ângulo (tecla A), no coronal, vértice no segundo clique: ângulo caloso
+          • na coluna, uma linha em cada platô ou a ferramenta Ângulo de Cobb: Cobb
+        No MPR, os eixos prendem o clique: dois cliques no plano o ampliam, sem eles.
         H e S pedem a letra própria. H: três linhas, duas em um corte e uma em outro plano.
         S: a menor luz e o calibre distal da carótida interna.
         Com o exame anterior ao lado (U), meça nos dois e aperte G: a frase já sai comparada.

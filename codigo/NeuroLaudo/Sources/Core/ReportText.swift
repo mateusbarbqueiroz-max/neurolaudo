@@ -47,6 +47,8 @@ struct ReportEntry: Equatable, Sendable {
     var numbered: [ClinicStyle: String] = [:]
     /// Só o resultado, para citar a mesma medida do exame anterior ("2,3 x 1,9 cm"). `nil`: medida que não se compara.
     var value: String? = nil
+    /// Onde foi medida; só nas lesões e nas curvaturas.
+    var place: MeasurePlace? = nil
 
     func sentence(for style: ClinicStyle) -> String { styled[style] ?? sentence }
 

@@ -55,6 +55,11 @@ enum Geometry {
         return acos(c) * 180 / .pi
     }
 
+    /// O meio das pontas destas linhas.
+    static func center(_ lines: [Segment]) -> Vec3 {
+        lines.flatMap { [$0.start, $0.end] }.reduce(Vec3(x: 0, y: 0, z: 0), +) * (1 / Double(max(1, 2 * lines.count)))
+    }
+
     /// Ângulo, em graus (0 a 180), entre duas linhas de um mesmo plano, visto do ponto em que elas (ou os prolongamentos delas)
     /// se cruzam: o de um V aberto, sem importar o sentido em que cada uma foi desenhada. `nil` se alguma é nula.
     static func opening(_ s1: Segment, _ s2: Segment) -> Double? {

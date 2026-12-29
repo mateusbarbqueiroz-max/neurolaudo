@@ -67,6 +67,9 @@ enum AngleGuess: Equatable, Sendable {
 
 /// O tamanho de uma lesão, por um a três diâmetros.
 struct LesionResult: Equatable, Sendable {
+    /// Uma linha desenhada e a perpendicular à imagem em que ela está.
+    typealias Axis = (line: Segment, normal: Vec3)
+
     /// Em milímetros, na ordem do laudo.
     var diametersMM: [Double]
     var smallestAngleDegrees: Double?
@@ -95,11 +98,47 @@ struct LesionResult: Equatable, Sendable {
         return "Atenção: duas das medidas formam só \(Fmt.number(angle, decimals: 0))°; os diâmetros devem ser perpendiculares entre si."
     }
 
+    /// Até onde, a partir do centro destas linhas, em milímetros, outra medida ainda é da mesma lesão: duas lesões separadas têm os
+    /// centros mais longe que o raio da maior. O mínimo é um corte de 5 mm com intervalo.
+    static func reach(_ lines: [Segment]) -> Double { max(7, (lines.map(\.lengthMM).max() ?? 0) / 2) }
+
+    /// Estas linhas novas completam a lesão já medida, em vez de medir outra? Completam se são o eixo que cruza o dela no mesmo corte
+    /// ou se passam por ela em outro plano (a altura); no máximo três eixos, dois por plano.
+    static func completes(_ known: [Axis], with new: [Axis]) -> Bool {
+        guard !known.isEmpty, !new.isEmpty, known.count + new.count <= 3 else { return false }
+        let center = Geometry.center(known.map(\.line)), reach = reach(known.map(\.line))
+        return new.allSatisfy { one in
+            guard known.allSatisfy({ (Geometry.acuteAngle($0.line, one.line) ?? 0) >= 45 }) else { return false }
+            let beside = known.filter { MeasurePlace.areParallel($0.normal, one.normal) }
+            guard beside.isEmpty else { return beside.count == 1 && Geometry.gap(beside[0].line, one.line) <= 3 }
+            return (Geometry.center([one.line]) - center).length <= reach
+        }
+    }
+
     /// A frase; com `number`, a que vale quando o exame tem mais de uma lesão.
     func styled(number: Int? = nil) -> [ClinicStyle: String] {
         let name = number.map { "Lesão \($0)" } ?? "Lesão"
         return [.sabin: "\(name) medindo \(fragment).", .dfStar: "\(name): medindo \(fragment)."]
     }
+}
+
+/// Onde uma medida numerada (lesão ou curvatura) foi feita: diz se outra é a mesma, refeita depois de apagada.
+struct MeasurePlace: Equatable, Sendable {
+    var center: Vec3
+    /// Até esta distância do centro, em milímetros, outra medida é a mesma.
+    var reach: Double
+    /// A série em que a primeira linha foi desenhada; `nil` no MPR.
+    var series: String? = nil
+    /// A perpendicular à imagem dessa linha.
+    var normal: Vec3
+    /// O plano também conta: a escoliose do coronal e a cifose do sagital têm os mesmos níveis.
+    var isPlanar = false
+
+    func isSame(as other: MeasurePlace) -> Bool {
+        (other.center - center).length <= max(reach, other.reach) && (!isPlanar || Self.areParallel(normal, other.normal))
+    }
+
+    static func areParallel(_ a: Vec3, _ b: Vec3) -> Bool { abs(a.dot(b)) > 0.9 }
 }
 
 /// Estenose da carótida interna pelo critério NASCET: (B - A) / B, em que A é a menor luz e B é a carótida interna

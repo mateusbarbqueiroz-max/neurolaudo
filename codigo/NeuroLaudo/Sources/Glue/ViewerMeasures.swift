@@ -13,8 +13,6 @@ struct MeasureOutcome: Equatable, Sendable {
     /// A frase que entra no texto para o laudo do exame, se o comando mediu algo.
     var entry: ReportEntry? = nil
     var style = Style.notice
-    /// O centro do que foi medido, no corpo do paciente.
-    var center: Vec3? = nil
     /// As linhas já tinham nome: foram medidas antes, talvez em outro dia.
     var isKnownMark = false
     /// Falso para o que chega sem ninguém ter pedido agora: a janela aparece, e as teclas continuam onde estavam.
@@ -34,6 +32,14 @@ struct MeasureOutcome: Equatable, Sendable {
     var copied: String? {
         let text = style == .window ? copyText ?? self.text : copyText
         return style == .problem || text?.isEmpty != false ? nil : text
+    }
+
+    /// Este resultado, no lugar do de uma medida que o usuário apagou da imagem.
+    func replacing(_ old: ReportEntry?) -> MeasureOutcome {
+        guard let value = old?.value else { return self }
+        var new = self
+        new.text += "\nNo lugar da medida apagada: \(value)."
+        return new
     }
 
     /// Este resultado com o da mesma medida no exame anterior.
@@ -62,6 +68,10 @@ extension Vec3 {
 struct MeasuredLine: Sendable {
     var roi: IsiXROI
     var segment: Segment
+    /// A perpendicular à imagem em que a linha está.
+    var normal: Vec3
+
+    var axis: LesionResult.Axis { (segment, normal) }
 }
 
 /// Um ângulo desenhado com uma ferramenta do IsiX: Ângulo (três pontos, com o vértice no meio) ou Ângulo de Cobb (duas linhas).
@@ -70,6 +80,14 @@ struct MeasuredAngle: Sendable {
     var first: Segment
     var second: Segment
     var isTwoLines: Bool
+}
+
+extension IsiXImageGeometry {
+    /// A perpendicular à imagem, com comprimento 1.
+    var normal: Vec3 {
+        let cross = Vec3(rowDirection).cross(Vec3(columnDirection))
+        return cross.length > 1e-9 ? cross * (1 / cross.length) : Vec3(x: 0, y: 0, z: 1)
+    }
 }
 
 /// O que está desenhado em uma imagem: um corte de uma série ou um plano de uma janela de reconstrução (MPR).
@@ -88,10 +106,7 @@ struct Drawing {
     var isEmpty: Bool { lines.isEmpty && points.isEmpty && angles.isEmpty }
     var plane: ImagePlane? { ImagePlane.of(row: Vec3(geometry.rowDirection), column: Vec3(geometry.columnDirection)) }
     /// Quanto o plano está inclinado em relação ao coronal da mesa, em graus.
-    var tiltFromCoronal: Double {
-        let normal = Vec3(geometry.rowDirection).cross(Vec3(geometry.columnDirection))
-        return normal.length > 1e-9 ? acos(min(1, abs(normal.y) / normal.length)) * 180 / .pi : 0
-    }
+    var tiltFromCoronal: Double { acos(min(1, abs(geometry.normal.y))) * 180 / .pi }
 }
 
 @MainActor enum ViewerMeasures {
@@ -160,7 +175,7 @@ struct Drawing {
         guard roi.kind == .line else { return nil }
         let ends = endpoints(of: roi, geometry: geometry)
         guard ends.count >= 2, let first = ends.first, let last = ends.last else { return nil }
-        return MeasuredLine(roi: roi, segment: Segment(start: first, end: last))
+        return MeasuredLine(roi: roi, segment: Segment(start: first, end: last), normal: geometry.normal)
     }
 
     /// Coordenadas do paciente de uma ROI; se o visualizador não as deu, calcula
