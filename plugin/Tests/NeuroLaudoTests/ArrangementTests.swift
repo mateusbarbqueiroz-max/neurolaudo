@@ -63,6 +63,49 @@ final class ArrangementTests: XCTestCase {
         XCTAssertEqual(ScreenOrder.reading([]), [])
     }
 
+    /// O painel fixo encostado em um lado da tela não pode cobrir as imagens: elas ficam ao lado dele.
+    func testImagesStayBesideThePanel() {
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1050), panel = CGRect(x: 1588, y: 500, width: 316, height: 490)
+        XCTAssertEqual(PanelRoom.area(screen, beside: panel), CGRect(x: 0, y: 0, width: 1580, height: 1050))
+        XCTAssertEqual(PanelRoom.area(screen, beside: CGRect(x: 16, y: 300, width: 316, height: 640)), CGRect(x: 340, y: 0, width: 1580, height: 1050))
+        // No meio das imagens, foi o usuário que o pôs ali; em outro monitor ou fora da área delas, não cobre nada.
+        XCTAssertNil(PanelRoom.area(screen, beside: CGRect(x: 800, y: 300, width: 316, height: 640)))
+        XCTAssertNil(PanelRoom.area(screen, beside: CGRect(x: 2200, y: 300, width: 316, height: 640)))
+        XCTAssertNil(PanelRoom.area(CGRect(x: 0, y: 0, width: 1280, height: 1050), beside: panel))
+    }
+
+    /// O IsiX tem no menu a área da tela para as imagens. O complemento a estreita enquanto o painel está à mostra e devolve a
+    /// escolha do usuário depois.
+    func testTheAreaChosenByTheUserComesBack() throws {
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1050), panel = CGRect(x: 1588, y: 500, width: 316, height: 490)
+        let whole = ScreenFractions(values: [:])
+        XCTAssertEqual(whole.rect(in: screen), screen)
+
+        let first = PanelRoom.plan(visible: screen, current: whole, before: nil, panel: panel)
+        XCTAssertEqual(first.area.rect(in: screen).maxX, 1580, accuracy: 0.01)
+        let kept = try XCTUnwrap(first.reservation)
+        XCTAssertEqual(ScreenReservation(numbers: kept.numbers), kept, "sobrevive ao IsiX fechado")
+
+        // Nada mudou: a mesma área, e a escolha do usuário continua guardada.
+        XCTAssertEqual(PanelRoom.plan(visible: screen, current: first.area, before: kept, panel: panel).reservation, kept)
+        let back = PanelRoom.plan(visible: screen, current: first.area, before: kept, panel: nil)
+        XCTAssertEqual(back.area, whole)
+        XCTAssertNil(back.reservation)
+
+        // Com o painel à mostra ele escolheu «Dois terços à direita»: o painel sai dessa parte, e é ela que volta.
+        let right = ScreenFractions(values: ["x": 1.0 / 3, "y": 0, "width": 2.0 / 3, "height": 1])
+        let second = PanelRoom.plan(visible: screen, current: right, before: kept, panel: panel)
+        XCTAssertEqual(second.area.rect(in: screen).minX, 640, accuracy: 0.01)
+        XCTAssertEqual(second.area.rect(in: screen).maxX, 1580, accuracy: 0.01)
+        XCTAssertEqual(PanelRoom.plan(visible: screen, current: second.area, before: second.reservation, panel: nil).area, right)
+
+        // «Dois terços à esquerda», com o laudo ao lado: o painel não encosta nas imagens, e a escolha dele fica como está.
+        let left = ScreenFractions(values: ["x": 0, "y": 0, "width": 2.0 / 3, "height": 1])
+        let third = PanelRoom.plan(visible: screen, current: left, before: nil, panel: panel)
+        XCTAssertEqual(third.area, left)
+        XCTAssertNil(third.reservation)
+    }
+
     // MARK: o comando
 
     @MainActor private func open(_ h: Harness, _ series: String) throws -> IsiXViewer {

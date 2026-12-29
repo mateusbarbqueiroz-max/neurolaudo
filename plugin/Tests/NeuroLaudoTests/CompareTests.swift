@@ -46,6 +46,11 @@ final class CompareTests: XCTestCase {
         XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
         XCTAssertEqual(onScreen(h), ["h-dwi", "a-dwi"])
         XCTAssertEqual(h.desk.requests, [.keep, .pair(SeriesPlace(study: "hoje", series: "h-dwi"), SeriesPlace(study: "antes", series: "a-dwi"))])
+        // O painel abre com o par à mostra: o par continua lado a lado, na área que sobrou.
+        h.desk.requests = []
+        h.presenter.panelFrame = CGRect(x: 1588, y: 500, width: 316, height: 500)
+        h.plugin.togglePanel()
+        XCTAssertEqual(h.desk.requests, [.pair(SeriesPlace(study: "hoje", series: "h-dwi"), SeriesPlace(study: "antes", series: "a-dwi"))])
         XCTAssertNotNil(h.desk.seriesKeys, "⌘→ e ⌘← são do par enquanto ele está na tela")
         }
     }

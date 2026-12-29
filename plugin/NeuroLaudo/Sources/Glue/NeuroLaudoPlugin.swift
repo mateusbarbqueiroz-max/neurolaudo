@@ -150,6 +150,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         observations.append(try context.observe([.imagesAdded, .viewerOpened, .viewerWillClose, .sliceChanged]) { [weak self] event in
             self?.handle(event)
         })
+        makeRoomForPanel()
         // Prova de que o IsiX carregou e ativou o complemento; ver PluginLog.
         PluginLog.note("NeuroLaudo \(context.info.version) ativado, \(handlers.count) comandos")
     }
@@ -157,6 +158,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     public func deactivate() {
         QuickWindows.resumeSliding()
         desk?.watchTransfers(nil)
+        _ = desk?.makeRoom(beside: nil)
         observations.forEach { $0.invalidate() }
         observations = []
         handlers = [:]

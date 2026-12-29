@@ -46,6 +46,8 @@ struct PanelActions: Sendable {
     var toggle: @MainActor @Sendable (_ option: String) -> Void
     /// Outra janela veio para a frente, ou o painel abriu.
     var refresh: @MainActor @Sendable () -> Void
+    /// O usuário levou o painel para outro lugar.
+    var moved: @MainActor @Sendable () -> Void
     /// O usuário fechou o painel pelo botão dele.
     var closed: @MainActor @Sendable () -> Void
 }
@@ -80,6 +82,8 @@ struct AspectsActions: Sendable {
     func showKeys(for seconds: TimeInterval?, in window: NSWindow?)
     /// O painel fixo.
     var isPanelVisible: Bool { get }
+    /// Onde o painel está, ou onde vai aparecer.
+    var panelFrame: CGRect { get }
     func showPanel(_ state: PanelState, actions: PanelActions)
     func updatePanel(_ state: PanelState)
     func hidePanel()
@@ -139,6 +143,7 @@ struct AspectsActions: Sendable {
     func showKeys(for seconds: TimeInterval?, in window: NSWindow?) { keysShown = seconds != nil }
 
     var isPanelVisible: Bool { panel != nil }
+    var panelFrame = CGRect.zero
     func showPanel(_ state: PanelState, actions: PanelActions) { panel = state; panelActions = actions }
     func updatePanel(_ state: PanelState) { if panel != nil { panel = state } }
     func hidePanel() { panel = nil }
@@ -193,6 +198,9 @@ struct Transfer: Equatable, Sendable {
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?)
     /// Trava as séries dos exames à mostra para rolarem juntas a partir do corte em que estão, com o mesmo zoom.
     func lockSeries()
+    /// Deixa livre, na parte da tela que o IsiX usa para as imagens, o lugar do painel fixo; `nil` devolve a escolha do usuário.
+    /// Verdadeiro se a área mudou: as janelas abertas precisam ser arrumadas de novo.
+    func makeRoom(beside panel: CGRect?) -> Bool
     /// Fecha as janelas destes exames.
     func close(studies: Set<String>)
     /// Antes de abrir séries: para o IsiX, as teclas do atalho deixam de estar apertadas.
@@ -245,6 +253,12 @@ extension DeskManaging {
     func swap(_ place: SeriesPlace, to series: String) -> Bool { requests.append(.swap(place, series)); return onSwap?(place, series) ?? false }
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) { seriesKeys = handler }
     func lockSeries() { requests.append(.lock) }
+    /// O lugar que ficou livre para o painel.
+    var room: CGRect?
+    func makeRoom(beside panel: CGRect?) -> Bool {
+        defer { room = panel }
+        return room != panel
+    }
     func close(studies: Set<String>) { requests.append(.close(studies)); onClose?(studies) }
     /// O usuário ainda está com as teclas do atalho apertadas.
     var holdsKeys = false

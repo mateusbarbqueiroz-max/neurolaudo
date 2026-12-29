@@ -181,7 +181,8 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
    use **⌃⌥Z** na lista de exames do IsiX.
 
 **N N** abre um painel fixo com as frases, a técnica e todos os comandos por clique. Ele flutua também
-sobre o Laudite e some quando não há exame na tela.
+sobre o Laudite e some quando não há exame na tela. Encostado em um lado da tela, ele não cobre as imagens:
+elas ficam ao lado dele. Arraste-o para o lado (ou o monitor) que preferir.
 
 ### Do seu jeito
 
@@ -193,6 +194,12 @@ sobre o Laudite e some quando não há exame na tela.
 - **Opções no painel (N N):** arrumar o exame sozinho; números 1 a 6 como janelas de TC; fechar o
   paciente anterior ao abrir outro (vem desligada); trazer sozinho o exame anterior do PACS (vem desligada:
   poupa a espera do U, mas cada exame aberto puxa mais um pela rede).
+
+### Imagens e Laudite lado a lado (do próprio IsiX)
+
+Em um monitor largo, as imagens podem ocupar só uma parte da tela, com o Laudite aberto no resto: clique em uma
+imagem e escolha **Visualizador 2D > Área da tela > Dois terços à esquerda** (ou outra opção da lista). Vale para
+todos os exames seguintes. **Tela inteira** volta ao normal.
 
 ### MIP na hora (do próprio IsiX)
 

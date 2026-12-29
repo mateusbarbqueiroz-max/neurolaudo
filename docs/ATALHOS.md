@@ -56,6 +56,7 @@ Largura / centro.
 
 - **Option e a roda do mouse**, sobre uma série fina: corte grosso em MIP. Gire ao contrário para voltar ao corte original.
 - **↓ e Enter** na lista de exames: abre o próximo. Depois de N X, a lista já está pronta para isso.
+- **Visualizador 2D > Área da tela**: as imagens ocupam só uma parte da tela, com o Laudite no resto.
 
 ## O que desenhar
 

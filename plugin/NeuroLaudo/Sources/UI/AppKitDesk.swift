@@ -28,6 +28,7 @@ import AppKit
         if let front = NSWorkspace.shared.frontmostApplication { remember(front) }
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(appActivated(_:)),
                                                           name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(willQuit(_:)), name: NSApplication.willTerminateNotification, object: nil)
     }
 
     @objc private func appActivated(_ note: Notification) {
@@ -40,6 +41,42 @@ import AppKit
               app.bundleIdentifier != "com.apple.finder" else { return }
         previousApp = app
     }
+
+    // MARK: lugar do painel fixo
+
+    private static let reservedKey = "NeuroLaudoAreaDaTela"
+    /// A área das imagens mudou depois de `keepLayout`: os lugares guardados não servem mais.
+    private var isAreaNew = false
+
+    /// Muda a área do menu Visualizador 2D › Área da tela. A escolha que o usuário fez ali fica guardada, também se o IsiX cair, e volta
+    /// quando o painel sai ou o IsiX é encerrado.
+    func makeRoom(beside panel: CGRect?) -> Bool {
+        let name = NSSelectorFromString("identifierForScreen:"), read = NSSelectorFromString("fractionsForScreen:"),
+            write = NSSelectorFromString("setFractions:forScreen:")
+        guard let area = NSClassFromString("HorosTilingArea") as? NSObject.Type,
+              [name, read, write].allSatisfy({ area.responds(to: $0) }) else { return false }
+        var reserved = UserDefaults.standard.dictionary(forKey: Self.reservedKey) as? [String: [Double]] ?? [:]
+        var isChanged = false
+        for screen in NSScreen.screens {
+            guard let id = area.perform(name, with: screen)?.takeUnretainedValue() as? String, !id.isEmpty else { continue }
+            let stored = area.perform(read, with: screen)?.takeUnretainedValue() as? [String: NSNumber] ?? [:]
+            let current = ScreenFractions(values: stored.mapValues(\.doubleValue))
+            let plan = PanelRoom.plan(visible: screen.visibleFrame, current: current, before: reserved[id].flatMap(ScreenReservation.init(numbers:)),
+                                      panel: panel)
+            reserved[id] = plan.reservation?.numbers
+            guard !plan.area.isClose(to: current) else { continue }
+            _ = area.perform(write, with: plan.area.isWhole ? nil : plan.area.values.mapValues { NSNumber(value: $0) }, with: screen)
+            isChanged = true
+        }
+        UserDefaults.standard.set(reserved.isEmpty ? nil : reserved, forKey: Self.reservedKey)
+        guard isChanged else { return false }
+        isAreaNew = true
+        // Como faz o menu do IsiX: a barra de ferramentas e a coluna das miniaturas também mudam de lugar.
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        return true
+    }
+
+    @objc private func willQuit(_ note: Notification) { _ = makeRoom(beside: nil) }
 
     // MARK: transferências do PACS
 
@@ -259,6 +296,7 @@ import AppKit
     private var kept: [Kept] = []
 
     func keepLayout() {
+        isAreaNew = false
         kept = shown.map { item in
             let view = Self.image(item.window)
             return Kept(window: item.window, frame: item.window.frame, place: item.place, scale: view.flatMap { Self.number($0, "scaleValue") },
@@ -272,6 +310,11 @@ import AppKit
         kept = []
         guard !before.isEmpty, windows.count == before.count else { return false }
         for item in before where Self.place(of: item.window) != item.place { load(item.place.series, into: item.window) }
+        if isAreaNew {
+            // O painel apareceu ou saiu enquanto o par estava à mostra: as mesmas séries, na mesma ordem, na área de agora.
+            tile(focus: before.first?.place, order: ScreenOrder.reading(before.map { (screen: 0, frame: $0.frame) }).map { before[$0].place })
+            return true
+        }
         // Arruma já, no lugar da arrumação que o IsiX marcou ao fechar a janela do exame anterior.
         send("tileWindows:")
         settle {

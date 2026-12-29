@@ -950,6 +950,7 @@ extension NeuroLaudoPlugin {
         if presenter?.isPanelVisible == true {
             settingsInUse?.set(false, forKey: Self.panelOpenKey)
             presenter?.hidePanel()
+            makeRoomForPanel()
         } else {
             openPanel()
         }
@@ -963,7 +964,19 @@ extension NeuroLaudoPlugin {
             removeLine: { [weak self] in self?.removePanelLine($0) },
             toggle: { [weak self] in self?.toggleOption($0, window: nil) },
             refresh: { [weak self] in self?.refreshPanel() },
-            closed: { [weak self] in self?.settingsInUse?.set(false, forKey: Self.panelOpenKey) }))
+            moved: { [weak self] in self?.makeRoomForPanel() },
+            closed: { [weak self] in
+                self?.settingsInUse?.set(false, forKey: Self.panelOpenKey)
+                self?.makeRoomForPanel()
+            }))
+        makeRoomForPanel()
+    }
+
+    /// As imagens ficam ao lado do painel, também enquanto ele espera o próximo exame.
+    func makeRoomForPanel() {
+        let isWanted = settingsInUse?.bool(forKey: Self.panelOpenKey) == true
+        guard desk?.makeRoom(beside: isWanted ? presenter?.panelFrame : nil) == true, !studiesOnScreen().isEmpty else { return }
+        if let pair = pairShown { desk?.pair(pair.current, with: pair.prior) } else { desk?.tile() }
     }
 
     /// Atualiza o painel logo depois do que está acontecendo; vários pedidos seguidos viram um.

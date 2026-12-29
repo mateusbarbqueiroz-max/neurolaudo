@@ -71,12 +71,15 @@ import AppKit
     // MARK: painel
 
     var isPanelVisible: Bool { palette?.isVisible ?? false }
+    var panelFrame: CGRect { readyPanel.frame }
 
-    func showPanel(_ state: PanelState, actions: PanelActions) {
+    private var readyPanel: PalettePanel {
         let panel = palette ?? PalettePanel()
         palette = panel
-        panel.show(state, actions: actions)
+        return panel
     }
+
+    func showPanel(_ state: PanelState, actions: PanelActions) { readyPanel.show(state, actions: actions) }
 
     func updatePanel(_ state: PanelState) { palette?.update(state) }
     func hidePanel() { palette?.hide() }

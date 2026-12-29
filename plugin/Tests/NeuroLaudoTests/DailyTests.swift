@@ -340,6 +340,52 @@ final class DailyTests: XCTestCase {
 
     // MARK: painel
 
+    /// As imagens ficam ao lado do painel: a área delas muda quando ele aparece, muda de lugar ou é fechado.
+    func testImagesMakeRoomForThePanel() throws {
+        try onMain { h in
+        let place = CGRect(x: 1588, y: 500, width: 316, height: 500), left = CGRect(x: 16, y: 500, width: 316, height: 500)
+        h.presenter.panelFrame = place
+        try open(h, "s1-flair")
+        XCTAssertNil(h.desk.room, "sem o painel, a tela inteira")
+        h.desk.requests = []
+        h.plugin.togglePanel()
+        XCTAssertEqual(h.desk.room, place)
+        XCTAssertEqual(h.desk.requests, [.tile], "as imagens que já estavam abertas saem de baixo dele")
+        // O próximo exame já abre ao lado, sem arrumar outra vez.
+        h.desk.requests = []
+        try open(h, "s1-dwi")
+        XCTAssertEqual(h.desk.requests, [])
+        // O usuário levou o painel para o outro lado.
+        h.presenter.panelFrame = left
+        h.presenter.panelActions?.moved()
+        XCTAssertEqual(h.desk.room, left)
+        XCTAssertEqual(h.desk.requests, [.tile])
+        h.presenter.panelActions?.closed()
+        XCTAssertNil(h.desk.room, "fechado, as imagens voltam a ocupar a tela")
+        XCTAssertEqual(h.desk.requests, [.tile, .tile])
+        }
+    }
+
+    /// Com o painel ligado, o lugar dele já está guardado antes do primeiro exame, e o IsiX volta ao que era ao sair.
+    func testThePlaceOfThePanelWaitsForTheFirstExam() throws {
+        try onMain { h in
+        h.presenter.panelFrame = CGRect(x: 1588, y: 500, width: 316, height: 500)
+        h.settings.set(true, forKey: NeuroLaudoPlugin.panelOpenKey)
+        XCTAssertNil(h.desk.room)
+        // O IsiX aberto de novo.
+        let plugin = NeuroLaudoPlugin()
+        plugin.presenter = h.presenter
+        plugin.desk = h.desk
+        plugin.settings = h.settings
+        try plugin.activate(with: IsiXPluginContext())
+        XCTAssertEqual(h.desk.room, h.presenter.panelFrame)
+        XCTAssertFalse(h.presenter.isPanelVisible, "sem exame, ele não aparece")
+        XCTAssertEqual(h.desk.requests, [], "não há o que arrumar")
+        plugin.deactivate()
+        XCTAssertNil(h.desk.room, "a escolha do usuário volta")
+        }
+    }
+
     func testPanelShowsCopiesAndRemovesSentences() throws {
         try onMain { h in
         try open(h, "s1-flair")
