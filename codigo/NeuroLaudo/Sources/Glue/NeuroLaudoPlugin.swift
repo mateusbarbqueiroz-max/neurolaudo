@@ -30,6 +30,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         static let comparePrior = Palette.comparePrior
         static let finish = Palette.finish
         static let closeOthers = Palette.closeOthers
+        static let saveArrangement = Palette.saveArrangement
+        static let reopen = Palette.reopen
         static let autoOpenToggle = "abrir-ao-chegar"
         static let digitsToggle = "numeros-tc"
         static let seriesNames = "nomes-series"
@@ -83,8 +85,11 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     }
     /// Procura o nível do exame anterior, em segundo plano.
     var levelTask: Task<Void, Never>?
-    /// O exame de cada janela aberta, para saber de quem era a que fechou.
-    var studyOfViewer: [IsiXViewerID: String] = [:]
+    /// O que cada janela mostra e o que saiu da tela.
+    var memory = ScreenMemory()
+    /// O corte de cada série que está voltando à tela, até ela terminar de carregar.
+    var returning: [SeriesPlace: Int] = [:]
+    var frontCheckedAt = Date.distantPast
     var refreshPending = false
     /// O exame do aviso que está na tela sem ninguém ter pedido.
     var noticeStudy: String?
@@ -92,7 +97,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var closingViewers: Set<IsiXViewerID> = []
     /// Exames que o complemento arrumou, e as séries deles que já tiveram o corte inicial decidido.
     var arrangedStudies: Set<String> = []
-    var startedAtMidline: Set<String> = []
+    var startedAtMidline: Set<SeriesPlace> = []
     /// A última tecla recebida e se era do complemento.
     private var lastKey: (time: TimeInterval, code: UInt16?, isTaken: Bool)?
     /// O relógio; trocado pelos testes.
@@ -116,13 +121,20 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         let arranger = AutoOpen(store: store, context: context, timing: autoOpenTiming)
         arranger.now = { [weak self] in self?.now() ?? Date() }
         arranger.didArrange = { [weak self] study, exam in self?.arranged(study: study, exam: exam) }
-        arranger.swap = { [weak self] place, series in self?.desk?.swap(place, to: series) ?? false }
+        arranger.swap = { [weak self] place, series in
+            guard let self, self.desk?.swap(place, to: series) == true else { return false }
+            self.tracker.forget(series: place.series, study: place.study)
+            return true
+        }
+        arranger.takeOver = { [weak self] in self?.joinReplaced($0) ?? false }
+        arranger.didArrive = { [weak self] in self?.arrivedAside($0) }
+        arranger.didComplete = { [weak self] in self?.completeArrivedPair($0) ?? false }
         autoOpen = arranger
 
         try registerCommands(context)
         // As teclas sobre a imagem. O que não é do complemento segue para o IsiX.
         observations.append(try context.interceptInput([.keyDown]) { [weak self] event in self?.handleKey(event) ?? false })
-        observations.append(try context.observe([.imagesAdded, .viewerOpened, .viewerWillClose]) { [weak self] event in
+        observations.append(try context.observe([.imagesAdded, .viewerOpened, .viewerWillClose, .sliceChanged]) { [weak self] event in
             self?.handle(event)
         })
         // Prova de que o IsiX carregou e ativou o complemento; ver PluginLog.
@@ -143,6 +155,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         desk = nil
         reports = ReportStore()
         tracker = StudyTracker()
+        memory = ScreenMemory()
+        returning = [:]
         closingViewers = []
         context = nil
     }
@@ -169,6 +183,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         presenter?.showKeys(for: nil, in: window)
         let front = given ?? (try? context.frontmostViewer())
         let viewer = Palette.aboutExam.contains(id) ? examViewer(front) : front
+        noteFront(front)
         do {
             if entry.needsViewer, viewer == nil { throw PluginFailure("Abra uma série do exame e repita o comando.") }
             try entry.run(self, viewer, window)
@@ -225,6 +240,12 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         try add(Command.comparePrior, "Comparar com exame anterior", .database, needsViewer: false, to: context) { try $0.compare($1, $2) }
         try add(Command.finish, "Concluir o exame", .database, to: context) { try $0.finish($1, $2) }
         try add(Command.closeOthers, "Fechar janelas de outros pacientes", .database, to: context) { try $0.closeOthers($1, $2) }
+        try add(Command.reopen, "Voltar ao exame que estava aberto", .database, needsViewer: false, to: context) { plugin, _, window in
+            try plugin.reopen(window)
+        }
+        try add(Command.saveArrangement, "Guardar a arrumação das janelas para este tipo de exame", .database, to: context) {
+            try $0.saveArrangement($1, $2)
+        }
         try add(Command.autoOpenToggle, "Arrumar o exame sozinho: ligar ou desligar", .database, needsViewer: false, to: context) {
             $0.toggleOption(Command.autoOpenToggle, window: $2)
         }

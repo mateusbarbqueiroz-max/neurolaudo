@@ -13,6 +13,12 @@ struct ProtocolSlot: Equatable, Sendable {
     var isOptional = false
     /// Prefere o corte grosso, de leitura, ao fino, que serve para reconstruir.
     var prefersThick = false
+
+    /// A preferência deste tipo de série nesta posição (0 é a maior); `nil` se a série não serve.
+    func kindIndex(of series: SeriesInfo) -> Int? {
+        if let plane, let other = series.plane, other != plane { return nil }
+        return kinds.firstIndex(of: SeriesClassifier.classify(series))
+    }
 }
 
 struct NeuroProtocol: Equatable, Sendable {
@@ -30,6 +36,8 @@ struct ProtocolSelection: Equatable, Sendable {
     var series: [SeriesInfo]
     /// Posições para as quais não houve série.
     var missing: [String]
+    /// O nome da posição de cada uma de `series`.
+    var labels: [String] = []
 }
 
 struct StudyInfo: Equatable, Sendable {
@@ -236,22 +244,23 @@ enum NeuroProtocols {
     static func select(_ proto: NeuroProtocol, from series: [SeriesInfo]) -> ProtocolSelection {
         var remaining = series.filter { $0.modality.uppercased() == proto.modality && $0.imageCount > 0 && !belongsElsewhere($0, proto) }
         var chosen: [SeriesInfo] = []
+        var labels: [String] = []
         var missing: [String] = []
         for slot in proto.slots {
             var best: (index: Int, rank: [Int])?
             for (i, s) in remaining.enumerated() {
-                guard let kindIndex = slot.kinds.firstIndex(of: SeriesClassifier.classify(s)) else { continue }
-                if let wanted = slot.plane, let plane = s.plane, plane != wanted { continue }
+                guard let kindIndex = slot.kindIndex(of: s) else { continue }
                 let r = rank(s, kindIndex: kindIndex, slot: slot)
                 if best == nil || best!.rank.lexicographicallyPrecedes(r) { best = (i, r) }
             }
             if let best {
                 chosen.append(remaining.remove(at: best.index))
+                labels.append(slot.label)
             } else if !slot.isOptional {
                 missing.append(slot.label)
             }
         }
-        return ProtocolSelection(series: chosen, missing: missing)
+        return ProtocolSelection(series: chosen, missing: missing, labels: labels)
     }
 
     /// Num exame de duas regiões, a série que se diz de outra delas.
@@ -283,30 +292,50 @@ enum NeuroProtocols {
 enum PriorStudies {
     /// O exame mais recente antes do atual que compartilha uma modalidade e uma região.
     static func previous(of current: StudyInfo, among all: [StudyInfo]) -> StudyInfo? {
-        let wanted = Set(current.modalities.map { $0.uppercased() })
-        return latest(before: current, among: all) { study in
-            wanted.isEmpty || !wanted.isDisjoint(with: study.modalities.map { $0.uppercased() })
-        }
+        newest(comparable(to: current, among: all).filter { isBefore($0, current) })
     }
 
     /// O exame anterior a citar no laudo: o da mesma modalidade ou, sem ele, outra RM ou TC da mesma região.
     static func mentioned(for current: StudyInfo, among all: [StudyInfo]) -> StudyInfo? {
-        previous(of: current, among: all) ?? latest(before: current, among: all) { study in
-            !Set(["MR", "CT"]).isDisjoint(with: study.modalities.map { $0.uppercased() })
-        }
+        previous(of: current, among: all) ?? newest(sameRegion(as: current, among: all).filter { study in
+            isBefore(study, current) && !Set(["MR", "CT"]).isDisjoint(with: study.modalities.map { $0.uppercased() })
+        })
     }
 
-    private static func latest(before current: StudyInfo, among all: [StudyInfo], where accepts: (StudyInfo) -> Bool) -> StudyInfo? {
-        guard let currentDate = current.date else { return nil }
-        let regions = Set(StudyRegion.found(in: current.description ?? ""))
-        return all
-            .filter { study in
-                guard study.uid != current.uid, let date = study.date, date < currentDate, accepts(study) else { return false }
-                // A coluna do mês passado não serve para o encéfalo de hoje. Sem nome reconhecível, a região não decide.
-                let others = Set(StudyRegion.found(in: study.description ?? ""))
-                return regions.isEmpty || others.isEmpty || !regions.isDisjoint(with: others)
-            }
-            .max { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+    /// Os dois exames a pôr lado a lado, sendo `front` o da janela da frente. O mais novo é sempre o atual.
+    /// `reading`: exames que estão na tela ou que acabaram de sair dela para dar lugar a `front`.
+    static func sides(front: StudyInfo, among all: [StudyInfo], reading: Set<String>) -> (current: StudyInfo, prior: StudyInfo)? {
+        let others = comparable(to: front, among: all)
+        let newer = others.filter { isBefore(front, $0) }, older = others.filter { isBefore($0, front) }
+        // O da frente é o antigo, trazido para comparar com o que se lê.
+        if let current = newest(newer.filter { reading.contains($0.uid) }) { return (current, front) }
+        if let prior = newest(older.filter { reading.contains($0.uid) }) ?? newest(older) { return (front, prior) }
+        return newest(newer).map { ($0, front) }
+    }
+
+    private static func isBefore(_ one: StudyInfo, _ other: StudyInfo) -> Bool {
+        guard let first = one.date, let second = other.date else { return false }
+        return first < second
+    }
+
+    private static func newest(_ studies: [StudyInfo]) -> StudyInfo? {
+        studies.max { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+    }
+
+    /// Os outros exames da mesma modalidade e região.
+    private static func comparable(to study: StudyInfo, among all: [StudyInfo]) -> [StudyInfo] {
+        let wanted = Set(study.modalities.map { $0.uppercased() })
+        return sameRegion(as: study, among: all).filter { wanted.isEmpty || !wanted.isDisjoint(with: $0.modalities.map { $0.uppercased() }) }
+    }
+
+    /// A coluna do mês passado não serve para o encéfalo de hoje. Sem nome reconhecível, a região não decide.
+    private static func sameRegion(as study: StudyInfo, among all: [StudyInfo]) -> [StudyInfo] {
+        let regions = Set(StudyRegion.found(in: study.description ?? ""))
+        return all.filter { other in
+            guard other.uid != study.uid else { return false }
+            let others = Set(StudyRegion.found(in: other.description ?? ""))
+            return regions.isEmpty || others.isEmpty || !regions.isDisjoint(with: others)
+        }
     }
 
     /// A linha de exames anteriores do laudo, no formato de cada clínica.

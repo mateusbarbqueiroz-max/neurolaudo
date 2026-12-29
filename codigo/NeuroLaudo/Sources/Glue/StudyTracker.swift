@@ -19,6 +19,9 @@ struct StudyTracker: Sendable {
         seen[study, default: []].insert(series)
     }
 
+    /// A série só passou pela janela porque o IsiX abriu o exame por ela: ninguém a viu.
+    mutating func forget(series: String, study: String) { seen[study]?.remove(series) }
+
     func seenSeries(of study: String) -> Set<String> { seen[study] ?? [] }
 }
 

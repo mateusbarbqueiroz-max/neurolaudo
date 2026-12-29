@@ -75,10 +75,9 @@ enum LevelMatch {
     static func stack(_ sketches: [SliceSketch]) -> LevelStack? {
         let sorted = sketches.sorted { $0.position < $1.position }
         let all = sorted.flatMap(\.cells).filter(\.isFinite).sorted()
-        guard all.count >= 100, let first = all.first else { return nil }
+        guard all.count >= 100 else { return nil }
         let low = all[all.count / 100], high = all[all.count - 1 - all.count / 100]
         guard high > low else { return nil }
-        _ = first
         let threshold = low + 0.25 * (high - low)
         var sumX = 0.0, sumY = 0.0, count = 0.0
         for sketch in sorted {

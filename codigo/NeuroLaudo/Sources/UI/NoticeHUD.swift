@@ -125,7 +125,8 @@ import AppKit
 @MainActor final class KeysHUD: OverlayPanel {
     override init() {
         super.init()
-        let rows = 6
+        // Três colunas.
+        let rows = (Palette.actions.count + 2) / 3
         var columns: [NSView] = []
         for start in stride(from: 0, to: Palette.actions.count, by: rows) {
             let views = Palette.actions[start..<min(start + rows, Palette.actions.count)].map { action -> NSView in

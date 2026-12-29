@@ -14,6 +14,8 @@ extension NeuroLaudoPlugin {
     static let closePreviousOption = "fechar-anterior"
     /// Por quanto tempo o segundo X conclui o exame com séries por abrir.
     static let finishConfirmSeconds: TimeInterval = 20
+    /// Ao rolar, de quanto em quanto tempo se pergunta ao IsiX qual é a janela da frente.
+    static let frontCheckSeconds: TimeInterval = 0.25
 
     // MARK: medidas
 
@@ -199,12 +201,30 @@ extension NeuroLaudoPlugin {
         pairShown = nil
         autoOpen.leaveAlone(study)
         let exam = try autoOpen.quietly {
-            try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study), swap: autoOpen.swap)
+            try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study),
+                                       store: settingsInUse, swap: autoOpen.swap)
         }
         var outcome = exam.outcome
-        desk?.tile(focus: exam.focus.map { SeriesPlace(study: study, series: $0) })
+        tile(study, focus: exam.focus)
         startAtMidline(study)
         if !otherPatients(than: study).isEmpty { outcome.text += " Há outro paciente na tela: J fecha." }
+        presenter?.show(outcome, in: nil)
+    }
+
+    /// Janelas lado a lado, cada série do exame no lugar de sempre.
+    private func tile(_ study: String, focus: String? = nil) {
+        let order = (try? context?.database()).flatMap { try? ProtocolCommands.order(of: study, database: $0, store: settingsInUse) } ?? []
+        desk?.tile(focus: focus.map { SeriesPlace(study: study, series: $0) }, order: order)
+    }
+
+    /// Os próximos exames deste tipo abrem com as séries que estão na tela, cada uma no lugar em que está.
+    func saveArrangement(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+        guard let context, let store = settingsInUse, let desk else { return }
+        guard pairShown == nil else { throw PluginFailure("Volte da comparação (U) antes de guardar a arrumação.") }
+        let database = try context.database(), study = try targetStudy(viewer, database)
+        let outcome = try ProtocolCommands.saveArrangement(of: study, onScreen: desk.placesInReadingOrder.filter { $0.study == study }.map(\.series),
+                                                           database: database, store: store)
+        tile(study)
         presenter?.show(outcome, in: nil)
     }
 
@@ -212,7 +232,7 @@ extension NeuroLaudoPlugin {
     /// pela linha média. Só vale depois que a série termina de carregar, e uma vez por série.
     private func startAtMidline(_ viewer: IsiXViewer, _ place: SeriesPlace) {
         guard arrangedStudies.contains(place.study), tracker.seenSeries(of: place.study).contains(place.series),
-              startedAtMidline.insert(place.series).inserted, let count = try? viewer.series().sliceCount, count > 4,
+              startedAtMidline.insert(place).inserted, let count = try? viewer.series().sliceCount, count > 4,
               // Mostrada da direita para a esquerda, a série começa no último índice.
               let slice = try? viewer.currentPosition().slice, slice == 0 || slice == count - 1, let geometry = try? viewer.geometry(slice: 0),
               ImagePlane.of(row: Vec3(geometry.rowDirection), column: Vec3(geometry.columnDirection)) == .sagittal else { return }
@@ -229,22 +249,33 @@ extension NeuroLaudoPlugin {
     /// O exame aberto foi arrumado sozinho (`exam`) ou acabou de chegar com a leitura já começada (`nil`).
     func arranged(study: String, exam: ArrangedExam?) {
         if let exam {
-            desk?.tile(focus: exam.focus.map { SeriesPlace(study: study, series: $0) })
+            tile(study, focus: exam.focus)
             startAtMidline(study)
             // As janelas falam por si: o aviso só diz o que não dá para ver nelas.
-            let notes = [priorNote(study), exam.missingText, otherPatients(than: study).isEmpty ? "" : "Há outro paciente na tela: J fecha."]
+            let notes = [comparisonNote(study), exam.missingText, otherPatients(than: study).isEmpty ? "" : "Há outro paciente na tela: J fecha."]
                 .filter { !$0.isEmpty }
             if !notes.isEmpty { tell(MeasureOutcome(title: exam.title, text: notes.joined(separator: "\n"), copyText: ""), about: study) }
-        } else if case let left = missedSeries(of: study), !left.isEmpty {
-            tell(MeasureOutcome(title: "Exame completo", text: "Chegaram todas as séries; \(left.count) por abrir. K abre.", copyText: ""), about: study)
+        } else {
+            let left = missedSeries(of: study).count
+            let notes = [left == 0 ? "" : "Chegaram todas as séries; \(left) por abrir. K abre.", comparisonNote(study)].filter { !$0.isEmpty }
+            if !notes.isEmpty { tell(MeasureOutcome(title: "Exame completo", text: notes.joined(separator: "\n"), copyText: ""), about: study) }
         }
+        noteFront()
         refreshPanel()
     }
 
-    private func priorNote(_ study: String) -> String {
-        guard let database = try? context?.database(), let current = try? database.study(withInstanceUID: study),
-              let prior = try? CompareCommand.prior(of: current, database: database) else { return "" }
-        return "Exame anterior\(CompareCommand.dateText(prior.date)): U compara."
+    /// Com que exame dá para comparar este.
+    private func comparisonNote(_ study: String) -> String {
+        guard let sides = try? sides(of: study) else { return "" }
+        return sides.current.uid == study ? "Exame anterior\(CompareCommand.dateText(sides.prior.date)): U compara."
+            : "Há um exame mais novo, \(CompareCommand.dateText(sides.current.date).dropFirst()): U põe os dois lado a lado."
+    }
+
+    /// Um exame que não está na tela terminou de chegar: se é o anterior do que se lê, vale dizer.
+    func arrivedAside(_ study: String) {
+        guard pairShown == nil, let front = ReportCommands.study(of: frontExamViewer), let sides = try? sides(of: front),
+              sides.current.uid == front, sides.prior.uid == study else { return }
+        tell(MeasureOutcome(title: "Chegou o exame anterior", text: "É\(CompareCommand.dateText(sides.prior.date)): U compara.", copyText: ""), about: front)
     }
 
     /// Um aviso que ninguém pediu, sobre um exame: some se o exame sair da tela.
@@ -273,32 +304,113 @@ extension NeuroLaudoPlugin {
         return SeriesPlace(study: study, series: series)
     }
 
+    // MARK: comparação
+
     func compare(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
-        guard let context, let autoOpen, let current = viewer else { return }
+        guard let front = viewer, front.isOpen else { throw PluginFailure("Abra a série que você quer comparar e repita o comando.") }
         if let pair = pairShown {
             endPair(pair)
-            if current.id == pair.viewer || current.id == pair.priorViewer {
+            if front.id == pair.viewer || front.id == pair.priorViewer {
                 presenter?.show(MeasureOutcome(title: "Todas as janelas", text: "U compara de novo.", copyText: ""), in: nil)
                 return
             }
         }
-        let plan = try CompareCommand.plan(context: context, viewer: current)
-        let isKnown = studiesOnScreen().contains(plan.prior.study)
+        guard let study = place(of: front)?.study else { throw PluginFailure("Esta janela não está ligada a um exame do banco de dados.") }
+        guard let sides = try sides(of: study) else {
+            throw PluginFailure("Não há exame anterior deste paciente, da mesma modalidade e região, no banco local. "
+                + "Traga o exame anterior do PACS e repita o comando.")
+        }
+        do {
+            try putSideBySide(front, sides, window, isAsked: true)
+        } catch where [sides.current.uid, sides.prior.uid].contains(where: { autoOpen?.isArriving($0) == true }) {
+            throw PluginFailure("O outro exame ainda está chegando do PACS. Espere alguns segundos e repita o comando.")
+        }
+    }
+
+    /// O exame da frente e o outro a comparar com ele: um que já está na tela, o que saiu dela para este entrar ou o último anterior.
+    private func sides(of front: String) throws -> (current: StudyInfo, prior: StudyInfo)? {
+        guard let database = try context?.database() else { return nil }
+        let reading = studiesOnScreen().union(memory.replaced(by: front)).subtracting([front])
+        return try CompareCommand.sides(front: front, reading: reading, database: database)
+    }
+
+    /// Põe os dois exames lado a lado, o mais novo à esquerda. Sem `isAsked`, a série da frente é a primeira do exame, que
+    /// ninguém escolheu.
+    private func putSideBySide(_ front: IsiXViewer, _ sides: (current: StudyInfo, prior: StudyInfo), _ window: NSWindow?, isAsked: Bool) throws {
+        guard let context, let autoOpen, let place = place(of: front) else { return }
+        let database = try context.database(), onScreen = studiesOnScreen(), left = memory.gone(sides.current.uid)
+        let plan = sides.current.uid == place.study
+            ? try CompareCommand.plan(for: place, inPrior: sides.prior.uid, database: database)
+            : try CompareCommand.plan(prior: place, inCurrent: sides.current.uid, reading: left?.focus, isAsked: isAsked,
+                                      isArriving: autoOpen.isArriving(sides.prior.uid), database: database)
+        // O exame que se lia e que saiu da tela para o antigo entrar: volta agora em uma janela e, depois do par, inteiro.
+        let returned = left.flatMap { memory.replaced(by: place.study).contains($0.study) && !onScreen.contains($0.study) ? $0 : nil }
         desk?.keepLayout()
-        let isShown = { (candidate: IsiXViewer) in self.place(of: candidate) == plan.prior }
-        let prior = try (try context.openViewers()).first(where: isShown)
-            ?? autoOpen.quietly { try context.database().openViewer(forSeries: plan.prior.series) }
-        guard let prior else { throw PluginFailure("O IsiX não abriu a série do exame anterior.") }
-        PluginLog.note("comparação: série equivalente do exame anterior aberta")
+        autoOpen.leaveAlone(sides.current.uid)
+        autoOpen.leaveAlone(sides.prior.uid)
+        let current = try show(plan.current, at: returned?.windows.first { $0.place == plan.current }?.slice)
+        if let returned { memory.bringsPart(of: returned) }
+        let prior = try show(plan.prior)
+        PluginLog.note("comparação: \(returned == nil ? "série equivalente do outro exame aberta" : "o exame que se lia voltou à tela")")
         desk?.pair(plan.current, with: plan.prior)
-        pairShown = ShownPair(viewer: current.id, priorViewer: prior.id, current: plan.current, prior: plan.prior, closesPrior: !isKnown)
+        let closes = returned != nil ? sides.prior.uid : [sides.prior.uid, sides.current.uid].first { !onScreen.contains($0) }
+        if let closes { memory.openedAside(closes) }
+        pairShown = ShownPair(viewer: current.id, priorViewer: prior.id, current: plan.current, prior: plan.prior, closes: closes,
+                              isWaiting: !plan.isMatched)
+        memory.focus(on: current.id, reading: plan.current.study)
+        guard plan.isMatched else {
+            return tell(MeasureOutcome(title: "O exame anterior está chegando", text: "A série equivalente entra ao lado quando ele terminar de "
+                + "chegar. U volta ao exame inteiro.", copyText: ""), about: plan.current.study)
+        }
         level(plan, window, isFirst: true)
+    }
+
+    /// Um exame do par terminou de chegar: a série equivalente entra ao lado, ou a que já estava lá é nivelada de novo.
+    func completeArrivedPair(_ study: String) -> Bool {
+        guard let pair = pairShown, [pair.current.study, pair.prior.study].contains(study) else { return false }
+        pairShown?.plans = []
+        completePair(changed: pair.isWaiting ? pair.viewer : pair.priorViewer)
+        return true
+    }
+
+    /// A janela que mostra esta série: a que já mostra, a única do exame, com a série trocada, ou uma nova.
+    private func show(_ place: SeriesPlace, at slice: Int? = nil) throws -> IsiXViewer {
+        guard let context, let autoOpen else { throw PluginFailure("O IsiX está encerrando o complemento.") }
+        let mine = try context.openViewers().filter { !closingViewers.contains($0.id) && self.place(of: $0)?.study == place.study }
+        if let shown = mine.first(where: { self.place(of: $0) == place }) { return shown }
+        if mine.count == 1, let only = mine.first, let before = self.place(of: only), desk?.swap(before, to: place.series) == true { return only }
+        returning[place] = slice
+        guard let opened = try autoOpen.quietly({ try context.database().openViewer(forSeries: place.series) }) else {
+            throw PluginFailure("O IsiX não abriu a série do outro exame.")
+        }
+        // Já, para o par nascer no lugar certo, e de novo quando a série termina de carregar.
+        if let slice { try? opened.setCurrentSlice(slice) }
+        return opened
+    }
+
+    /// O link do PACS fechou o exame que se lia para abrir este, que é anterior a ele: os dois ficam lado a lado. Se o antigo
+    /// também acabara de sair da tela, quem o pediu de novo quer vê-lo sozinho. Verdadeiro: o exame não deve mais ser arrumado.
+    func joinReplaced(_ study: String) -> Bool {
+        // U logo depois de abrir o exame: o par já é a arrumação dele.
+        if pairShown != nil { return true }
+        let replaced = memory.replaced(by: study)
+        guard !replaced.isEmpty, !memory.isRepeat(study),
+              let front = try? context?.openViewers().first(where: { place(of: $0)?.study == study }),
+              let sides = try? sides(of: study), sides.prior.uid == study, replaced.contains(sides.current.uid) else { return false }
+        do {
+            try putSideBySide(front, sides, nil, isAsked: false)
+            return true
+        } catch {
+            PluginLog.note("exame anterior aberto pelo link, sem comparação: \(Self.describe(error))")
+            return false
+        }
     }
 
     /// Leva o exame anterior ao nível do atual, trava os dois e diz o que está à mostra.
     private func level(_ plan: CompareCommand.Plan, _ window: NSWindow?, isFirst: Bool = false) {
         levelTask?.cancel()
         levelTask = Task { @MainActor [weak self] in
+            await self?.pairLoaded(plan)
             guard let self, let context = self.context, let pair = self.pairShown, let current = try? context.viewer(withID: pair.viewer),
                   let prior = try? context.viewer(withID: pair.priorViewer) else { return }
             let level = await CompareCommand.align(prior, to: current)
@@ -308,11 +420,72 @@ extension NeuroLaudoPlugin {
         }
     }
 
+    /// Espera as duas séries terminarem de carregar: antes disso, o IsiX ainda pode mudar o corte em que elas estão.
+    private func pairLoaded(_ plan: CompareCommand.Plan) async {
+        guard autoOpenTiming.window > 0 else { return }
+        for _ in 0..<30 {
+            guard !Task.isCancelled, let pair = pairShown, pair.prior == plan.prior,
+                  !memory.shows(pair.current, in: pair.viewer) || !memory.shows(pair.prior, in: pair.priorViewer) else { return }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
     private func endPair(_ pair: ShownPair) {
         levelTask?.cancel()
         pairShown = nil
-        if pair.closesPrior { desk?.close(studies: [pair.prior.study]) }
-        if desk?.restoreLayout() != true { desk?.tile() }
+        let study = pair.current.study, rest = memory.takeRest(of: study)
+        if let rest { _ = bring(rest, of: study) }
+        if let closes = pair.closes { desk?.close(studies: [closes]) }
+        if rest != nil {
+            tile(study, focus: pair.current.series)
+        } else if desk?.restoreLayout() != true {
+            desk?.tile()
+        }
+    }
+
+    // MARK: exame que volta
+
+    /// Abre de novo as janelas de um exame que saiu da tela, cada uma no corte em que estava. Falso se nenhuma abriu.
+    private func bring(_ windows: [ScreenMemory.Shown], of study: String) -> Bool {
+        guard let context, let autoOpen, let database = try? context.database() else { return false }
+        autoOpen.leaveAlone(study)
+        arrangedStudies.insert(study)
+        let open = Set(((try? context.openViewers()) ?? []).filter { !closingViewers.contains($0.id) }.compactMap { place(of: $0) })
+        var isBack = false
+        for item in windows where !open.contains(item.place) {
+            returning[item.place] = item.slice
+            do {
+                let viewer = try autoOpen.quietly { try database.openViewer(forSeries: item.place.series) }
+                if let slice = item.slice { try? viewer?.setCurrentSlice(slice) }
+                isBack = true
+            } catch {
+                returning[item.place] = nil
+                PluginLog.note("série que não voltou à tela: \(Self.describe(error))")
+            }
+        }
+        return isBack
+    }
+
+    /// Z: o último exame que saiu da tela volta como estava, e o que está nela sai. Z de novo desfaz a troca.
+    func reopen(_ window: NSWindow?) throws {
+        guard let database = try context?.database() else { return }
+        guard let exam = memory.latest(where: { ((try? database.study(withInstanceUID: $0)) ?? nil) != nil }) else {
+            throw PluginFailure("Nenhum outro exame saiu da tela desde que o IsiX foi aberto.")
+        }
+        let here = studiesOnScreen().subtracting([exam.study])
+        levelTask?.cancel()
+        pairShown = nil
+        guard bring(exam.windows, of: exam.study) else { throw PluginFailure("O IsiX não conseguiu abrir de novo as séries do exame.") }
+        if !here.isEmpty { desk?.close(studies: here) }
+        tile(exam.study, focus: exam.focus?.series)
+        presenter?.show(MeasureOutcome(title: "Exame de volta", text: (ReportCommands.examLabel(exam.study, database: database) ?? "O último que saiu da tela")
+            + "." + (here.isEmpty ? "" : " Repita para voltar ao outro."), copyText: ""), in: nil)
+    }
+
+    /// Anota em que janela o usuário está, para o exame voltar nela. Quando o IsiX fecha tudo, já é tarde para perguntar.
+    func noteFront(_ given: IsiXViewer? = nil) {
+        guard let front = given ?? (try? context?.frontmostViewer()) else { return }
+        memory.focus(on: front.id, reading: ReportCommands.study(of: examViewer(front)))
     }
 
     /// Uma janela mostrou outra série enquanto o par está na tela.
@@ -327,6 +500,7 @@ extension NeuroLaudoPlugin {
             // O usuário escolheu outra série do anterior.
             guard place != pair.prior else { return }
             pairShown?.prior = place
+            pairShown?.isWaiting = false
         default:
             // Abriu outra coisa: o par acabou.
             pairShown = nil
@@ -381,6 +555,7 @@ extension NeuroLaudoPlugin {
             pairShown = pair
             throw PluginFailure("Não consegui trocar a série. Escolha-a pela miniatura.")
         }
+        pairShown?.isWaiting = false
         level(plan, nil)
     }
 
@@ -417,7 +592,9 @@ extension NeuroLaudoPlugin {
         let count = today == 1 ? "Hoje: 1 exame." : "Hoje: \(today) exames."
         presenter?.show(MeasureOutcome(title: "Exame concluído", text: [text, text == nil ? nil : "", count].compactMap { $0 }.joined(separator: "\n"),
                                        copyText: text ?? ""), in: nil)
-        desk?.close(studies: samePatient(as: study))
+        let closing = samePatient(as: study)
+        memory.conclude(closing)
+        desk?.close(studies: closing)
         PluginLog.note("exame concluído, \(today) hoje")
         desk?.returnToPreviousApp()
     }
@@ -430,7 +607,7 @@ extension NeuroLaudoPlugin {
             return
         }
         desk?.close(studies: others)
-        desk?.tileInOpeningOrder()
+        tile(study)
         presenter?.show(MeasureOutcome(title: "Outros pacientes", text: others.count == 1 ? "Fechado o exame do outro paciente."
             : "Fechados \(others.count) exames de outros pacientes.", copyText: ""), in: nil)
     }
@@ -440,9 +617,9 @@ extension NeuroLaudoPlugin {
     /// Quem é o paciente de um exame. Sem identificação, cada exame conta como um paciente.
     private func patient(of study: String) -> String {
         if let known = patientOfStudy[study] { return known }
-        let id = (try? context?.database().study(withInstanceUID: study))?.patientID ?? ""
+        let found = (try? context?.database().study(withInstanceUID: study)) ?? nil, id = found?.patientID ?? ""
         let key = id.isEmpty ? "exame " + study : "paciente " + id
-        patientOfStudy[study] = key
+        if found != nil { patientOfStudy[study] = key }
         return key
     }
 
@@ -466,14 +643,24 @@ extension NeuroLaudoPlugin {
     func handle(_ event: IsiXEvent) {
         switch event {
         case .imagesAdded(let added):
-            for study in Set(added.images.map(\.studyInstanceUID)) { techniqueCache[study] = nil }
+            // As linhas do cabeçalho citam o exame anterior: mudam também quando chega outro exame do mesmo paciente.
+            let patients = Set(Set(added.images.map(\.studyInstanceUID)).map(patient(of:)))
+            techniqueCache = techniqueCache.filter { !patients.contains(patient(of: $0.key)) }
             autoOpen?.imagesAdded(added)
         case .viewerOpened(let id):
             viewerOpened(id)
         case .viewerWillClose(let id):
             // O IsiX ainda lista a janela por um instante depois deste aviso.
             closingViewers.insert(id)
-            if let study = studyOfViewer.removeValue(forKey: id) { left(study) }
+            if let study = memory.close(id, at: now()) { left(study) }
+        case .sliceChanged(let id, let position):
+            memory.moved(to: position.slice, in: id)
+            // Quem rola uma série está nela; as outras janelas do exame rolam junto e também avisam.
+            if now().timeIntervalSince(frontCheckedAt) >= Self.frontCheckSeconds {
+                frontCheckedAt = now()
+                noteFront()
+            }
+            return
         default:
             return
         }
@@ -485,12 +672,14 @@ extension NeuroLaudoPlugin {
         guard let viewer = try? context?.viewer(withID: id), let place = place(of: viewer) else { return }
         closingViewers.remove(id)
         tracker.saw(series: place.series, study: place.study)
-        startAtMidline(viewer, place)
+        let slice = returning.removeValue(forKey: place)
+        if let slice { try? viewer.setCurrentSlice(slice) } else { startAtMidline(viewer, place) }
         followPair(id, place)
-        let before = studyOfViewer.updateValue(place.study, forKey: id)
+        let before = memory.show(place, in: id, at: now())
+        if let slice { memory.moved(to: slice, in: id) }
         guard before != place.study else { return }
         if let before { left(before) }
-        let others = Set(studyOfViewer.filter { $0.key != id }.values)
+        let others = memory.studies(besides: id)
         let mine = patient(of: place.study)
         if others.union(before.map { [$0] } ?? []).contains(where: { patient(of: $0) == mine }) {
             // Outro exame do mesmo paciente, para comparar: o usuário escolhe o que abrir dele.
@@ -511,12 +700,15 @@ extension NeuroLaudoPlugin {
     }
 
     private func left(_ study: String) {
-        guard !studyOfViewer.values.contains(study) else { return }
+        guard !memory.studies.contains(study) else { return }
         if noticeStudy == study {
             noticeStudy = nil
             presenter?.hideNotice()
         }
         autoOpen?.studyClosed(study)
+        // Aberto de novo, o exame é arrumado de novo, e as sagitais voltam a começar no meio.
+        arrangedStudies.remove(study)
+        startedAtMidline = startedAtMidline.filter { $0.study != study }
         if let pair = pairShown, pair.current.study == study || pair.prior.study == study { pairShown = nil }
     }
 

@@ -9,36 +9,53 @@ import IsiXPluginKit
         var prior: SeriesPlace
         var priorStudy: StudyInfo
         var priorSeries: SeriesInfo
+        /// Falso enquanto a série equivalente do anterior ainda não chegou do PACS.
+        var isMatched = true
     }
 
-    /// O que abrir para comparar com a série de `viewer`.
-    static func plan(context: IsiXPluginContext, viewer: IsiXViewer?) throws -> Plan {
-        guard let viewer, viewer.isOpen else {
-            throw PluginFailure("Abra a série que você quer comparar e repita o comando.")
-        }
-        let summary = try viewer.series()
-        guard let studyUID = summary.studyInstanceUID, let seriesUID = summary.seriesInstanceUID else {
-            throw PluginFailure("Esta janela não está ligada a um exame do banco de dados.")
-        }
-        let database = try context.database()
-        guard let study = try database.study(withInstanceUID: studyUID) else {
+    /// Os dois exames a pôr lado a lado, com `front` na frente; `nil` se o paciente não tem outro comparável neste Mac.
+    /// `reading`: exames que estão na tela ou que saíram dela para `front` entrar.
+    static func sides(front: String, reading: Set<String>, database: IsiXDatabase) throws -> (current: StudyInfo, prior: StudyInfo)? {
+        guard let study = try database.study(withInstanceUID: front) else {
             throw PluginFailure("Não encontrei este exame no banco de dados local.")
         }
-        guard study.patientID?.isEmpty == false else {
+        guard let patientID = study.patientID, !patientID.isEmpty else {
             throw PluginFailure("Este exame não tem identificação de paciente; não consigo procurar exames anteriores.")
         }
-        guard let prior = try prior(of: study, database: database) else {
-            throw PluginFailure("Não há exame anterior deste paciente, da mesma modalidade e região, no banco local. "
-                + "Traga o exame anterior do PACS e repita o comando.")
-        }
-        return try plan(for: SeriesPlace(study: studyUID, series: seriesUID), inPrior: prior.uid, database: database)
+        let candidates = try database.studies(matching: IsiXStudyQuery(patientID: patientID)).map(StudyInfo.init)
+        return PriorStudies.sides(front: StudyInfo(study), among: candidates, reading: reading)
     }
 
-    /// O último exame do paciente da mesma modalidade e região, neste Mac.
-    static func prior(of study: IsiXStudy, database: IsiXDatabase) throws -> StudyInfo? {
-        guard let patientID = study.patientID, !patientID.isEmpty else { return nil }
-        let candidates = try database.studies(matching: IsiXStudyQuery(patientID: patientID)).map(StudyInfo.init)
-        return PriorStudies.previous(of: StudyInfo(study), among: candidates)
+    /// A janela da frente é do exame antigo (`prior`): a série do atual é a equivalente à dela, a que se lia (`reading`) ou,
+    /// sem nenhuma das duas, a primeira que os dois exames têm. `isAsked` falso: ninguém escolheu a série de `prior`.
+    /// `isArriving`: o antigo ainda está chegando; sem a equivalente à que se lia, ele fica como está até ela chegar.
+    static func plan(prior: SeriesPlace, inCurrent current: String, reading: SeriesPlace?, isAsked: Bool, isArriving: Bool,
+                     database: IsiXDatabase) throws -> Plan {
+        let old = try HeaderReader.series(inStudy: prior.study, database: database)
+        let new = try HeaderReader.series(inStudy: current, database: database), study = try studyInfo(prior.study, database)
+        /// A série `uid` de um exame e a equivalente no outro. O localizador não serve para comparar.
+        func match(_ uid: String?, of own: [SeriesInfo], in other: [SeriesInfo]) -> (own: SeriesInfo, other: SeriesInfo)? {
+            guard let item = own.first(where: { $0.uid == uid }), SeriesClassifier.classify(item) != .localizer else { return nil }
+            return PriorStudies.counterpart(of: item, in: other).map { (item, $0) }
+        }
+        func plan(_ now: SeriesInfo, _ before: SeriesInfo) -> Plan {
+            Plan(current: SeriesPlace(study: current, series: now.uid), prior: SeriesPlace(study: prior.study, series: before.uid),
+                 priorStudy: study, priorSeries: before)
+        }
+        let chosen = match(prior.series, of: old, in: new).map { plan($0.other, $0.own) }
+        let read = match(reading?.series, of: new, in: old).map { plan($0.own, $0.other) }
+        if isArriving, !isAsked, read == nil, let shown = old.first(where: { $0.uid == prior.series }),
+           let mine = new.first(where: { $0.uid == reading?.series }) ?? new.filter({ $0.imageCount > 1 && SeriesClassifier.classify($0) != .localizer })
+            .min(by: { ($0.seriesNumber ?? .max, $0.uid) < ($1.seriesNumber ?? .max, $1.uid) }) {
+            var waiting = plan(mine, shown)
+            waiting.isMatched = false
+            return waiting
+        }
+        if let best = isAsked ? chosen ?? read : read ?? chosen { return best }
+        guard let first = try plans(current: current, prior: prior.study, database: database).first else {
+            throw PluginFailure("Este exame\(dateText(study.date)) e o mais novo não têm uma série em comum para comparar.")
+        }
+        return first
     }
 
     /// A série de `prior` equivalente à série `current`.

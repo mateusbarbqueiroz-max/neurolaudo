@@ -146,8 +146,10 @@ struct ShownPair {
     var priorViewer: IsiXViewerID
     var current: SeriesPlace
     var prior: SeriesPlace
-    /// O exame anterior só foi aberto para comparar: ao desfazer o par, ele fecha.
-    var closesPrior: Bool
+    /// O exame que só entrou na tela para comparar: ao desfazer o par, ele fecha.
+    var closes: String?
+    /// À direita ainda não está a série equivalente: o exame anterior está chegando do PACS.
+    var isWaiting = false
     /// As séries que existem nos dois exames; vazio até a primeira troca pelo teclado.
     var plans: [CompareCommand.Plan] = []
 }
@@ -155,9 +157,11 @@ struct ShownPair {
 /// O que o complemento pede às janelas do IsiX e o kit não oferece. Usa os comandos de menu do próprio IsiX.
 @MainActor protocol DeskManaging: AnyObject {
     /// Janela › Janelas do visualizador 2D lado a lado. A janela de `focus` fica ativa; sem ela, a que já estava na frente.
-    func tile(focus: SeriesPlace?)
-    /// O mesmo, com as janelas na ordem em que foram abertas, a do protocolo.
-    func tileInOpeningOrder()
+    /// As séries de `order` ocupam os lugares nessa ordem, da esquerda para a direita e de cima para baixo, e as outras vêm
+    /// depois; com `order` vazio, cada janela fica no lugar em que está.
+    func tile(focus: SeriesPlace?, order: [SeriesPlace])
+    /// As séries à mostra, na ordem de leitura das janelas.
+    var placesInReadingOrder: [SeriesPlace] { get }
     /// Guarda onde está cada janela de imagens, a série e o zoom dela.
     func keepLayout()
     /// Põe as janelas como em `keepLayout`. Falso se alguma janela apareceu depois ou se não há o que repor.
@@ -183,7 +187,7 @@ struct ShownPair {
 }
 
 extension DeskManaging {
-    func tile() { tile(focus: nil) }
+    func tile() { tile(focus: nil, order: []) }
 }
 
 @MainActor final class SilentDesk: DeskManaging {
@@ -196,13 +200,18 @@ extension DeskManaging {
     /// Chamado ao trocar a série de uma janela; responde se conseguiu.
     var onSwap: ((SeriesPlace, String) -> Bool)?
 
-    func tileInOpeningOrder() { tile() }
-    func tile(focus: SeriesPlace?) {
+    func tile(focus: SeriesPlace?, order: [SeriesPlace]) {
         requests.append(.tile)
         self.focus = focus
+        self.order = order
     }
 
+    /// As janelas à mostra, para o teste dizer como estão.
+    var onScreen: [SeriesPlace] = []
+    var placesInReadingOrder: [SeriesPlace] { onScreen }
+    /// A janela ativa e a ordem da última arrumação.
     var focus: SeriesPlace?
+    var order: [SeriesPlace] = []
     func keepLayout() { requests.append(.keep) }
     func restoreLayout() -> Bool { requests.append(.restore); return true }
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pair(current, prior)); return true }

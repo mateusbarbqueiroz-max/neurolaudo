@@ -66,6 +66,12 @@ import AppKit
         }
     }
 
+    var placesInReadingOrder: [SeriesPlace] {
+        let windows = shown, screens = NSScreen.screens.sorted { $0.frame.minX < $1.frame.minX }
+        let frames = windows.map { item in (screen: screens.firstIndex { $0 === item.window.screen } ?? 0, frame: item.window.frame) }
+        return ScreenOrder.reading(frames).map { windows[$0].place }
+    }
+
     func window(number: Int) -> NSWindow? { NSApp.window(withWindowNumber: number) }
 
     var isDatabaseInFront: Bool {
@@ -104,29 +110,30 @@ import AppKit
     }
 
     /// As janelas por cima da lista de exames, arrumadas pelo IsiX, com a da série `focus` ativa.
-    private func arrange(focus: SeriesPlace?) {
+    private func arrange(focus: SeriesPlace?, order: [SeriesPlace] = []) {
         settling?.cancel()
         let windows = shown
         guard let first = windows.first(where: { focus != nil && $0.place == focus }) ?? windows.first else { return }
         // Da última para a primeira: a que estava na frente continua na frente.
         for item in windows.reversed() { item.window.orderFront(nil) }
         first.window.makeKeyAndOrderFront(nil)
+        if !order.isEmpty { Self.line(up: windows, by: order, on: first.window.screen) }
         send("tileWindows:")
     }
 
-    func tileInOpeningOrder() {
-        // O IsiX arruma pela posição das janelas, e a arrumação com outro paciente na tela as embaralhou: enfileira antes.
-        let windows = shown.map(\.window).sorted { $0.windowNumber < $1.windowNumber }
-        if let area = windows.first?.screen?.visibleFrame, windows.allSatisfy({ $0.screen === windows[0].screen }) {
-            for (index, window) in windows.enumerated() {
-                window.setFrame(NSRect(x: area.minX + CGFloat(index) * 12, y: area.minY, width: 500, height: 500), display: false)
-            }
+    /// Enfileira as janelas na ordem pedida. O IsiX dá os lugares pela posição em que as encontra, e a cada série que abre
+    /// ele arruma de novo: sem isto, a mesma sequência cai em um lugar diferente a cada exame.
+    private static func line(up windows: [Shown], by order: [SeriesPlace], on screen: NSScreen?) {
+        guard windows.count > 1, let area = screen?.visibleFrame else { return }
+        let ranked = windows.map { item in (rank: order.firstIndex(of: item.place) ?? order.count, window: item.window) }
+            .sorted { ($0.rank, $0.window.windowNumber) < ($1.rank, $1.window.windowNumber) }
+        for (index, item) in ranked.enumerated() {
+            item.window.setFrame(NSRect(x: area.minX + CGFloat(index) * 12, y: area.minY, width: 500, height: 500), display: false)
         }
-        tile()
     }
 
-    func tile(focus: SeriesPlace?) {
-        arrange(focus: focus)
+    func tile(focus: SeriesPlace?, order: [SeriesPlace]) {
+        arrange(focus: focus, order: order)
         // Mudar o tamanho da janela multiplica o zoom, e o de várias séries abertas de uma vez sai ao acaso: a cabeça fica cortada
         // ou pequena. Depois que as janelas param, o IsiX enquadra de novo, como quando abre uma série.
         framed = []
