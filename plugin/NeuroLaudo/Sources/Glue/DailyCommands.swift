@@ -412,7 +412,7 @@ extension NeuroLaudoPlugin {
 
     /// O exame da tela veio do PACS agora: já pergunta pelo anterior dele, uma vez.
     private func searchPriorQuietly(_ study: String) {
-        guard received.contains(study), let priors, !priors.asked.contains(study), studiesOnScreen().contains(study) else { return }
+        guard pairShown == nil, received.contains(study), let priors, !priors.asked.contains(study), studiesOnScreen().contains(study) else { return }
         priors.search(study) { [weak self] answer in
             guard let self, case .found = answer, self.pairShown == nil, ReportCommands.study(of: self.frontExamViewer) == study else { return }
             if self.lastArranged?.study == study {
@@ -798,8 +798,8 @@ extension NeuroLaudoPlugin {
         } else {
             if settingsInUse?.bool(forKey: Self.closePreviousKey) == true { closePrevious(than: place.study) }
             autoOpen?.studyOpened(place.study)
+            searchPriorQuietly(place.study)
         }
-        searchPriorQuietly(place.study)
         if settingsInUse?.bool(forKey: Self.panelOpenKey) == true, presenter?.isPanelVisible == false { openPanel() }
     }
 

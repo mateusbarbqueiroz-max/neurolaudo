@@ -135,6 +135,7 @@ final class PriorSearchTests: XCTestCase {
             arrive(h)
             XCTAssertEqual(h.plugin.pairShown?.current, SeriesPlace(study: "hoje", series: "h-flair"), "a série que se lê quando ele chega")
             XCTAssertEqual(h.plugin.pairShown?.prior, SeriesPlace(study: "antes", series: "a-flair"))
+            XCTAssertFalse(h.plugin.priors?.asked.contains("antes") == true, "o anterior chegou para comparar: ninguém procura o anterior dele")
             XCTAssertTrue(h.context.stubPress("u"))
             XCTAssertEqual(onScreen(h), ["h-flair", "h-dwi"])
         }
