@@ -170,8 +170,9 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
    copiado, e a frase entra no texto do exame.
 5. **F** copia todas as frases do exame, na ordem do laudo.
 6. **N X** conclui: se alguma série que mostra algo diferente não foi aberta, avisa uma vez; copia as frases
-   que ainda não foram copiadas, fecha as janelas do paciente e volta ao programa do laudo. Se você trabalha
-   pela lista de exames do IsiX, **↓ e Enter** abrem o próximo.
+   que ainda não foram copiadas, fecha as janelas do paciente e volta ao programa do laudo. Na lista de
+   exames do IsiX, a coluna **Estado** passa a dizer "ditado": o que foi aberto e não concluído fica à vista.
+   Se você trabalha por essa lista, **↓ e Enter** abrem o próximo.
 7. **N Z** traz de volta o exame que estava aberto antes, do mesmo jeito: serve para o que foi concluído cedo
    demais e para o que um link do PACS tirou da tela. Repita para alternar entre os dois. Sem exame na tela,
    use **⌃⌥Z** na lista de exames do IsiX.

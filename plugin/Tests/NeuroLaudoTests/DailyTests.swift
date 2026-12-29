@@ -70,6 +70,38 @@ final class DailyTests: XCTestCase {
         }
     }
 
+    @MainActor private func state(_ h: Harness, _ study: String) throws -> Int? { try h.context.stubDatabase.study(withInstanceUID: study)?.state }
+
+    /// Na lista do IsiX, a coluna Estado mostra o que já foi concluído.
+    func testFinishMarksTheExamAsDictatedInTheList() throws {
+        try onMain { h in
+        try open(h, "s1-t1", "s1-flair", "s1-dwi", "s1-adc", "s0-flair")
+        try h.context.stubRun(Command.finish, viewer: try viewer(h, "s1-t1"))
+        XCTAssertEqual(try state(h, "study-1"), 3)
+        XCTAssertEqual(try state(h, "study-0"), 0, "o exame anterior não foi laudado agora")
+        }
+    }
+
+    func testFinishKeepsAStatusFurtherAhead() throws {
+        try onMain { h in
+        let index = try XCTUnwrap(h.context.stubDatabase.stubStudies.firstIndex { $0.studyInstanceUID == "study-1" })
+        h.context.stubDatabase.stubStudies[index].state = 4
+        try open(h, all[0], all[1], all[2], all[3])
+        try h.context.stubRun(Command.finish, viewer: try viewer(h, "s1-t1"))
+        XCTAssertEqual(try state(h, "study-1"), 4, "validado continua validado")
+        }
+    }
+
+    func testFinishWorksWhenTheListCannotBeWritten() throws {
+        try onMain { h in
+        h.context.stubDatabase.stubIsReadOnly = true
+        try open(h, all[0], all[1], all[2], all[3])
+        try h.context.stubRun(Command.finish, viewer: try viewer(h, "s1-t1"))
+        XCTAssertEqual(h.presenter.shown.last?.title, "Exame concluído")
+        XCTAssertTrue(onScreen(h).isEmpty)
+        }
+    }
+
     func testFinishCopiesOnlySentencesStillNotCopied() throws {
         try onMain { h in
         try open(h, "s1-t1", "s1-flair", "s1-dwi", "s1-adc")

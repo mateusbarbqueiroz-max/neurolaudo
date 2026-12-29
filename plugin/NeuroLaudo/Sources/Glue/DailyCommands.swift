@@ -701,8 +701,23 @@ extension NeuroLaudoPlugin {
         let closing = samePatient(as: study)
         memory.conclude(closing)
         desk?.close(studies: closing)
+        markDictated(study)
         PluginLog.note("exame concluído, \(today) hoje")
         desk?.returnToPreviousApp()
+    }
+
+    /// «Ditado», na coluna Estado da lista de exames: 0 vazio, 1 não lido, 2 revisado, 3 ditado, 4 validado.
+    private static let dictated = 3
+
+    /// A lista do IsiX mostra o que já foi concluído, e o que foi aberto e ficou por concluir. Um estado mais adiantado fica.
+    private func markDictated(_ study: String) {
+        guard let database = try? context?.database(), let exam = (try? database.study(withInstanceUID: study)) ?? nil,
+              exam.state < Self.dictated else { return }
+        do {
+            try database.updateStudy(study, IsiXStudyUpdate(state: Self.dictated))
+        } catch {
+            PluginLog.note("o estado do exame não foi gravado na lista")
+        }
     }
 
     func closeOthers(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {

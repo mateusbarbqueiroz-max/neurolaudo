@@ -79,11 +79,16 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
   - G reconhece a medida desenhada e, com os dois exames na tela, escreve o valor de hoje e o de antes;
   - técnica e exame anterior copiados com N T; escalas visuais e ASPECTS pelo teclado; NASCET;
   - N X conclui o exame (avisa de série não vista, copia, fecha, volta ao Laudite) e N Z traz de volta o último;
+  - o exame concluído fica como "ditado" na coluna Estado da lista do IsiX, e a lista fica pronta para o próximo (↓ e Enter;
+    antes, Enter abria de novo o exame que acabou de ser concluído);
   - exame que chega devagar do PACS se arruma quando a transferência termina, sem mexer nas janelas de quem já lê;
   - U traz do PACS o exame anterior que não está no Mac, e o aviso do exame diz que ele existe;
-  - o mesmo número de paciente só vale com o mesmo nascimento ou nome (clínicas diferentes repetem números).
-  Conferido em Linux (testes do complemento) e à mão dentro do IsiX no servidor. Falta o uso em exame real, o PACS do
-  hospital e dois monitores.
+  - o mesmo número de paciente só vale com o mesmo nascimento ou nome (clínicas diferentes repetem números);
+  - os botões do painel ficam sempre no mesmo lugar, acima das frases, que mudam de tamanho a cada exame.
+  Conferido em Linux (299 testes do complemento) e à mão dentro do IsiX no servidor. Em 15 exames seguidos só pelo teclado,
+  cada um abriu arrumado em 2 a 4,5 s, o anterior entrou ao lado em 1 a 2 s e concluir levou menos de 1 s, sem janela
+  esquecida nem memória crescendo. Com todos os servidores fora do ar, nada trava nem abre janela de erro. Falta o uso em
+  exame real, o PACS do hospital e dois monitores.
 
 - Lesões no FLAIR (22 e 23/12/2026), a pedido do usuário: comando **Lesões no FLAIR (pesquisa)…** com relatório,
   mapa das lesões em vermelho sobre o FLAIR, frase nos formatos DF Star e Sabin e comparação com o exame anterior.

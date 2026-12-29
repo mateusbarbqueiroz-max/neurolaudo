@@ -826,6 +826,20 @@ public struct IsiXStudy: Hashable, Sendable {
     }
 }
 
+public struct IsiXStudyUpdate: Hashable, Sendable {
+    public var comments: [Int: String]
+    public var state: Int?
+    public var report: String?
+    public var isLocked: Bool?
+
+    public init(comments: [Int: String] = [:], state: Int? = nil, report: String? = nil, isLocked: Bool? = nil) {
+        self.comments = comments
+        self.state = state
+        self.report = report
+        self.isLocked = isLocked
+    }
+}
+
 public struct IsiXSeries: Hashable, Sendable {
     public var seriesInstanceUID: String
     public var studyInstanceUID: String
@@ -921,6 +935,18 @@ public struct IsiXStudyQuery: Hashable, Sendable {
 
     public func study(withInstanceUID uid: String) throws -> IsiXStudy? {
         stubStudies.first { $0.studyInstanceUID == uid }
+    }
+
+    /// Só do stub: o banco não aceita gravação (um disco cheio, por exemplo).
+    public var stubIsReadOnly = false
+
+    @discardableResult
+    public func updateStudy(_ studyInstanceUID: String, _ update: IsiXStudyUpdate) throws -> IsiXStudy {
+        guard !stubIsReadOnly, let index = stubStudies.firstIndex(where: { $0.studyInstanceUID == studyInstanceUID }) else {
+            throw IsiXPluginError.notFound("study \(studyInstanceUID)")
+        }
+        if let state = update.state { stubStudies[index].state = state }
+        return stubStudies[index]
     }
 
     public func series(inStudy studyInstanceUID: String) throws -> [IsiXSeries] {

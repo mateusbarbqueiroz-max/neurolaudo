@@ -369,6 +369,8 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - Os menus em português: **Plug-ins** > **Filtros de imagem**, **Ferramentas de ROI**, **Banco de dados**, **Outros**.
 - Se a permissão de rede local do macOS for negada na primeira abertura, o IsiX não alcança o PACS. Fica em Ajustes >
   Privacidade e Segurança > Rede Local.
+- O estado do exame na lista (0 vazio, 1 não lido, 2 revisado, 3 ditado, 4 validado) muda com `database.updateStudy`, que pede
+  a capacidade `database.write`; a coluna **Estado** mostra a mudança na hora.
 - Rede no kit: `context.network()` lista os servidores (`nodes()`, com `acceptsQuery`) e busca exames (`find`, nível de
   exame, série ou lista de trabalho; pede a capacidade `network.query` no `Info.plist`). Não traz exames: para isso, o link
   `Retrieve` **sem** `then=Open`, que não fecha janela nenhuma. O IsiX executa os links fora da linha principal, um por vez,
