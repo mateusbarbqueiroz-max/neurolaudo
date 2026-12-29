@@ -40,6 +40,20 @@ final class CompareTests: XCTestCase {
 
     @MainActor private func onScreen(_ h: Harness) -> [String] { h.context.stubViewers.compactMap(\.stubSeries.seriesInstanceUID) }
 
+    /// As linhas desenhadas ficam em uma série do exame ("OsiriX ROI SR"), que não é imagem para comparar.
+    func testMarksSeriesIsNotCompared() throws {
+        try onMain { h in
+            h.loadStudies()
+            for study in ["study-1", "study-0"] {
+                h.context.stubDatabase.stubSeries.append(IsiXSeries(stubUID: study + "-marcas", studyUID: study, description: "OsiriX ROI SR",
+                                                                    modality: "SR", number: 5002, imageCount: 2))
+            }
+            let plans = try CompareCommand.plans(current: "study-1", prior: "study-0", database: h.context.database())
+            XCTAssertFalse(plans.isEmpty)
+            XCTAssertFalse(plans.contains { $0.current.series == "study-1-marcas" })
+        }
+    }
+
     func testComparePutsTheSameSequenceBesideAndSaysHowToGoOn() throws {
         try onMain { h in
         let viewer = try openToday(h)

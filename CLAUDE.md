@@ -77,7 +77,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
 - Compilar o complemento: só em macOS, `plugin/script/build.sh --configuration Release`.
 - Acionar testes no GitHub: `gh workflow run ARQUIVO.yml --ref main [-f chave=valor]` (sem `--ref` falha).
   `mesa.yml`: abre a mesa de leitura (até 170 min; termina após 25 min sem passo; não empurrar o complemento para `main` durante).
-  `isix.yml`: complemento dentro do IsiX (roda sozinho toda segunda, com o IsiX mais novo; ver a
+  `isix.yml`: complemento dentro do IsiX (cada `conferir` vira uma linha de `conferencias.txt`, e o último passo falha se
+  alguma não passou; roda sozinho toda segunda, com o IsiX mais novo; ver a
   última rodada antes de mexer no complemento); `-f etapa=hematoma` roda só o hematoma. `volumetria.yml -f onde=linux|miniatura|ambos|diagnostico|repeticao`:
   segmentação de verdade em exames públicos.
 - Ler o resultado: `gh api repos/DONO/REPO/actions/runs/ID/jobs` (passos), `.../actions/jobs/ID/logs`

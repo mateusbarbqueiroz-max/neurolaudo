@@ -355,7 +355,11 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
   guarda a diferença do momento em que é ligada, e vale nos dois sentidos.
 - ⌘→ e ⌘← trocam a série de todas as janelas de uma vez e misturam os dois exames; com o par da tecla U na tela, o
   complemento assume essas teclas.
-- A linha desenhada fica no banco do IsiX com o nome, mesmo depois de fechar o programa.
+- A linha desenhada fica no banco do IsiX com o nome, mesmo depois de fechar o programa: em uma série do próprio exame,
+  "OsiriX ROI SR" (número 5002, modalidade SR), gravada quando a janela fecha ou troca de série (código:
+  `ViewerROIAutosave.swift`). Essa gravação sai como `imagesAdded`, com o AE Title do próprio IsiX: para o complemento, parecia
+  um exame chegando, e o que acabara de ser fechado voltava para a tela 10 s depois. Aberta como imagem e levada ao MPR,
+  essa série abre a pergunta "Uncertain slice order", que trava o IsiX até alguém responder.
 - Option com a roda do mouse engrossa o corte no modo escolhido em "Slab espesso" (MIP de fábrica) e o liga sozinho; ao
   contrário, afina e desliga. Visto na série fina da angio-TC: 1,6, 6,4 e 12,8 mm. O programa que imita o mouse precisa
   apertar a tecla Option de verdade: marcar só o evento da roda não basta.

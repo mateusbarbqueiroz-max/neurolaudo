@@ -92,7 +92,9 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
   - os painéis das escalas e do ASPECTS fecham quando o exame deles sai da frente, e cada nota entra no texto na hora;
   - o painel fixo não cobre mais as imagens: elas ficam ao lado dele;
   - o mesmo número de paciente só vale com o mesmo nascimento ou nome (clínicas diferentes repetem números);
-  - os botões do painel ficam sempre no mesmo lugar, acima das frases, que mudam de tamanho a cada exame.
+  - os botões do painel ficam sempre no mesmo lugar, acima das frases, que mudam de tamanho a cada exame;
+  - o exame fechado com linhas desenhadas não volta mais sozinho para a tela (o IsiX grava as linhas ao fechar, e o
+    complemento tomava isso por um exame chegando); o mesmo para a volumetria que termina depois de o exame ser concluído.
   Conferido em Linux (299 testes do complemento) e à mão dentro do IsiX no servidor. Em 15 exames seguidos só pelo teclado,
   cada um abriu arrumado em 2 a 4,5 s, o anterior entrou ao lado em 1 a 2 s e concluir levou menos de 1 s, sem janela
   esquecida nem memória crescendo. Com todos os servidores fora do ar, nada trava nem abre janela de erro. Falta o uso em

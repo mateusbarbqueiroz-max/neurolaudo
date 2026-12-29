@@ -25,11 +25,14 @@ import IsiXPluginKit
         return DicomHeader(bytes: [UInt8](data))
     }
 
-    /// As séries de um exame, com o cabeçalho de cada uma.
+    /// As séries de imagem de um exame, com o cabeçalho de cada uma: sem laudos estruturados, entre eles a série em que o IsiX
+    /// guarda as linhas desenhadas ("OsiriX ROI SR").
     static func series(inStudy study: String, database: IsiXDatabase) throws -> [SeriesInfo] {
-        try database.series(inStudy: study).map { item in
-            var info = SeriesInfo(item)
-            if info.imageCount > 0 { info.header = header(ofSeries: item.seriesInstanceUID, database: database) }
+        try database.series(inStudy: study).map(SeriesInfo.init).filter {
+            !ProtocolCommands.nonImageModalities.contains($0.modality.uppercased())
+        }.map { item in
+            var info = item
+            if info.imageCount > 0 { info.header = header(ofSeries: item.uid, database: database) }
             return info
         }
     }
