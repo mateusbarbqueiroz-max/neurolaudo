@@ -1,6 +1,6 @@
 # Pendências
 
-Atualizado em 23/12/2026.
+Atualizado em 29/12/2026.
 
 ## Situação do Mac
 
@@ -12,29 +12,54 @@ Até lá, o único Mac disponível é o servidor do GitHub. Nele o complemento j
 compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
 "Conferido no servidor Mac").
 
-Em 24/12/2026 o usuário instalou o IsiX e o NeuroLaudo em um Mac emprestado com chip Intel e macOS 15 ou mais novo:
-o complemento apareceu no Plugins Manager (primeira instalação fora do servidor, e a primeira em Intel). O uso à
-mão das medidas nesse Mac está em andamento.
+Entre 24 e 27/12/2026 o usuário usou o IsiX e o NeuroLaudo em um Mac emprestado com chip Intel (primeira instalação
+fora do servidor). O IsiX dele está em português.
 
 ## Do usuário
 
 | Pendência | Quando | Importância |
 | --- | --- | --- |
-| Instalar o IsiX e o complemento e testar o botão do PACS, seguindo `docs/GUIA-INSTALACAO.md` (IsiX 6.0.7 ou mais novo). Se o IsiX disser que o pedido não foi enviado, conferir no link se está escrito `StudyInstanceUID` (na transcrição de 15/11 veio `StudyInstancrUID`) | Quando houver um Mac com macOS 15+ (amigo ou Mac novo) | Alta: é o teste da Etapa 1 |
-| Responder ao Thales (pedido 48 do IsiX, fechado por ele): só depois do teste do botão do PACS no hospital, item acima. O rascunho em inglês está na conversa de 18/12/2026; nada foi publicado | Depois do item acima | Média: ele pediu o teste dos links na versão nova |
-| Medidas à mão no Mac do usuário: **índice de Evans, desvio da linha média (24/12/2026) e volume de hematoma (27/12/2026) aprovados pelo usuário**. Falta testar: o ASPECTS com dois exames abertos (abrir o painel em um, trazer o outro para a frente, marcar uma região e ver se o painel avisa que a mudança não foi guardada); o texto para o laudo | Quando houver um Mac | Média |
-| Mandar ao Claude os nomes das séries do serviço: com os exames reais já no IsiX, abrir **Plugins > Database > Nomes das séries (para ensinar o NeuroLaudo)**, tocar em **Copiar** e colar na conversa. Junto, dizer como gosta de ver a RM de encéfalo e a TC de crânio na tela (quantas janelas e qual série em cada) | Quando o Mac novo chegar e os primeiros exames tiverem passado pelo botão do PACS. Dá para adiantar pelo OsiriX MD, com a página explicativa entregue na conversa de 20/11/2026 | Média: com isso o IsiX passa a abrir o exame do botão já arrumado para neuro, e os nomes não reconhecidos são ensinados ao NeuroLaudo |
+| **O IsiX não alcança o PACS do hospital** ("Não há rota…", tempo esgotado), embora o OsiriX do mesmo Mac busque. Mandar ao Claude os dados do servidor como aparecem no OsiriX (tela **Locations**: endereço, porta e AE Title), para comparar. Se forem iguais, conferir em **Ajustes > Privacidade e Segurança > Rede Local** se o IsiX está permitido; se estiver, o caminho é a informática do hospital | Quando estiver num Mac com a VPN | Alta: sem isso o botão do PACS não funciona |
+| Testar o botão do PACS, seguindo `docs/GUIA-INSTALACAO.md`. Se o IsiX disser que o pedido não foi enviado, conferir no link se está escrito `StudyInstanceUID` (na transcrição de 15/11 veio `StudyInstancrUID`) | Depois do item acima | Alta |
+| Responder ao Thales (pedido 48 do IsiX, fechado por ele): só depois do teste do botão. O rascunho em inglês está na conversa de 18/12/2026; nada foi publicado | Depois do item acima | Média |
+| **Usar as teclas do dia a dia** em exames reais (`docs/atalhos.pdf`, uma folha para imprimir) e dizer o que atrapalha: o arranjo que se abre sozinho, as teclas 1 a 6 como janelas de TC, os avisos | Quando houver um Mac | Alta: as melhorias só foram usadas com exames sintéticos |
+| **Ler as frases novas do laudo** (tabela abaixo) e dizer o que mudar | Quando puder; não precisa de Mac | Alta: elas vão para o laudo |
+| ASPECTS com dois exames abertos (abrir o painel em um, trazer o outro para a frente, marcar uma região e ver se o painel avisa que a mudança não foi guardada) | Quando houver um Mac | Média |
+| Mandar ao Claude os nomes das séries do serviço: **Plug-ins > Banco de dados > Nomes das séries (para ensinar o NeuroLaudo)** já copia a lista; colar na conversa | Quando os primeiros exames tiverem passado pelo IsiX | Média: os nomes não reconhecidos são ensinados ao NeuroLaudo |
 | Conferir os valores das janelas de TC (encéfalo 40/80, AVC 40/40, subdural 75/215, osso 600/2800, angio-TC 200/700, partes moles 50/350) | Quando puder | Média |
-| Ver os exemplos da volumetria (`docs/exemplo-volumetria.png`, `docs/exemplo-conferencia.png`, `docs/volumetria-no-isix.png`, `docs/exemplo-comparacao.png`, `docs/exemplo-texto-laudo.png`) e dizer o que mudar: estruturas, ordem, cores, palavras, frase para o laudo | Quando puder; não precisa de Mac | Média: é a hora mais barata de mudar |
-| Instalar o motor de volumetria (Passo 8 do guia) e rodar em um T1 volumétrico e, com o Passo 9, num FLAIR; conferir o mapa colorido e contar o tempo que levou | Quando houver o Mac novo | Alta para a volumetria: é o primeiro teste em exame real |
+| Ver os exemplos da volumetria (`docs/exemplo-volumetria.png`, `docs/exemplo-conferencia.png`, `docs/volumetria-no-isix.png`, `docs/exemplo-comparacao.png`) e dizer o que mudar | Quando puder; não precisa de Mac | Média |
+| Instalar o motor de volumetria (Passo 8 do guia) e rodar em um T1 volumétrico e, com o Passo 9, num FLAIR; conferir o mapa colorido e contar o tempo que levou | Quando houver o Mac novo (precisa de Apple Silicon) | Alta para a volumetria: é o primeiro teste em exame real |
 | Se houver laudos do NeuroQuant de exames antigos, rodar a nossa volumetria nos mesmos exames e comparar | Depois do item acima | Média: mostra o quanto os dois métodos diferem |
-| Em um paciente com dois exames com T1 3D (controle de demência, por exemplo), rodar a volumetria no exame antigo e depois no novo, e ver a página de comparação (Passo 8 do guia) | Depois dos dois itens acima | Média: é o primeiro teste da comparação em exame real |
+| Em um paciente com dois exames com T1 3D, rodar a volumetria no exame antigo e depois no novo, e ver a página de comparação (Passo 8 do guia) | Depois dos dois itens acima | Média: é o primeiro teste da comparação em exame real |
 
+### Frases novas, ainda não aprovadas
+
+Escritas pelo Claude em 28/12/2026 no estilo das máscaras. As de Evans, linha média, hematoma, ASPECTS, corpo caloso,
+Scheltens, volumetria e lesões no FLAIR já tinham sido aprovadas.
+
+| Frase | DF Star | Sabin |
+| --- | --- | --- |
+| Lesão medida (com mais de uma, "Lesão 2") | Lesão: medindo 2,3 x 1,8 cm. | Lesão medindo 2,3 x 1,8 cm. |
+| Comparação, no fim de qualquer medida feita nos dois exames | … No exame de 10/01/2026: 1,9 x 1,5 cm. | igual |
+| Só a medida (fica copiada logo depois de medir) | 2,3 x 1,8 cm (1,9 x 1,5 cm em 10/01/2026) | igual |
+| Estenose carotídea | Artéria carótida interna esquerda: estenose entre 50-69% na bifurcação carotídea pelo critério NASCET. | Estenose entre 50-69% na bifurcação carotídea esquerda pelo critério NASCET. |
+| Suspeita de suboclusão | Artéria carótida interna esquerda: estenose acentuada na bifurcação carotídea, com menor luz de 1,0 mm e calibre distal de 3,0 mm, reduzido; porcentagem pelo critério NASCET não aplicável. | Artéria carótida interna esquerda com estenose acentuada na bifurcação carotídea, com … |
+| Fazekas | Substância branca: focos hiperintensos em T2/FLAIR (Fazekas periventricular 1 e profunda 2). | Focos hiperintensos em T2/FLAIR na substância branca dos hemisférios cerebrais (Fazekas periventricular 1 e profunda 2). |
+| Fazekas 0 | Substância branca: sem alterações de sinal significativas (Fazekas 0). | Substância branca dos hemisférios cerebrais sem alterações de sinal significativas (Fazekas 0). |
+| Atrofia global | Redução volumétrica encefálica: leve (GCA 1). | Redução volumétrica encefálica leve (GCA 1). Com nota 0: Volume encefálico preservado (GCA 0). |
+| Koedam | Lobos parietais: atrofia posterior (escala de Koedam 1 à direita e 2 à esquerda). | Atrofia parietal posterior (escala de Koedam 1 à direita e 2 à esquerda). |
+| Técnica, RM | Aquisição em aparelho de ressonância de 3,0 T, sem injeção intravenosa de meio de contraste paramagnético. | Técnica: Sequências multiplanares ponderadas em T1, T2, FLAIR, difusão e SWI. |
+| Técnica, TC | Aquisição volumétrica em tomógrafo multidetectores, sem injeção intravenosa de meio de contraste iodado não-iônico. | Técnica: Aquisição volumétrica em equipamento de múltiplos detectores, com reconstruções multiplanares. Contraste: Não utilizado. |
+| Exame anterior no Mac | Ressonância magnética do encéfalo do dia 10/01/2026. | Exame comparativo: Ressonância magnética do encéfalo de 10/01/2026. |
+| Sem exame anterior no Mac | Imagens DICOM de exames anteriores indisponíveis. | Exame comparativo: Não disponível. |
+
+O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fica "___ T" para preencher.
 ## Do Claude
 
 | Pendência | Depende de |
 | --- | --- |
-| Com a lista do comando Nomes das séries: ensinar ao NeuroLaudo os nomes "não reconhecidos" e configurar os protocolos de exibição do IsiX para neuro | a lista colada pelo usuário |
+| Com a lista do comando Nomes das séries: ensinar ao NeuroLaudo os nomes "não reconhecidos" | a lista colada pelo usuário |
+| Buscar no PACS o exame anterior que não está no Mac (hoje a comparação e a frase do exame anterior só usam o que já está no Mac) | o IsiX alcançar o PACS |
 | Volumetria em exame real: ajustar o que o primeiro teste no Mac mostrar (tempo, memória, nomes de série) | teste do usuário no Mac novo |
 | Volumetria: ver se as notas automáticas de qualidade cabem na memória do Mac novo e, se couberem, oferecê-las como conferência extra | Mac novo |
 | Volumetria: ajustar a página de comparação com o exame anterior (palavras, estruturas, limites) | opinião do usuário e primeiro uso em exame real |

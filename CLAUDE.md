@@ -7,13 +7,10 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
 
 - O usuário é neurorradiologista e não programa. Fala português do Brasil.
   Explique sem jargão de programação; termos médicos estão liberados.
-- O teste de verdade é em um Mac Apple Silicon com 16 GB ou mais, sem Xcode: o
-  trabalho é só pela nuvem, com compilação nos servidores Mac do GitHub.
-- **Até cerca de 4 de janeiro de 2027 não há Mac compatível.** O Mac atual é
-  antigo demais para o IsiX; o novo, onde a esposa do usuário vai trabalhar,
-  ainda não chegou. Até lá, o servidor Mac do GitHub é o único Mac disponível.
-  Não peça ao usuário para instalar ou testar nada no Mac; registre em
-  `docs/PENDENCIAS.md`.
+- O trabalho é só pela nuvem, com compilação nos servidores Mac do GitHub. O Mac do usuário (Apple Silicon, 16 GB ou
+  mais, sem Xcode) chega por volta de 4 de janeiro de 2027. Em dezembro ele testou em um Mac Intel emprestado (macOS 15),
+  com o IsiX **em português**: escrever os nomes dos menus em português (**Plug-ins > Banco de dados**).
+- Não peça ao usuário para instalar ou testar nada no Mac; registre em `docs/PENDENCIAS.md`.
 - Repositório: `mateusbarbqueiroz-max/neurolaudo`, público.
 - Para diagnóstico ele usa o OsiriX MD, que é certificado. O IsiX e o NeuroLaudo
   são apoio, sem certificação.
@@ -35,11 +32,16 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
 ## Estrutura
 
 - `docs/PLANO.md`: plano aprovado. `docs/FATOS-ISIX.md`: fatos lidos do código
-  do IsiX. `docs/GUIA-INSTALACAO.md`: guia do usuário.
+  do IsiX. `docs/GUIA-INSTALACAO.md`: guia do usuário. `docs/ATALHOS.md` e `docs/atalhos.pdf` (feito de
+  `docs/atalhos.html`; o `.gitignore` recusa PDF, usar `git add -f`): as teclas.
 - `plugin/`: complemento `.isixplugin` em Swift.
   - `NeuroLaudo/Sources/Core`: cálculo puro, sem IsiX nem AppKit.
   - `NeuroLaudo/Sources/Glue`: usa o IsiXPluginKit; sem telas.
   - `NeuroLaudo/Sources/UI`: telas em AppKit; só compila em macOS.
+  - A lista de ações e teclas é uma só, `Core/Palette.swift`: a mesma letra vale com N, com ⌃⌥ e no painel. Ação nova entra
+    ali, em `Glue/DailyCommands.swift`, em `Glue/HelpText.swift`, no guia e na folha de teclas.
+  - `Glue/Presenting.swift`: o que as telas precisam fazer (avisos, painéis, `DeskManaging` para as janelas), com versões
+    silenciosas para os testes; `UI/AppKitDesk.swift` faz isso no Mac com os comandos de menu do IsiX.
   - `SDK/`: kit do IsiX 6.1.8 (`kit.yml` busca um mais novo). Não editar. Trocar o kit pode exigir um IsiX mais novo:
     ajustar `MINIMA` em `mac/instalar.sh`.
   - `LinuxCheck/`: imitação do kit, só para conferir e testar em Linux.

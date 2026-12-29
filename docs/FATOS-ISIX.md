@@ -301,3 +301,48 @@ disputando o botão no mesmo Mac.
 - **Janela dividida em quadros.** Lido no código: os quadros são sempre da mesma série, e o IsiX só informa o corte
   do quadro selecionado. O comando procura em todos os cortes. Não testado no IsiX.
 - **Kit.** `plugin/SDK` é o da versão 6.1.8, trazido por `kit.yml` (esta sessão não baixa do repositório do IsiX).
+
+## O IsiX em uso contínuo (28 e 29/12/2026, IsiX 6.2.2 em português)
+
+Visto em um servidor Mac com o IsiX aberto por horas, nove exames sintéticos (`engine/scripts/make_worklist.py`) e dois
+anteriores, com mouse e teclado; o que vem do código está marcado.
+
+**Abrir**
+
+- O IsiX abre um exame só pela primeira série, e em TC ela costuma ser o localizador. As séries sagitais abrem no último
+  índice ("Im: 1/112"), em um corte só de ar.
+- Um exame aberto antes volta com as janelas que tinha (`automaticWorkspaceLoad` e `automaticWorkspaceSave`, ligados de
+  fábrica). O complemento não mexe em exame que abre com mais de uma janela.
+- Dois cliques na lista deixam o paciente anterior na tela. O link `isix://?methodName=DisplayStudy&AccessionNumber=…` e o
+  `Retrieve` com `then=Open` fecham as janelas do exame que estava aberto.
+- Cada lote que chega pela rede é dado como completo: o fim da chegada é um intervalo sem imagens novas.
+
+**Janelas**
+
+- A cada série que abre ou fecha, o IsiX arruma todas de novo, pela posição em que as encontra: a mesma sequência cai em
+  um lugar diferente a cada exame. Fechar uma janela arruma de novo 0,3 s depois.
+- Mudar o tamanho da janela multiplica o zoom, às vezes só ao desenhar; `requestOpeningScaleToFit` refaz o enquadramento
+  de abertura. O zoom de séries travadas passa para as outras do mesmo plano.
+- O primeiro clique em uma janela inativa só a ativa: a linha desenhada direto na outra janela se perde.
+- Dois cliques na imagem ligam a tela cheia, e nela "Fechar todos os visualizadores" não age.
+- Um segundo monitor não foi testado: o servidor só tem um.
+
+**Séries e exames**
+
+- As séries do mesmo exame rolam juntas pela posição. Entre exames, a trava ("Sincronizar séries (estudos diferentes)")
+  guarda a diferença do momento em que é ligada, e vale nos dois sentidos.
+- ⌘→ e ⌘← trocam a série de todas as janelas de uma vez e misturam os dois exames; com o par da tecla U na tela, o
+  complemento assume essas teclas.
+- A linha desenhada fica no banco do IsiX com o nome, mesmo depois de fechar o programa.
+- No código: Option com a roda do mouse engrossa o corte no modo escolhido em "Slab espesso" (MIP, por exemplo).
+
+**Complemento**
+
+- `.viewerOpened` do kit chega quando a série termina de carregar, e também quando uma miniatura troca a série da janela.
+- Um erro lançado por um comando abre um alerta que trava o IsiX: o complemento trata todos.
+- Uma tecla pode chegar duas vezes ao complemento se uma janela fecha enquanto ela é tratada.
+- `interceptInput([.keyDown])` só vale sobre a imagem 2D e antes das teclas do IsiX; as do menu (⌘→) não passam por ele.
+- O kit não fecha, move nem amplia janelas; isso é feito com os comandos de menu do próprio IsiX (`UI/AppKitDesk.swift`).
+- Os menus em português: **Plug-ins** > **Filtros de imagem**, **Ferramentas de ROI**, **Banco de dados**, **Outros**.
+- Se a permissão de rede local do macOS for negada na primeira abertura, o IsiX não alcança o PACS. Fica em Ajustes >
+  Privacidade e Segurança > Rede Local.
