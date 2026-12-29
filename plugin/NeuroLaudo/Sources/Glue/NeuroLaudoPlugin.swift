@@ -138,6 +138,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         arranger.takeOver = { [weak self] in self?.joinReplaced($0) ?? false }
         arranger.releaseKeys = { [weak self] in self?.desk?.releaseKeys() }
         arranger.transfer = { [weak self] in self?.desk?.transfer(of: $0) }
+        arranger.fetchesAlone = { [weak self] in self?.desk?.fetchesAlone ?? false }
         desk?.watchTransfers { [weak self] in self?.autoOpen?.transferChanged($0) }
         arranger.didArrive = { [weak self] in self?.arrivedAside($0) }
         arranger.didComplete = { [weak self] in self?.completeArrivedPair($0) ?? false }

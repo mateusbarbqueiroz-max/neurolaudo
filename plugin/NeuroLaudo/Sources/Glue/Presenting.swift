@@ -211,6 +211,8 @@ struct Transfer: Equatable, Sendable {
     func transfer(of study: String) -> Transfer?
     /// Chama `handler` com o exame quando a transferência dele anda ou termina.
     func watchTransfers(_ handler: (@MainActor @Sendable (String) -> Void)?)
+    /// O IsiX está trazendo exames do PACS sozinho, pela consulta automática dele.
+    var fetchesAlone: Bool { get }
     /// Volta ao programa que estava na frente antes do IsiX (o do laudo, em geral).
     func returnToPreviousApp()
     /// As letras que o usuário deu a ferramentas do IsiX.
@@ -268,6 +270,7 @@ extension DeskManaging {
     var onTransfer: (@MainActor @Sendable (String) -> Void)?
     func transfer(of study: String) -> Transfer? { transfers[study] }
     func watchTransfers(_ handler: (@MainActor @Sendable (String) -> Void)?) { onTransfer = handler }
+    var fetchesAlone = false
     func returnToPreviousApp() { requests.append(.previousApp) }
     func keysTakenByIsiX() -> Set<String> { takenKeys }
     func window(number: Int) -> NSWindow? { nil }
