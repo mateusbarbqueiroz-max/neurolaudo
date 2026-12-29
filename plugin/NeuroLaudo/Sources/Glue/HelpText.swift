@@ -24,11 +24,14 @@ enum HelpText {
         Na TC: 1 encéfalo, 2 AVC, 3 subdural, 4 osso, 5 angio-TC, 6 partes moles.
 
         Como medir com G. Desenhe com a ferramenta de comprimento do IsiX (tecla L):
-          • uma ou duas linhas no maior corte: tamanho de lesão; a terceira, em outro plano, dá o volume
+          • uma ou duas linhas no maior corte: tamanho de lesão
+          • mais uma linha em outro plano, em qualquer janela do exame: três medidas e volume
           • cornos frontais e diâmetro interno do crânio: índice de Evans
           • uma linha na linha média e um ponto no septo pelúcido: desvio
           • quatro linhas no sagital médio: índice do corpo caloso
-        Hematoma e estenose pedem a letra própria (H e S).
+        H e S pedem a letra própria. H: três linhas, duas em um corte e uma em outro plano.
+        S: a menor luz e o calibre distal da carótida interna.
+        Com o exame anterior ao lado (U), meça nos dois e aperte G: a frase já sai comparada.
 
         Volumetria e lesões: uso em pesquisa, não validado para diagnóstico.
         """

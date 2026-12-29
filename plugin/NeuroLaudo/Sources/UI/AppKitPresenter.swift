@@ -97,7 +97,7 @@ import AppKit
 
     init(_ outcome: MeasureOutcome) {
         text = outcome.copied ?? ""
-        panel = KeyPanel(title: outcome.title, size: NSSize(width: 660, height: 420))
+        panel = KeyPanel(title: outcome.title, size: NSSize(width: 730, height: 540))
         super.init()
         panel.styleMask.insert(.resizable)
         let scroll = NSTextView.scrollableTextView()
