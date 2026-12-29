@@ -198,7 +198,8 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
    demais e para o que um link do PACS tirou da tela. Repita para alternar entre os dois. Sem exame na tela,
    use **⌃⌥Z** na lista de exames do IsiX.
 8. **N P** passa ao próximo por laudar da lista do IsiX sem concluir o que está na tela: serve para o exame que vai
-   esperar (falta uma sequência, falta o pedido). **N Z** volta a ele.
+   esperar (falta uma sequência, falta o pedido). **N Z** volta a ele. O aviso diz o nome do paciente que abriu, só na
+   tela: confira se é o mesmo do laudo antes de ditar.
 
 **N N** abre um painel fixo com as frases, a técnica e todos os comandos por clique. Ele flutua também
 sobre o Laudite e some quando não há exame na tela. Encostado em um lado da tela, ele não cobre as imagens:

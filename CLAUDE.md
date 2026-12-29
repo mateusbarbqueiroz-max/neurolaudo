@@ -139,8 +139,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
 - AppleScript do teste: `repeat with e in (entire contents of window ...)` não acha nada (o erro some
   no `try`); ler a lista antes, `set todos to (get entire contents of window ...)`, como no ASPECTS de `isix.yml`.
 - O GitHub dá um servidor Mac por vez: um segundo teste na fila é cancelado em 15 min. Disparar um depois do outro. Quando o Mac de
-  sempre (`xcode-27`) não vem, `-f maquina=macos-26-intel` costuma abrir em segundos (`plugin.yml`, `mesa.yml`; umas quatro vezes
-  mais lento, então não serve para medir tempos nem para `isix.yml`; ali `-f maquina=macos-26`).
+  sempre (`xcode-27`) não vem, `-f maquina=macos-26-intel` costuma abrir em segundos (`plugin.yml`, `mesa.yml` e `isix.yml`;
+  umas quatro vezes mais lento: não serve para medir tempos, e o `isix.yml` ali triplica as esperas, `ESPERA` em `mac/teste/ui.sh`).
 - No Mac Intel do GitHub o serviço de ícones do macOS cai e trava o IsiX ao abrir: `sem_icones` em `mac/teste/ui.sh`.
 - O IsiX dos testes não pode ser aberto com `-hideListenerError YES`: é o "modo servidor", que esconde a lista de exames ao abrir.
 - O bash do macOS é o 3.2: `$nome` colado a uma letra com acento dá "unbound variable"; escrever `${nome}`.
