@@ -202,10 +202,16 @@ extension NeuroLaudoPlugin {
             try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study), swap: autoOpen.swap)
         }
         var outcome = exam.outcome
-        desk?.tile(focus: exam.focus.map { SeriesPlace(study: study, series: $0) })
+        tile(study, focus: exam.focus)
         startAtMidline(study)
         if !otherPatients(than: study).isEmpty { outcome.text += " Há outro paciente na tela: J fecha." }
         presenter?.show(outcome, in: nil)
+    }
+
+    /// Janelas lado a lado, cada série do exame no lugar de sempre.
+    private func tile(_ study: String, focus: String? = nil) {
+        let order = (try? context?.database()).flatMap { try? ProtocolCommands.order(of: study, database: $0) } ?? []
+        desk?.tile(focus: focus.map { SeriesPlace(study: study, series: $0) }, order: order)
     }
 
     /// As séries sagitais do exame arrumado começam no corte do meio: o primeiro costuma ser só ar, e a leitura começa
@@ -229,7 +235,7 @@ extension NeuroLaudoPlugin {
     /// O exame aberto foi arrumado sozinho (`exam`) ou acabou de chegar com a leitura já começada (`nil`).
     func arranged(study: String, exam: ArrangedExam?) {
         if let exam {
-            desk?.tile(focus: exam.focus.map { SeriesPlace(study: study, series: $0) })
+            tile(study, focus: exam.focus)
             startAtMidline(study)
             // As janelas falam por si: o aviso só diz o que não dá para ver nelas.
             let notes = [priorNote(study), exam.missingText, otherPatients(than: study).isEmpty ? "" : "Há outro paciente na tela: J fecha."]
@@ -430,7 +436,7 @@ extension NeuroLaudoPlugin {
             return
         }
         desk?.close(studies: others)
-        desk?.tile()
+        tile(study)
         presenter?.show(MeasureOutcome(title: "Outros pacientes", text: others.count == 1 ? "Fechado o exame do outro paciente."
             : "Fechados \(others.count) exames de outros pacientes.", copyText: ""), in: nil)
     }
@@ -447,7 +453,8 @@ extension NeuroLaudoPlugin {
     }
 
     private func studiesOnScreen() -> Set<String> {
-        Set(((try? context?.openViewers()) ?? []).compactMap { ReportCommands.study(of: $0) }.filter { !$0.isEmpty })
+        Set(((try? context?.openViewers()) ?? []).filter { !closingViewers.contains($0.id) }.compactMap { ReportCommands.study(of: $0) }
+            .filter { !$0.isEmpty })
     }
 
     func otherPatients(than study: String) -> Set<String> {
@@ -470,6 +477,8 @@ extension NeuroLaudoPlugin {
         case .viewerOpened(let id):
             viewerOpened(id)
         case .viewerWillClose(let id):
+            // O IsiX ainda lista a janela por um instante depois deste aviso.
+            closingViewers.insert(id)
             if let study = studyOfViewer.removeValue(forKey: id) { left(study) }
         default:
             return
@@ -480,6 +489,7 @@ extension NeuroLaudoPlugin {
     /// O IsiX avisa toda vez que uma janela carrega uma série, inclusive quando uma miniatura troca a série dela.
     private func viewerOpened(_ id: IsiXViewerID) {
         guard let viewer = try? context?.viewer(withID: id), let place = place(of: viewer) else { return }
+        closingViewers.remove(id)
         tracker.saw(series: place.series, study: place.study)
         startAtMidline(viewer, place)
         followPair(id, place)

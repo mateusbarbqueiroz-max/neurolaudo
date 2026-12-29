@@ -88,6 +88,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var refreshPending = false
     /// O exame do aviso que está na tela sem ninguém ter pedido.
     var noticeStudy: String?
+    /// Janelas que o IsiX avisou que vão fechar.
+    var closingViewers: Set<IsiXViewerID> = []
     /// Exames que o complemento arrumou, e as séries deles que já tiveram o corte inicial decidido.
     var arrangedStudies: Set<String> = []
     var startedAtMidline: Set<String> = []
@@ -141,6 +143,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         desk = nil
         reports = ReportStore()
         tracker = StudyTracker()
+        closingViewers = []
         context = nil
     }
 

@@ -155,7 +155,9 @@ struct ShownPair {
 /// O que o complemento pede às janelas do IsiX e o kit não oferece. Usa os comandos de menu do próprio IsiX.
 @MainActor protocol DeskManaging: AnyObject {
     /// Janela › Janelas do visualizador 2D lado a lado. A janela de `focus` fica ativa; sem ela, a que já estava na frente.
-    func tile(focus: SeriesPlace?)
+    /// As séries de `order` ocupam os lugares nessa ordem, da esquerda para a direita e de cima para baixo, e as outras vêm
+    /// depois; com `order` vazio, cada janela fica no lugar em que está.
+    func tile(focus: SeriesPlace?, order: [SeriesPlace])
     /// Guarda onde está cada janela de imagens, a série e o zoom dela.
     func keepLayout()
     /// Põe as janelas como em `keepLayout`. Falso se alguma janela apareceu depois ou se não há o que repor.
@@ -181,7 +183,7 @@ struct ShownPair {
 }
 
 extension DeskManaging {
-    func tile() { tile(focus: nil) }
+    func tile() { tile(focus: nil, order: []) }
 }
 
 @MainActor final class SilentDesk: DeskManaging {
@@ -194,12 +196,15 @@ extension DeskManaging {
     /// Chamado ao trocar a série de uma janela; responde se conseguiu.
     var onSwap: ((SeriesPlace, String) -> Bool)?
 
-    func tile(focus: SeriesPlace?) {
+    func tile(focus: SeriesPlace?, order: [SeriesPlace]) {
         requests.append(.tile)
         self.focus = focus
+        self.order = order
     }
 
+    /// A janela ativa e a ordem da última arrumação.
     var focus: SeriesPlace?
+    var order: [SeriesPlace] = []
     func keepLayout() { requests.append(.keep) }
     func restoreLayout() -> Bool { requests.append(.restore); return true }
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pair(current, prior)); return true }

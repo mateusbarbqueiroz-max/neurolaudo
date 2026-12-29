@@ -114,6 +114,7 @@ final class DailyTests: XCTestCase {
         try open(h, "o-flair", "s0-flair", "s1-flair")
         XCTAssertTrue(h.context.stubPress("j", viewer: try viewer(h, "s1-flair")))
         XCTAssertEqual(onScreen(h), ["s0-flair", "s1-flair"], "o anterior do mesmo paciente fica")
+        XCTAssertEqual(h.desk.order.map(\.series), ["s1-flair", "s1-dwi", "s1-adc", "s1-t1"], "cada sequência volta ao lugar dela")
         XCTAssertTrue(h.context.stubPress("j", viewer: try viewer(h, "s1-flair")))
         XCTAssertEqual(h.presenter.shown.last?.text, "Só este paciente está na tela.")
         }

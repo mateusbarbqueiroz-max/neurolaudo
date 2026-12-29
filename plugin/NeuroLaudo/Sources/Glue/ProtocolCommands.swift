@@ -115,9 +115,11 @@ struct ArrangedExam: Sendable {
             let isSwapped = scout.map { swap?(SeriesPlace(study: studyUID, series: $0.uid), first.uid) ?? false } ?? false
             for item in toOpen.dropFirst(isSwapped ? 1 : 0) { try database.openViewer(forSeries: item.uid) }
             PluginLog.note("protocolo \(proto.id): \(toOpen.count) série(s) aberta(s), \(selection.missing.count) posição(ões) sem série")
-            // Quem abre um exame continua na janela que abriu; quem pede mais séries vai para a primeira das novas.
-            let started = onlyRecognized && !isSwapped ? series.first { alreadyOpen.contains($0.uid) }?.uid : nil
-            return ArrangedExam(title: proto.title, opened: toOpen.map(\.description), missing: selection.missing, focus: started ?? first.uid)
+            // Quem pede mais séries vai para a primeira das novas. Quem abre um exame começa na primeira janela ou, se escolheu
+            // por qual série abrir, continua nela.
+            let started = onlyRecognized && !isSwapped ? series.first { alreadyOpen.contains($0.uid) } : nil
+            let focus = started.map { isFirst($0, of: series) ? selection.series[0].uid : $0.uid } ?? first.uid
+            return ArrangedExam(title: proto.title, opened: toOpen.map(\.description), missing: selection.missing, focus: focus)
         }
         if onlyRecognized { throw PluginFailure("As séries do protocolo já estão abertas.") }
         // Nada do protocolo por abrir (ou exame de outra região): as séries que faltam ver.
@@ -130,6 +132,25 @@ struct ArrangedExam: Sendable {
         let more = rest.count > next.count ? " Repita o comando para as \(rest.count - next.count) restantes." : ""
         return ArrangedExam(title: title, opened: next.map(\.description),
                             text: "Outras séries abertas: " + next.map(\.description).joined(separator: "; ") + "." + more, focus: next.first?.uid)
+    }
+
+    /// É por esta série que o IsiX abre o exame quando ninguém escolhe outra: a de menor número, fora os localizadores.
+    private static func isFirst(_ one: SeriesInfo, of series: [SeriesInfo]) -> Bool {
+        guard let number = one.seriesNumber else { return false }
+        return !unopened(series, open: [one.uid]).contains { ($0.seriesNumber ?? Int.max) < number }
+    }
+
+    /// A ordem das janelas de um exame: as séries do protocolo de cada região e depois as outras, pelo número. É a mesma seja
+    /// qual for a série pela qual o exame abriu, para cada sequência ficar sempre no mesmo lugar.
+    static func order(of study: String, database: IsiXDatabase) throws -> [SeriesPlace] {
+        let series = try HeaderReader.series(inStudy: study, database: database)
+        let description = try database.study(withInstanceUID: study)?.studyDescription
+        var order: [String] = []
+        for proto in NeuroProtocols.protocolsFor(study: description, series: series) {
+            order += NeuroProtocols.select(proto, from: series).series.map(\.uid).filter { !order.contains($0) }
+        }
+        order += unopened(series, open: Set(order)).map(\.uid)
+        return order.map { SeriesPlace(study: study, series: $0) }
     }
 
     /// As séries de imagem do exame que não estão em `open`, na ordem dos números. Localizadores, telas de dose e
