@@ -329,14 +329,19 @@ import AppKit
     /// Abre outra série do mesmo exame nesta janela, como a miniatura do IsiX faz.
     @discardableResult
     private func load(_ uid: String, into window: NSWindow) -> Bool {
-        let selector = NSSelectorFromString("loadSeries:::keyImagesOnly:"), current = NSSelectorFromString("currentBrowser")
+        let selector = NSSelectorFromString("loadSeries:::keyImagesOnly:")
         guard let controller = window.windowController, let series = Self.series(uid, beside: controller),
-              let kind = NSClassFromString("BrowserController") as? NSObject.Type, kind.responds(to: current),
-              let browser = kind.perform(current)?.takeUnretainedValue() as? NSObject, browser.responds(to: selector),
-              let method = browser.method(for: selector) else { return false }
+              let browser = Self.browser, browser.responds(to: selector), let method = browser.method(for: selector) else { return false }
         typealias Load = @convention(c) (AnyObject, Selector, AnyObject?, AnyObject?, ObjCBool, ObjCBool) -> Unmanaged<AnyObject>?
         _ = unsafeBitCast(method, to: Load.self)(browser, selector, series, controller, true, false)
         return true
+    }
+
+    /// A lista de exames do IsiX.
+    private static var browser: NSObject? {
+        let current = NSSelectorFromString("currentBrowser")
+        guard let kind = NSClassFromString("BrowserController") as? NSObject.Type, kind.responds(to: current) else { return nil }
+        return kind.perform(current)?.takeUnretainedValue() as? NSObject
     }
 
     /// Outra série do exame que a janela mostra.
@@ -388,8 +393,13 @@ import AppKit
     }
 
     func returnToPreviousApp() {
-        // A lista de exames fica aberta no IsiX, para o próximo.
-        if shown.isEmpty { send("showDatabase:") }
+        if shown.isEmpty {
+            // A lista de exames fica aberta no IsiX e com o foco: seta para baixo e Enter abrem o próximo. O IsiX deixa o foco na
+            // miniatura da última série, e ali Enter abriria de novo o exame que acabou de ser concluído.
+            send("showDatabase:")
+            let list = NSSelectorFromString("selectDatabaseOutline")
+            if let browser = Self.browser, browser.responds(to: list) { browser.perform(list) }
+        }
         guard let app = previousApp, !app.isTerminated else { return }
         NSApp.yieldActivation(to: app)
         app.activate(from: .current, options: [])
