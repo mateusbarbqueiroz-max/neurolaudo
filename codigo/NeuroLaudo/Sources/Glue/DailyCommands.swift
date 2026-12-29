@@ -430,7 +430,7 @@ extension NeuroLaudoPlugin {
             return
         }
         desk?.close(studies: others)
-        desk?.tile()
+        desk?.tileInOpeningOrder()
         presenter?.show(MeasureOutcome(title: "Outros pacientes", text: others.count == 1 ? "Fechado o exame do outro paciente."
             : "Fechados \(others.count) exames de outros pacientes.", copyText: ""), in: nil)
     }
@@ -447,7 +447,8 @@ extension NeuroLaudoPlugin {
     }
 
     private func studiesOnScreen() -> Set<String> {
-        Set(((try? context?.openViewers()) ?? []).compactMap { ReportCommands.study(of: $0) }.filter { !$0.isEmpty })
+        Set(((try? context?.openViewers()) ?? []).filter { !closingViewers.contains($0.id) }.compactMap { ReportCommands.study(of: $0) }
+            .filter { !$0.isEmpty })
     }
 
     func otherPatients(than study: String) -> Set<String> {
@@ -470,6 +471,8 @@ extension NeuroLaudoPlugin {
         case .viewerOpened(let id):
             viewerOpened(id)
         case .viewerWillClose(let id):
+            // O IsiX ainda lista a janela por um instante depois deste aviso.
+            closingViewers.insert(id)
             if let study = studyOfViewer.removeValue(forKey: id) { left(study) }
         default:
             return
@@ -480,6 +483,7 @@ extension NeuroLaudoPlugin {
     /// O IsiX avisa toda vez que uma janela carrega uma série, inclusive quando uma miniatura troca a série dela.
     private func viewerOpened(_ id: IsiXViewerID) {
         guard let viewer = try? context?.viewer(withID: id), let place = place(of: viewer) else { return }
+        closingViewers.remove(id)
         tracker.saw(series: place.series, study: place.study)
         startAtMidline(viewer, place)
         followPair(id, place)

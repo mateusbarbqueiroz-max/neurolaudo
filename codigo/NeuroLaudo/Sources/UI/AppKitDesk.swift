@@ -114,6 +114,17 @@ import AppKit
         send("tileWindows:")
     }
 
+    func tileInOpeningOrder() {
+        // O IsiX arruma pela posição das janelas, e a arrumação com outro paciente na tela as embaralhou: enfileira antes.
+        let windows = shown.map(\.window).sorted { $0.windowNumber < $1.windowNumber }
+        if let area = windows.first?.screen?.visibleFrame, windows.allSatisfy({ $0.screen === windows[0].screen }) {
+            for (index, window) in windows.enumerated() {
+                window.setFrame(NSRect(x: area.minX + CGFloat(index) * 12, y: area.minY, width: 500, height: 500), display: false)
+            }
+        }
+        tile()
+    }
+
     func tile(focus: SeriesPlace?) {
         arrange(focus: focus)
         // Mudar o tamanho da janela multiplica o zoom, e o de várias séries abertas de uma vez sai ao acaso: a cabeça fica cortada

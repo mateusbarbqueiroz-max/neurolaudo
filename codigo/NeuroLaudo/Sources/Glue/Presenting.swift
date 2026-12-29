@@ -156,6 +156,8 @@ struct ShownPair {
 @MainActor protocol DeskManaging: AnyObject {
     /// Janela › Janelas do visualizador 2D lado a lado. A janela de `focus` fica ativa; sem ela, a que já estava na frente.
     func tile(focus: SeriesPlace?)
+    /// O mesmo, com as janelas na ordem em que foram abertas, a do protocolo.
+    func tileInOpeningOrder()
     /// Guarda onde está cada janela de imagens, a série e o zoom dela.
     func keepLayout()
     /// Põe as janelas como em `keepLayout`. Falso se alguma janela apareceu depois ou se não há o que repor.
@@ -194,6 +196,7 @@ extension DeskManaging {
     /// Chamado ao trocar a série de uma janela; responde se conseguiu.
     var onSwap: ((SeriesPlace, String) -> Bool)?
 
+    func tileInOpeningOrder() { tile() }
     func tile(focus: SeriesPlace?) {
         requests.append(.tile)
         self.focus = focus
