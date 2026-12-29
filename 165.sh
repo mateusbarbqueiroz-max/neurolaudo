@@ -1,0 +1,2 @@
+rato janelas | head -8; echo "--"; /usr/bin/osascript -e 'tell application "System Events" to tell process "IsiX DICOM Viewer" to get name of every window'; ls -la "$HOME/Library/Saved Application State" 2>/dev/null | grep -i isix; tail -5 "$RUNNER_TEMP/isix-saida.txt" | cut -c1-200; foto agora1
+frente; menu "Arquivo|File" "Mostrar janela do banco de dados|Show Database Window"; sleep 2; foto agora2; rato janelas | head -4
