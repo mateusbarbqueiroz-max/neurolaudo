@@ -163,6 +163,8 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
 3. **U** põe o exame anterior ao lado, na mesma sequência e no mesmo corte, com as duas rolando juntas.
    **⌘→** e **⌘←** passam os dois para a sequência seguinte ou a anterior. **U** de novo volta.
    Se o anterior só está no PACS, **U** o traz: siga lendo, e ele entra ao lado quando terminar de chegar.
+   Só conta como anterior o exame da mesma parte do corpo: a cervical não é comparada com a lombar, nem a angio
+   arterial com a venosa. Dois exames com menos de uma hora entre eles são da mesma sessão, e nenhum é o anterior.
    O botão do PACS no exame antigo também serve: o IsiX fecha as janelas para abri-lo, e o NeuroLaudo põe
    de volta o exame que você lia, com o antigo ao lado. **U** devolve o exame inteiro, cada série no corte
    em que estava. Para ver só o antigo, clique no botão mais uma vez.
@@ -172,7 +174,8 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
 6. **N X** conclui: se alguma série que mostra algo diferente não foi aberta, avisa uma vez; copia as frases
    que ainda não foram copiadas, fecha as janelas do paciente e volta ao programa do laudo. Na lista de
    exames do IsiX, a coluna **Estado** passa a dizer "ditado": o que foi aberto e não concluído fica à vista.
-   Se você trabalha por essa lista, **↓ e Enter** abrem o próximo.
+   Se o paciente tem outro exame do dia na tela (encéfalo e cervical, por exemplo), só o que você lia é fechado:
+   o outro fica, já arrumado, para o laudo seguinte. Se você trabalha pela lista, **↓ e Enter** abrem o próximo.
 7. **N Z** traz de volta o exame que estava aberto antes, do mesmo jeito: serve para o que foi concluído cedo
    demais e para o que um link do PACS tirou da tela. Repita para alternar entre os dois. Sem exame na tela,
    use **⌃⌥Z** na lista de exames do IsiX.
@@ -222,8 +225,9 @@ sem porcentagem.
 espessuras do joelho, do corpo e do esplênio. A soma das três dividida pelo diâmetro (Figueira et al., 2007).
 
 **ASPECTS (N A) e escalas visuais (N E: Fazekas, GCA, MTA, Koedam).** Você dá as notas, com o mouse ou o
-teclado; o NeuroLaudo não mede nada, só escreve a frase. A referência do MTA para a idade aparece na
-janela e não vai para o texto.
+teclado; o NeuroLaudo não mede nada, só escreve a frase. Cada nota entra na hora no texto do exame, e o painel
+fecha sozinho quando você passa para outro paciente. A referência do MTA para a idade aparece na janela e não
+vai para o texto.
 
 ### O texto para o laudo
 
@@ -238,7 +242,9 @@ estão disponíveis. Se há um mais recente no PACS, o aviso de N T e o painel d
 **Exame anterior no PACS.** O NeuroLaudo pergunta aos servidores da lista do IsiX (Passo 2) pelos exames do
 paciente: sozinho, quando o exame acabou de vir do PACS; nos outros casos, só quando você aperta U. Nada é
 trazido sem U. Um exame só conta como do mesmo paciente se tiver o mesmo número e também a mesma data de
-nascimento ou o mesmo nome, porque clínicas diferentes podem dar o mesmo número a pessoas diferentes.
+nascimento ou o mesmo nome, porque clínicas diferentes podem dar o mesmo número a pessoas diferentes. Quando o
+nome do exame serve para vários níveis (na tabela TUSS, "RM - Coluna cervical ou dorsal ou lombar"), o nível vem
+do nome das séries.
 
 ### Exame que chega pela rede
 
@@ -276,13 +282,14 @@ basta apagar essa pasta.
 3. Aguarde alguns minutos (em servidor de teste levou de um minuto e meio a
    dois e meio; no seu Mac ainda não foi medido). O IsiX continua utilizável
    enquanto isso.
-4. Ao terminar, aparece um resumo com a frase pronta para colar (botão
-   **Copiar**), e o exame ganha duas séries novas:
+4. Ao terminar, aparece uma janela com o nome do paciente e a frase (o botão
+   **Copiar** leva só a frase), e o exame ganha duas séries novas:
    - **NeuroLaudo: volumetria (pesquisa)**: o relatório, com a tabela, os
      percentis e os gráficos, e uma página de conferência;
    - **NeuroLaudo: mapa da segmentação (pesquisa)**: o T1 com as estruturas
      coloridas, corte a corte, que abre sozinho ao lado, no mesmo corte em que
-     o T1 está (veja `docs/volumetria-no-isix.png`).
+     o T1 está (veja `docs/volumetria-no-isix.png`). Se você já estiver em outro
+     exame, ele não abre por cima: volte ao exame para conferir.
 5. **Confira o mapa antes de usar os números**: cada estrutura no lugar e do
    lado certo. Hipocampo, amígdala e tálamo têm uma cor para cada lado
    justamente para que uma troca de lado apareça.

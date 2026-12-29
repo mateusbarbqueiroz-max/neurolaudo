@@ -20,7 +20,7 @@ preferências do IsiX, vale a sua escolha, e o comando continua no N e no ⌃⌥
 | **G** | Mede: reconhece a medida pelas linhas desenhadas e copia o resultado. Com o anterior ao lado e a lesão medida nos dois, escreve a comparação. |
 | **K** | Abre as séries que ainda não passaram pela tela, na ordem do protocolo; repetido, traz as que nenhum protocolo pede. |
 | **F** | Copia todas as frases do exame, na ordem do laudo. |
-| **N X** | Conclui: avisa uma vez se ficou série sem abrir, copia as frases que ainda não foram copiadas, fecha o paciente, marca o exame como "ditado" na lista do IsiX, conta o exame do dia e volta ao programa do laudo. |
+| **N X** | Conclui: avisa uma vez se ficou série sem abrir, copia as frases que ainda não foram copiadas, fecha o exame e os anteriores dele, marca "ditado" na lista do IsiX, conta o exame do dia e volta ao programa do laudo. Outro exame do mesmo dia do paciente, ainda sem laudo, continua na tela. |
 | **J** | Fecha as janelas de outros pacientes. |
 | **N N** | Abre ou fecha o painel. |
 
