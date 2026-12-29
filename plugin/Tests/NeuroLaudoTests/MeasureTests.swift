@@ -105,4 +105,121 @@ final class MeasureTests: XCTestCase {
         XCTAssertEqual(viewer.stubROIs.map(\.name), MeasureCommand.nascetNames)
         }
     }
+
+    // MARK: G de novo sobre o que já foi medido
+
+    @MainActor private func text(_ h: Harness, _ viewer: IsiXViewer) throws -> String {
+        press(h, "f", viewer)
+        return try XCTUnwrap(h.presenter.copied.last)
+    }
+
+    /// Medir cedo demais, só com o maior diâmetro, e depois desenhar o outro.
+    func testTheSecondDiameterDrawnLaterCompletesTheLesion() throws {
+        try onMain { h in
+        let viewer = h.addViewer()
+        h.addLine(viewer, 100, 100, 140, 100)
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "4,0 cm")
+        h.addLine(viewer, 120, 85, 120, 115)
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "4,0 x 3,0 cm")
+        XCTAssertEqual(viewer.stubROIs.map(\.name), ["Lesão 1", "Lesão 1"])
+        XCTAssertEqual(try text(h, viewer), "Lesão: medindo 4,0 x 3,0 cm.")
+        // Trocar só um dos eixos: apagar e desenhar de novo.
+        viewer.stubROIs.removeLast()
+        h.addLine(viewer, 122, 82, 122, 117)
+        press(h, "g", viewer)
+        XCTAssertEqual(try text(h, viewer), "Lesão: medindo 4,0 x 3,5 cm.")
+        }
+    }
+
+    func testTheHeightDrawnLaterCompletesTheLesion() throws {
+        try onMain { h in
+        let (axial, coronal) = twoPlanes(h)
+        h.addLine(axial, 100, 100, 140, 100)
+        h.addLine(axial, 120, 85, 120, 115)
+        press(h, "g", axial)
+        // No coronal, a altura passa pelo centro da lesão (z de -13 a 12 mm).
+        h.addLine(coronal, 122, 188, 122, 213)
+        press(h, "g", coronal)
+        XCTAssertEqual(h.presenter.copied.last, "4,0 x 3,0 x 2,5 cm")
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last).text.contains("Volume estimado"))
+        XCTAssertEqual(try text(h, axial), "Lesão: medindo 4,0 x 3,0 x 2,5 cm.")
+        // Outra lesão, 9 cm acima.
+        h.addLine(coronal, 122, 98, 122, 123)
+        press(h, "g", coronal)
+        XCTAssertEqual(coronal.stubROIs.map(\.name), ["Lesão 1", "Lesão 2"])
+        }
+    }
+
+    func testAnotherLesionInTheSameSliceIsNotJoined() throws {
+        try onMain { h in
+        let viewer = h.addViewer()
+        h.addLine(viewer, 100, 100, 130, 100)
+        press(h, "g", viewer)
+        // Perpendicular, mas a 2 cm da primeira.
+        h.addLine(viewer, 150, 90, 150, 110)
+        press(h, "g", viewer)
+        XCTAssertEqual(viewer.stubROIs.map(\.name), ["Lesão 1", "Lesão 2"])
+        // Uma linha a mais dentro da que já tem os dois eixos é outra medida (a parte sólida, por exemplo).
+        h.addLine(viewer, 115, 90, 115, 112)
+        press(h, "g", viewer)
+        h.addLine(viewer, 110, 97, 120, 103)
+        press(h, "g", viewer)
+        XCTAssertEqual(viewer.stubROIs.map(\.name), ["Lesão 1", "Lesão 2", "Lesão 1", "Lesão 3"])
+        }
+    }
+
+    func testADeletedMeasureGivesItsNumberToTheNewOne() throws {
+        try onMain { h in
+        let viewer = h.addViewer()
+        h.addLine(viewer, 100, 100, 140, 100)
+        h.addLine(viewer, 120, 85, 120, 115)
+        press(h, "g", viewer)
+        viewer.stubROIs = []
+        h.addLine(viewer, 102, 101, 138, 101, slice: 20)
+        h.addLine(viewer, 121, 86, 121, 114)
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "3,6 x 2,8 cm")
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last).text.contains("No lugar da medida apagada: 4,0 x 3,0 cm"))
+        XCTAssertEqual(try text(h, viewer), "Lesão: medindo 3,6 x 2,8 cm.")
+        // Apagada só para limpar a imagem, com outra lesão medida em seguida: as duas ficam.
+        viewer.stubROIs = []
+        h.addLine(viewer, 200, 200, 220, 200)
+        press(h, "g", viewer)
+        XCTAssertEqual(try text(h, viewer), "Lesão 1: medindo 3,6 x 2,8 cm.\nLesão 2: medindo 2,0 cm.")
+        }
+    }
+
+    /// A mesma lesão medida em outra sequência, com a primeira série fora da tela: nada foi apagado.
+    func testAMeasureOfASeriesThatWasClosedIsKept() throws {
+        try onMain { h in
+        let flair = h.addViewer(series: "flair"), other = h.addViewer(series: "t1c")
+        h.addLine(flair, 100, 100, 150, 100)
+        press(h, "g", flair)
+        h.context.stubViewers.removeAll { $0.id == flair.id }
+        h.addLine(other, 118, 100, 130, 100)
+        press(h, "g", other)
+        XCTAssertEqual(try text(h, other), "Lesão 1: medindo 5,0 cm.\nLesão 2: medindo 1,2 cm.")
+        }
+    }
+
+    /// Linhas já medidas em separado e selecionadas juntas: valem como novas, e as frases antigas saem.
+    func testSelectedLinesAreMeasuredTogether() throws {
+        try onMain { h in
+        let viewer = h.addViewer()
+        h.addLine(viewer, 100, 100, 130, 100)
+        press(h, "g", viewer)
+        h.addLine(viewer, 135, 90, 135, 110)
+        press(h, "g", viewer)
+        XCTAssertEqual(viewer.stubROIs.map(\.name), ["Lesão 1", "Lesão 2"])
+        h.selectAll(viewer)
+        press(h, "g", viewer)
+        XCTAssertEqual(viewer.stubROIs.map(\.name), ["Lesão 1", "Lesão 1"])
+        XCTAssertEqual(try text(h, viewer), "Lesão: medindo 3,0 x 2,0 cm.")
+        // De novo com as mesmas duas: a mesma medida.
+        press(h, "g", viewer)
+        XCTAssertEqual(try text(h, viewer), "Lesão: medindo 3,0 x 2,0 cm.")
+        }
+    }
 }

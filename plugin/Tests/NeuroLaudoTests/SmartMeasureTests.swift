@@ -73,6 +73,43 @@ final class SmartMeasureTests: XCTestCase {
         XCTAssertThrowsError(try LesionResult(segments: []))
     }
 
+    /// O eixo que cruza o já medido, ou a altura em outro plano: a mesma lesão. O resto é outra medida.
+    func testWhichLinesCompleteALesion() {
+        let axial = Vec3(x: 0, y: 0, z: 1), coronal = Vec3(x: 0, y: -1, z: 0)
+        func axis(_ a: (Double, Double, Double), _ b: (Double, Double, Double), _ normal: Vec3) -> LesionResult.Axis {
+            (Segment(start: Vec3(x: a.0, y: a.1, z: a.2), end: Vec3(x: b.0, y: b.1, z: b.2)), normal)
+        }
+        let long = axis((-20, 0, 0), (20, 0, 0), axial), short = axis((0, -15, 0), (0, 15, 0), axial)
+        let height = axis((2, 3, -12), (2, 3, 12), coronal)
+        XCTAssertTrue(LesionResult.completes([long], with: [short]))
+        XCTAssertTrue(LesionResult.completes([long, short], with: [height]))
+        XCTAssertTrue(LesionResult.completes([long], with: [height]))
+        XCTAssertTrue(LesionResult.completes([height], with: [long, short]), "a altura medida primeiro")
+        XCTAssertTrue(LesionResult.completes([long, height], with: [short]), "um dos eixos refeito")
+        XCTAssertFalse(LesionResult.completes([long], with: [axis((-10, -3, 0), (10, 3, 0), axial)]), "cruza, mas quase paralela")
+        XCTAssertFalse(LesionResult.completes([long], with: [axis((0, 5, 0), (0, 25, 0), axial)]), "não cruza")
+        XCTAssertFalse(LesionResult.completes([long], with: [axis((0, -15, 5), (0, 15, 5), axial)]), "em outro corte")
+        XCTAssertFalse(LesionResult.completes([long, short], with: [axis((-9, -9, 0), (9, 9, 0), axial)]), "os dois eixos do corte já existem")
+        XCTAssertFalse(LesionResult.completes([long, short], with: [axis((-12, 3, 1), (12, 3, 1), coronal)]), "o mesmo eixo, em outro plano")
+        XCTAssertFalse(LesionResult.completes([long, short], with: [axis((40, 0, -12), (40, 0, 12), coronal)]), "a altura de outra lesão")
+        XCTAssertFalse(LesionResult.completes([long, short, height], with: [height]), "quatro eixos")
+        XCTAssertFalse(LesionResult.completes([], with: [long]))
+    }
+
+    func testTheSamePlace() {
+        func place(_ z: Double, reach: Double, _ normal: Vec3 = Vec3(x: 0, y: 0, z: 1), isPlanar: Bool = false) -> MeasurePlace {
+            MeasurePlace(center: Vec3(x: 0, y: 0, z: z), reach: reach, normal: normal, isPlanar: isPlanar)
+        }
+        XCTAssertEqual(LesionResult.reach([]), 7)
+        XCTAssertTrue(place(0, reach: 7).isSame(as: place(6.5, reach: 7)), "uma lesão pequena, refeita no corte seguinte")
+        XCTAssertFalse(place(0, reach: 7).isSame(as: place(9, reach: 8)))
+        XCTAssertTrue(place(0, reach: 7).isSame(as: place(9, reach: 20)), "dentro da maior")
+        let coronal = Vec3(x: 0, y: 1, z: 0), sagittal = Vec3(x: -1, y: 0, z: 0)
+        XCTAssertTrue(place(0, reach: 20, coronal, isPlanar: true).isSame(as: place(5, reach: 20, coronal * -1, isPlanar: true)))
+        XCTAssertFalse(place(0, reach: 20, coronal, isPlanar: true).isSame(as: place(5, reach: 20, sagittal, isPlanar: true)))
+        XCTAssertTrue(place(0, reach: 20, coronal).isSame(as: place(5, reach: 20, sagittal)), "na lesão, o plano não importa")
+    }
+
     func testLesionWarnsAboutObliqueAxes() throws {
         let oblique = try LesionResult(segments: [line(0, 0, 40, 0), line(0, 0, 30, 10)])
         XCTAssertTrue(try XCTUnwrap(oblique.warning).contains("perpendiculares"))

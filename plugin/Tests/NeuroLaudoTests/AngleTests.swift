@@ -386,6 +386,49 @@ final class AngleTests: XCTestCase {
         }
     }
 
+    /// G depois de cada platô: duas lesões. Com as duas linhas selecionadas, é Cobb.
+    func testEndplatesMeasuredOneByOneBecomeCobbWhenSelected() throws {
+        try onMain { h in
+        let viewer = spine(h)
+        for (x0, y0, x1, y1) in [(100.0, 100.0, 138.45, 111.03), (100.0, 191.03, 138.45, 180.0)] {
+            h.addLine(viewer, x0, y0, x1, y1)
+            press(h, "g", viewer)
+        }
+        XCTAssertEqual(viewer.stubROIs.map(\.name), ["Lesão 1", "Lesão 2"])
+        h.selectAll(viewer)
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "32°")
+        XCTAssertEqual(viewer.stubROIs.map(\.name), ["Curvatura 1", "Curvatura 1"])
+        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.ordered.map(\.kind), [.cobb])
+        }
+    }
+
+    func testADeletedCurveIsReplacedOnlyInTheSamePlane() throws {
+        try onMain { h in
+        let coronal = spine(h), sagittal = h.addViewer(modality: "MR", series: "sag", description: "COLUNA SAG T2")
+        sagittal.stubGeometry = IsiXImageGeometry(columns: 512, rows: 512, columnSpacing: 1, rowSpacing: 1,
+                                                  imagePosition: IsiXVector3(x: 20, y: -100, z: 200), rowDirection: IsiXVector3(x: 0, y: 1, z: 0),
+                                                  columnDirection: IsiXVector3(x: 0, y: 0, z: -1), sliceThickness: 5, sliceInterval: 5, sliceLocation: 0)
+        h.addCobb(coronal, curve)
+        press(h, "g", coronal)
+        coronal.stubROIs = []
+        // A cifose, no sagital, nos mesmos níveis: outra medida.
+        h.addCobb(sagittal, [(100, 100), (138.45, 107), (100, 187), (138.45, 180)])
+        press(h, "g", sagittal)
+        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.numbers(of: .cobb), [1, 2])
+        // Um nível acima, no coronal: a mesma curva, refeita.
+        h.addCobb(coronal, curve.map { ($0.0, $0.1 - 12) })
+        press(h, "g", coronal)
+        XCTAssertEqual(coronal.stubROIs.map(\.name), ["Curvatura 1"])
+        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.numbers(of: .cobb), [1, 2])
+        // Bem abaixo, com a primeira apagada: outra curva.
+        coronal.stubROIs = []
+        h.addCobb(coronal, curve.map { ($0.0, $0.1 + 120) })
+        press(h, "g", coronal)
+        XCTAssertEqual(coronal.stubROIs.map(\.name), ["Curvatura 3"])
+        }
+    }
+
     /// No MPR, um clique em cima da linha de um eixo (no caloso, o vértice) gira o eixo e não vira ponto.
     func testAnAngleWithoutOneOfItsPointsSaysWhatIsMissing() throws {
         try onMain { h in

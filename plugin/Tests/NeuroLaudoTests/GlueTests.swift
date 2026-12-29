@@ -123,6 +123,10 @@ import IsiXPluginKit
         return roi
     }
 
+    func selectAll(_ viewer: IsiXViewer) {
+        for index in viewer.stubROIs.indices { viewer.stubROIs[index].isSelected = true }
+    }
+
     func addPoint(_ viewer: IsiXViewer, _ x: Double, _ y: Double, slice: Int = 20) {
         let points = [IsiXPixelPoint(x: x, y: y)]
         viewer.stubROIs.append(IsiXROI(stubKind: .point, name: "Point", slice: slice, points: points,

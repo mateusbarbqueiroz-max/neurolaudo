@@ -67,21 +67,24 @@ extension NeuroLaudoPlugin {
         present(outcome, study: pair.current.study, in: window)
     }
 
-    /// G tomou por lesão o que era outra medida (N H depois de G): as linhas mudam de nome, e a frase da lesão sai do texto.
+    /// As linhas de uma lesão que passaram a ser de outra medida (N H depois de G, ou duas lesões que viraram uma) mudam de nome, e a
+    /// frase dela sai do texto.
     private func measuredOnce(_ viewer: IsiXViewer, _ run: (IsiXViewer, [IsiXViewer], Int?) throws -> MeasureOutcome) throws -> MeasureOutcome {
-        let viewers = sameStudy(as: viewer), lesions = MeasureCommand.numbersInUse(in: viewers).lesions
+        let viewers = sameStudy(as: viewer), before = MeasureCommand.numbersInUse(in: viewers)
         let outcome = try run(viewer, viewers, nil)
-        if outcome.entry?.kind != .lesion, !lesions.isEmpty, let study = ReportCommands.study(of: viewer) {
-            for number in lesions.subtracting(MeasureCommand.numbersInUse(in: viewers).lesions) { reports.remove(.lesion, number: number, study: study) }
-        }
+        guard !before.lesions.isEmpty || !before.curves.isEmpty, let study = ReportCommands.study(of: viewer) else { return outcome }
+        let after = MeasureCommand.numbersInUse(in: viewers)
+        for number in before.lesions.subtracting(after.lesions) { reports.remove(.lesion, number: number, study: study) }
+        for number in before.curves.subtracting(after.curves) { reports.remove(.cobb, number: number, study: study) }
         return outcome
     }
 
     /// A marca guardada no exame anterior pode ser de outra lesão com o mesmo número: longe desta, não é comparada.
     /// As linhas que o usuário acabou de desenhar valem sempre.
     private static func isElsewhere(_ before: MeasureOutcome, than now: MeasureOutcome, in viewer: IsiXViewer) -> Bool {
-        guard before.isKnownMark, let old = before.center, let new = now.center, let geometry = try? viewer.geometry() else { return false }
-        let shift = new - old, x = shift.dot(Vec3(geometry.rowDirection)), y = shift.dot(Vec3(geometry.columnDirection))
+        guard before.isKnownMark, now.entry?.kind == .lesion, let old = before.entry?.place, let new = now.entry?.place,
+              let geometry = try? viewer.geometry() else { return false }
+        let shift = new.center - old.center, x = shift.dot(Vec3(geometry.rowDirection)), y = shift.dot(Vec3(geometry.columnDirection))
         return (x * x + y * y).squareRoot() > 20
     }
 
@@ -93,7 +96,21 @@ extension NeuroLaudoPlugin {
             var scene = measureScene(front, viewers)
             scene.nextLesion = next(.lesion, marked.lesions)
             scene.nextCurve = next(.cobb, marked.curves)
+            scene.erased = (book?.ordered ?? []).filter { entry in
+                !(entry.kind == .cobb ? marked.curves : marked.lesions).contains(entry.number) && Self.isErased(entry, from: viewers)
+            }
             return try MeasureCommand.run(scene)
+        }
+    }
+
+    /// As marcas desta medida, que não aparecem em nenhuma janela, foram apagadas? Só se a série em que estavam continua aberta, no mesmo
+    /// plano: com ela fechada, as marcas continuam guardadas no IsiX.
+    private static func isErased(_ entry: ReportEntry, from viewers: [IsiXViewer]) -> Bool {
+        guard let place = entry.place, let series = place.series else { return false }
+        return viewers.contains { viewer in
+            guard let shown = try? viewer.series(), shown.seriesInstanceUID == series, shown.phaseCount <= 1,
+                  let geometry = try? viewer.geometry() else { return false }
+            return MeasurePlace.areParallel(geometry.normal, place.normal)
         }
     }
 
