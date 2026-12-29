@@ -88,15 +88,14 @@ import AppKit
     }
 
     /// Repete `apply` por pouco mais de um segundo: o IsiX pode arrumar as janelas de novo logo depois de abrir ou fechar uma.
-    /// `apply` recebe verdadeiro na primeira vez.
-    private func settle(_ apply: @escaping @MainActor (Bool) -> Void) {
+    private func settle(_ apply: @escaping @MainActor () -> Void) {
         settling?.cancel()
-        apply(true)
+        apply()
         settling = Task { @MainActor in
             for _ in 0..<4 {
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 guard !Task.isCancelled else { return }
-                apply(false)
+                apply()
             }
         }
     }
@@ -111,7 +110,7 @@ import AppKit
         send("tileWindows:")
         // Várias séries abertas de uma vez: às vezes uma nasce com zoom absurdo e o passa às outras do mesmo plano. Ao abrir,
         // o IsiX amplia no máximo 3 vezes; fora disso, a imagem volta a caber inteira.
-        settle { [weak self] _ in
+        settle { [weak self] in
             for item in self?.shown ?? [] {
                 if let zoom = Self.magnification(item.window), !(0.7...3.2).contains(zoom) { Self.fit(item.window) }
             }
@@ -157,7 +156,7 @@ import AppKit
         var window: NSWindow
         var frame: NSRect
         var place: SeriesPlace
-        var scale: NSNumber?
+        var scale: Double?
         var origin: NSValue?
     }
 
@@ -166,7 +165,7 @@ import AppKit
     func keepLayout() {
         kept = shown.map { item in
             let view = Self.image(item.window)
-            return Kept(window: item.window, frame: item.window.frame, place: item.place, scale: view?.value(forKey: "scaleValue") as? NSNumber,
+            return Kept(window: item.window, frame: item.window.frame, place: item.place, scale: view.flatMap { Self.number($0, "scaleValue") },
                         origin: view?.value(forKey: "origin") as? NSValue)
         }
     }
@@ -179,12 +178,14 @@ import AppKit
         for item in before where Self.place(of: item.window) != item.place { load(item.place.series, into: item.window) }
         // Arruma já, no lugar da arrumação que o IsiX marcou ao fechar a janela do exame anterior.
         send("tileWindows:")
-        settle { isFirst in
-            // O zoom do par passou para as outras janelas do mesmo plano, mesmo as que não mudaram de lugar.
-            for item in before where item.window.isVisible && (isFirst || item.window.frame != item.frame) {
-                item.window.setFrame(item.frame, display: true)
-                guard let view = Self.image(item.window) else { continue }
-                if let scale = item.scale { view.setValue(scale, forKey: "scaleValue") }
+        settle {
+            // O IsiX muda o zoom quando a janela muda de tamanho, às vezes só ao desenhar, e o zoom do par passa para as outras
+            // janelas do mesmo plano: por isso o zoom é conferido em todas as vezes, e não só quando a janela saiu do lugar.
+            for item in before where item.window.isVisible {
+                if item.window.frame != item.frame { item.window.setFrame(item.frame, display: true) }
+                guard let view = Self.image(item.window), let scale = item.scale, scale > 0,
+                      let now = Self.number(view, "scaleValue"), abs(now - scale) > 0.005 * scale else { continue }
+                view.setValue(scale, forKey: "scaleValue")
                 if let origin = item.origin { view.setValue(origin, forKey: "origin") }
             }
         }
@@ -199,7 +200,7 @@ import AppKit
         // A área das imagens: a que o IsiX acabou de usar na tela da série atual.
         let area = windows.map(\.window).filter { $0.screen === left.screen }.map(\.frame).reduce(left.frame) { $0.union($1) }
         let half = NSRect(x: area.minX, y: area.minY, width: (area.width / 2).rounded(), height: area.height)
-        settle { [weak left, weak right] _ in
+        settle { [weak left, weak right] in
             guard let left, let right, left.isVisible, right.isVisible else { return }
             let isDone = abs(left.frame.width - half.width) < 5 && abs(right.frame.minX - half.maxX) < 5
             guard !isDone else { return }
