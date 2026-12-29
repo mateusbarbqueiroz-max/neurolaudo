@@ -39,8 +39,6 @@ jobs:
           sw_vers
           # Mouse, teclado, menus e capturas (mac/teste). Os menus são procurados em português e em inglês.
           swiftc -O -o "$RUNNER_TEMP/rato" mac/teste/rato.swift && "$RUNNER_TEMP/rato" telas
-          # As linhas desenhadas com o mouse contam com a tela de 1024 x 768 do servidor de sempre.
-          [ "$(uname -m)" = arm64 ] || "$RUNNER_TEMP/rato" resolucao 1024x768 || true
 
       - name: Baixar o IsiX publicado
         env:
@@ -251,7 +249,9 @@ jobs:
           sleep 2
           screencapture -x "$SAIDA/3f-mpr-resultado.png" || echo "captura falhou"
           pbpaste | tee "$SAIDA/hematoma-mpr.txt"; echo
-          conferir "hematoma no MPR" copiado "medindo 11,[0-9] x 5,[0-9] x "
+          # As linhas ficam em frações da tela: os números são os da tela de 1024 x 768; o Mac Intel só tem 1920 x 1080.
+          MEDIDAS="11,[0-9] x 5,[0-9] x "; [ "$ESPERA" = 1 ] || MEDIDAS="[0-9]*,[0-9] x [0-9]*,[0-9] x [0-9]*,[0-9] cm"
+          conferir "hematoma no MPR" copiado "medindo $MEDIDAS"
           # Ao fechar, o IsiX guarda as linhas em uma série do exame ("OsiriX ROI SR"): não é um exame chegando.
           fechar_tudo
           sleep 20
