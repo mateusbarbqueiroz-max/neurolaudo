@@ -191,7 +191,9 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
    que ainda não foram copiadas, fecha as janelas do paciente e volta ao programa do laudo. Na lista de
    exames do IsiX, a coluna **Estado** passa a dizer "ditado": o que foi aberto e não concluído fica à vista.
    Se o paciente tem outro exame do dia na tela (encéfalo e cervical, por exemplo), só o que você lia é fechado:
-   o outro fica, já arrumado, para o laudo seguinte. Se você trabalha pela lista, **↓ e Enter** abrem o próximo.
+   o outro fica, já arrumado, para o laudo seguinte. Se você trabalha pela lista, ela já fica com o próximo por laudar
+   marcado, e **Enter** o abre. O NeuroLaudo pula os que já estão "ditado", os antigos de quem tem exame mais novo e os
+   de mais de três dias antes do que você acabou de laudar; quando a lista acaba, volta ao começo dela.
 7. **N Z** traz de volta o exame que estava aberto antes, do mesmo jeito: serve para o que foi concluído cedo
    demais e para o que um link do PACS tirou da tela. Repita para alternar entre os dois. Sem exame na tela,
    use **⌃⌥Z** na lista de exames do IsiX.
@@ -216,6 +218,34 @@ elas ficam ao lado dele. Arraste-o para o lado (ou o monitor) que preferir.
 Em um monitor largo, as imagens podem ocupar só uma parte da tela, com o Laudite aberto no resto: clique em uma
 imagem e escolha **Visualizador 2D > Área da tela > Dois terços à esquerda** (ou outra opção da lista). Vale para
 todos os exames seguintes. **Tela inteira** volta ao normal.
+
+Com os dois à vista, dite no Laudite e passe os cortes com a **roda do mouse**, com o ponteiro sobre a imagem e sem clicar: as
+séries rolam juntas e o cursor continua no texto.
+
+### Exames do dia já no Mac, sem esperar (do próprio IsiX)
+
+O IsiX pode buscar sozinho os exames novos no PACS, com o anterior de cada um. Quando você abre, já está tudo no Mac. Só dá
+para ligar depois que o IsiX alcançar o PACS (Passo 2). **Combine antes com a informática do hospital**: é uma consulta a
+cada poucos minutos e traz exames que talvez não sejam seus. Escolha só as modalidades e o período de que precisa.
+
+1. Abra **Rede > Janela de consulta/recuperação automática…** e clique no **cadeado**, no alto à direita. Ele pede a senha
+   do Mac.
+2. Em **Nós DICOM**, marque o servidor do hospital. Escolha o período (**Hoje**, por exemplo) e as modalidades (**CT**, **MR**).
+3. No lugar de **Não atualizar**, escolha **Atualizar a cada 5 minutos** e marque **Recuperação automática**.
+4. Em **Configurações**, escolha **O estudo anterior** e **da mesma modalidade**.
+5. Feche a janela: a busca continua. Quando você fecha e abre o IsiX, ela só recomeça depois que essa janela é aberta uma vez.
+   Para recomeçar sozinha, cole uma única vez no Terminal, com o IsiX fechado:
+
+```bash
+defaults write thalesmms.isis.workstation restartAutoQueryAndRetrieve -bool YES
+```
+
+Com a busca ligada, os exames que chegam ficam na lista e o NeuroLaudo não abre nenhum sozinho; o botão do PACS continua
+abrindo o exame pedido. Os exames ocupam espaço: em **Ajustes… > Banco de dados**, a **Limpeza automática de banco
+de dados** apaga os mais antigos. Isso apaga só a cópia deste Mac, não a do hospital.
+
+Conferi a busca, a janela fechada e o recomeço com um PACS de teste; a configuração foi feita por comando, não pela janela,
+porque o servidor de testes não me dá a senha do cadeado.
 
 ### MIP na hora (do próprio IsiX)
 

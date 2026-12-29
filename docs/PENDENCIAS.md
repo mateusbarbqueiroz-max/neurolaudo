@@ -24,7 +24,8 @@ fora do servidor). O IsiX dele está em português.
 | Responder ao Thales (pedido 48 do IsiX, fechado por ele): só depois do teste do botão. O rascunho em inglês está na conversa de 18/12/2026; nada foi publicado | Depois do item acima | Média |
 | **Usar as teclas do dia a dia** em exames reais (`docs/atalhos.pdf`, uma folha para imprimir) e dizer o que atrapalha: o arranjo que se abre sozinho, as teclas 1 a 6 como janelas de TC, os avisos | Quando houver um Mac | Alta: as melhorias só foram usadas com exames sintéticos |
 | **Ler as frases novas do laudo** (tabela abaixo) e dizer o que mudar | Quando puder; não precisa de Mac | Alta: elas vão para o laudo |
-| ASPECTS com dois exames abertos (abrir o painel em um, trazer o outro para a frente, marcar uma região e ver se o painel avisa que a mudança não foi guardada) | Quando houver um Mac | Média |
+| Escolher, em `docs/ANALISE-PLANTAO.md`, quais das cinco ideias que ficaram valem a pena | Quando puder; não precisa de Mac | Média |
+| Perguntar à informática do hospital se o IsiX pode buscar sozinho os exames do dia (guia, "Exames do dia já no Mac") | Depois que o IsiX alcançar o PACS | Média: acaba com a espera de cada exame |
 | Mandar ao Claude os nomes das séries do serviço: **Plug-ins > Banco de dados > Nomes das séries (para ensinar o NeuroLaudo)** já copia a lista; colar na conversa | Quando os primeiros exames tiverem passado pelo IsiX | Média: os nomes não reconhecidos são ensinados ao NeuroLaudo |
 | Conferir os valores das janelas de TC (encéfalo 40/80, AVC 40/40, subdural 75/215, osso 600/2800, angio-TC 200/700, partes moles 50/350) | Quando puder | Média |
 | Ver os exemplos da volumetria (`docs/exemplo-volumetria.png`, `docs/exemplo-conferencia.png`, `docs/volumetria-no-isix.png`, `docs/exemplo-comparacao.png`) e dizer o que mudar | Quando puder; não precisa de Mac | Média |
@@ -79,8 +80,8 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
   - G reconhece a medida desenhada e, com os dois exames na tela, escreve o valor de hoje e o de antes;
   - técnica e exame anterior copiados com N T; escalas visuais e ASPECTS pelo teclado; NASCET;
   - N X conclui o exame (avisa de série não vista, copia, fecha, volta ao Laudite) e N Z traz de volta o último;
-  - o exame concluído fica como "ditado" na coluna Estado da lista do IsiX, e a lista fica pronta para o próximo (↓ e Enter;
-    antes, Enter abria de novo o exame que acabou de ser concluído);
+  - o exame concluído fica como "ditado" na coluna Estado da lista do IsiX, e a lista fica com o próximo por laudar
+    marcado: Enter abre. Pula os ditados, os antigos de quem tem exame mais novo e os de mais de três dias antes;
   - exame que chega devagar do PACS se arruma quando a transferência termina, sem mexer nas janelas de quem já lê;
   - U traz do PACS o exame anterior que não está no Mac, e o aviso do exame diz que ele existe; uma opção do painel (desligada
     de fábrica) traz esse exame sozinha ao abrir o atual;
@@ -94,11 +95,14 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
   - o mesmo número de paciente só vale com o mesmo nascimento ou nome (clínicas diferentes repetem números);
   - os botões do painel ficam sempre no mesmo lugar, acima das frases, que mudam de tamanho a cada exame;
   - o exame fechado com linhas desenhadas não volta mais sozinho para a tela (o IsiX grava as linhas ao fechar, e o
-    complemento tomava isso por um exame chegando); o mesmo para a volumetria que termina depois de o exame ser concluído.
-  Conferido em Linux (299 testes do complemento) e à mão dentro do IsiX no servidor. Em 15 exames seguidos só pelo teclado,
+    complemento tomava isso por um exame chegando); o mesmo para a volumetria que termina depois de o exame ser concluído;
+  - com a busca automática do IsiX ligada, os exames que chegam ficam na lista, e nenhum se abre sozinho.
+  Conferido em Linux (338 testes do complemento) e à mão dentro do IsiX no servidor. Em 15 exames seguidos só pelo teclado,
   cada um abriu arrumado em 2 a 4,5 s, o anterior entrou ao lado em 1 a 2 s e concluir levou menos de 1 s, sem janela
-  esquecida nem memória crescendo. Com todos os servidores fora do ar, nada trava nem abre janela de erro. Falta o uso em
-  exame real, o PACS do hospital e dois monitores.
+  esquecida nem memória crescendo (Apple Silicon, exames pequenos). Exames de tamanho real em um Mac Intel virtual, bem mais
+  lento: `docs/ANALISE-PLANTAO.md`. ASPECTS com os dois exames na tela: a nota vai para o exame atual, como o painel diz.
+  Com todos os servidores fora do ar, nada trava nem abre janela de erro. Falta o uso em exame real, o PACS do hospital,
+  dois monitores, exames grandes em Apple Silicon e ligar a busca automática pela janela dela (pede a senha do Mac).
 
 - Lesões no FLAIR (22 e 23/12/2026), a pedido do usuário: comando **Lesões no FLAIR (pesquisa)…** com relatório,
   mapa das lesões em vermelho sobre o FLAIR, frase nos formatos DF Star e Sabin e comparação com o exame anterior.

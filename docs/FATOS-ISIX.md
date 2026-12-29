@@ -366,6 +366,27 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - Na lista de exames, Enter abre o exame da linha. Quando a última janela de imagem fecha, o IsiX deixa o foco na miniatura
   da última série, e ali Enter abre de novo o mesmo exame: ao concluir, o complemento devolve o foco à lista
   (`selectDatabaseOutline`).
+- A lista é uma `NSOutlineView` em `BrowserController.currentBrowser.databaseOutline`; cada linha de exame responde
+  `studyInstanceUID`. É por ela que o complemento acha e marca o próximo por laudar, na ordem e com o filtro que estão na tela.
+  Quando exames novos entram acima, a linha marcada continua a do mesmo exame.
+- A roda do mouse passa os cortes da imagem sob o ponteiro com o teclado em outro programa (visto com o TextEdit na frente).
+- O tempo de abrir é quase todo o de montar uma barra de ferramentas por janela, não o de ler as imagens: no Mac Intel virtual,
+  a RM de 772 imagens de 512 x 512 levou o mesmo que a de 128 x 128. Memória do IsiX: 425 MB vazio, 1,2 GB com essa RM, 1,7 GB
+  com uma angio-TC de 598 cortes e a anterior.
+- **Modo servidor** (Ajustes… > Receptor DICOM; preferência `hideListenerError`): não mostra erros de rede e esconde a lista ao
+  abrir. Não usar nos testes: a lista some e o IsiX se comporta diferente do Mac do usuário.
+
+**Busca automática (Rede > Janela de consulta/recuperação automática…)**
+
+- Consulta os servidores de tempos em tempos e traz o que achou, com até três exames anteriores de cada paciente. O cadeado
+  pede a senha de administrador do Mac. Até 20 exames por vez, e espera enquanto mais de cinco estão chegando.
+- Guardada em `savedAutoDICOMQuerySettingsArray` (uma consulta por item: `DICOMNodes` com "endereço:porta", `DICOMNodesAETitle`,
+  `dateFilterMatrix`, `modalityStrings`, `autoRefreshQueryResults` em minutos, ou em segundos se negativo, `autoRetrieving`,
+  `NumberOfPreviousStudyToRetrieve`, `retrieveSameModality`). Continua com a janela fechada. Ao abrir o IsiX, só recomeça quando
+  a janela é aberta uma vez, ou sempre, com `restartAutoQueryAndRetrieve` ligada, que não tem tela.
+- O exame anterior chega por último: era ele que o complemento abria sozinho com a tela vazia. Com essa busca ligada, o
+  complemento não abre nada do que chega (`AutomaticFetch` em `Glue/AutoOpen.swift`). O link do botão do PACS continua abrindo o exame
+  pedido, e o complemento o arruma (teste em Linux; não visto no Mac com as duas coisas ligadas).
 
 **Complemento**
 

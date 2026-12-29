@@ -33,7 +33,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
 
 - `docs/PLANO.md`: plano aprovado. `docs/FATOS-ISIX.md`: fatos lidos do código
   do IsiX. `docs/GUIA-INSTALACAO.md`: guia do usuário. `docs/ATALHOS.md` e `docs/atalhos.pdf` (feito de
-  `docs/atalhos.html`; o `.gitignore` recusa PDF, usar `git add -f`): as teclas.
+  `docs/atalhos.html` pelo Chromium, em uma página; o `.gitignore` recusa PDF, usar `git add -f`): as teclas.
+  `docs/ANALISE-PLANTAO.md`: o que se viu usando o IsiX como em um plantão de 60 exames, o que mudou e as ideias que ficaram.
 - `plugin/`: complemento `.isixplugin` em Swift.
   - `NeuroLaudo/Sources/Core`: cálculo puro, sem IsiX nem AppKit.
   - `NeuroLaudo/Sources/Glue`: usa o IsiXPluginKit; sem telas.
@@ -45,6 +46,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - `Glue/PriorSearch.swift` pergunta aos servidores do IsiX pelo exame anterior; quem o traz é o link `Retrieve` sem `then=Open`.
   - Que exame serve de anterior: `PriorStudies` (`Core/HangingProtocol.swift`) e `StudyRegion.canMatch`. O nome TUSS que só lista
     opções ("Coluna cervical ou dorsal ou lombar") é resolvido pelas séries: em Glue, usar `CompareCommand.info`, não `StudyInfo(…)`.
+  - Ao concluir, `nextToReport` (`Glue/DailyCommands.swift`) marca na lista do IsiX o próximo por laudar; por onde ela é percorrida
+    e o que não conta: `Core/ExamList.swift` e `PriorStudies.isOld`. Com a busca automática do IsiX (`AutomaticFetch`), nada se abre sozinho.
   - `Glue/Presenting.swift`: o que as telas precisam fazer (avisos, painéis, `DeskManaging` para as janelas), com versões
     silenciosas para os testes; `UI/AppKitDesk.swift` faz isso no Mac com os comandos de menu do IsiX.
   - `SDK/`: kit do IsiX 6.1.8 (`kit.yml` busca um mais novo). Não editar. Trocar o kit pode exigir um IsiX mais novo:
@@ -134,7 +137,12 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   sessão (`republicar.yml` os copia para uma versão de teste).
 - AppleScript do teste: `repeat with e in (entire contents of window ...)` não acha nada (o erro some
   no `try`); ler a lista antes, `set todos to (get entire contents of window ...)`, como no ASPECTS de `isix.yml`.
-- O GitHub dá um servidor Mac por vez: um segundo teste na fila é cancelado em 15 min. Disparar um depois do outro.
+- O GitHub dá um servidor Mac por vez: um segundo teste na fila é cancelado em 15 min. Disparar um depois do outro. Quando o Mac de
+  sempre (`xcode-27`) não vem, `-f maquina=macos-26-intel` costuma abrir em segundos (`plugin.yml`, `mesa.yml`; umas quatro vezes
+  mais lento, então não serve para medir tempos nem para `isix.yml`; ali `-f maquina=macos-26`).
+- No Mac Intel do GitHub o serviço de ícones do macOS cai e trava o IsiX ao abrir: `sem_icones` em `mac/teste/ui.sh`.
+- O IsiX dos testes não pode ser aberto com `-hideListenerError YES`: é o "modo servidor", que esconde a lista de exames ao abrir.
+- O bash do macOS é o 3.2: `$nome` colado a uma letra com acento dá "unbound variable"; escrever `${nome}`.
 - Botão do PACS sem hospital: `engine/scripts/fake_pacs.py` é um PACS de teste (C-FIND com número
   de imagens, C-MOVE); `isix.yml` o usa com um link no formato do hospital.
 - O matplotlib desta sessão usa a fonte Inter por configuração local; as páginas fixam DejaVu Sans

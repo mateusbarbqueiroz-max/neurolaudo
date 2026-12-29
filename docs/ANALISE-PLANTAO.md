@@ -17,6 +17,7 @@ se repete em todo exame, depois o que pode levar a erro.
 | Arrumar levava 9 s na RM de encéfalo de teste, por causa da animação das janelas | 3 s no mesmo exame |
 | O exame que chega devagar do PACS ficava com uma série só | Ele se arruma quando a transferência termina, sem mexer nas janelas se você já estiver lendo |
 | Um exame que chegava podia abrir por cima do que se lia | Só abre sozinho com a tela vazia |
+| Esperar cada exame vir do PACS | O próprio IsiX pode buscar os exames do dia e os anteriores antes de você precisar (guia, "Exames do dia já no Mac"). O NeuroLaudo passou a conviver com isso: o que chega fica na lista |
 
 ### Ler e comparar
 
@@ -43,7 +44,8 @@ se repete em todo exame, depois o que pode levar a erro.
 | --- | --- |
 | Técnica e exame anterior eram digitados | **N T** copia os dois, lidos do cabeçalho das imagens, no formato do DF Star ou do Sabin |
 | Nada avisava de série não vista | **N X** avisa uma vez; a segunda conclui |
-| Fechar tudo, voltar ao Laudite e achar o próximo eram passos separados | **N X** copia o texto, fecha, marca "ditado" na lista e volta ao Laudite. Na lista, ↓ e Enter abrem o próximo |
+| Fechar tudo, voltar ao Laudite e achar o próximo eram passos separados | **N X** copia o texto, fecha, marca "ditado" na lista e volta ao Laudite |
+| Na lista, a linha de baixo era o exame antigo do mesmo paciente, ou um já ditado | **N X** deixa marcado o próximo por laudar; **Enter** abre |
 | Concluir fechava também o outro exame do mesmo dia | O outro exame do dia fica na tela, já arrumado |
 | Fechar o exame errado obrigava a procurá-lo na lista | **N Z** traz de volta o último, no mesmo corte |
 
@@ -52,6 +54,7 @@ se repete em todo exame, depois o que pode levar a erro.
 - A volumetria que terminava com outro paciente na tela abria sem dizer de quem era. Agora diz o nome e não abre por cima.
 - O painel das escalas e o do ASPECTS ficavam abertos por cima do paciente seguinte. Agora fecham junto com o exame.
 - Um exame fechado com linhas desenhadas voltava sozinho para a tela 10 segundos depois. Corrigido.
+- Com a busca automática do IsiX, o NeuroLaudo abria sozinho o exame antigo, que chega por último. Agora não abre nenhum.
 - O mesmo número de paciente em duas clínicas misturava pacientes. Agora o nascimento ou o nome também precisa bater.
 
 ## Recursos do próprio IsiX que valem a pena
@@ -59,6 +62,27 @@ se repete em todo exame, depois o que pode levar a erro.
 - **Visualizador 2D > Área da tela > Dois terços à esquerda** deixa as imagens de um lado e o Laudite do outro.
 - **Option e a roda do mouse** sobre uma série fina engrossam o corte em MIP. Para SWI, escolha MinIP em **Slab espesso**.
 - As séries do mesmo exame rolam juntas pela posição, sem ligar nada.
+- **A roda do mouse** passa os cortes da imagem sob o ponteiro com o cursor no Laudite: dá para rolar ditando.
+- **Rede > Janela de consulta/recuperação automática…** traz os exames do dia e os anteriores sem você pedir.
+- **Hoje CT** e **Hoje MR**, na coluna da esquerda da lista, mostram só os exames do dia.
+
+## Tempos medidos
+
+No servidor com Apple Silicon, em exames pequenos: 2 a 4,5 s para o exame abrir arrumado, 1 a 2 s para o anterior entrar ao
+lado, menos de 1 s para concluir. Em um Mac Intel virtual, uns quatro vezes mais lento, com exames de tamanho real:
+
+| Exame | Primeira imagem | Todas as séries |
+| --- | --- | --- |
+| RM de encéfalo, 772 imagens de 512 x 512, 7 séries | 3 s | 16 a 25 s |
+| Angio-TC de 0,6 mm, 598 cortes, 2 séries | 2 a 2,5 s | 5,5 a 8 s |
+
+Um exame pequeno leva quase o mesmo tempo nesse Mac: o que demora é o IsiX montar cada janela, não ler as imagens. Falta
+medir exames grandes em Apple Silicon.
+
+## Ligação com o PACS do hospital
+
+É o que mais atrapalha hoje: o OsiriX do seu Mac busca e o IsiX não. `mac/conferir-pacs.sh` (guia, Passo 2) compara os dois
+e testa cada servidor com um comando só; com a palavra `copiar`, deixa o IsiX igual ao OsiriX. Conferi com um PACS de teste.
 
 ## Ideias que ficaram para você escolher
 
