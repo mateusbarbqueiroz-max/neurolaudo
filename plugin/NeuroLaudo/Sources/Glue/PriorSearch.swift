@@ -1,7 +1,8 @@
 //  NeuroLaudo — procura no PACS o exame anterior que não está neste Mac.
 //
 //  Pergunta aos servidores da lista do IsiX (Settings › Locations) pelos exames do paciente. Sozinho, só quando o exame acabou de
-//  vir do PACS, que então está ao alcance; nos outros casos, quando o usuário pede a comparação (U). Trazer é sempre a pedido.
+//  vir do PACS, que então está ao alcance; nos outros casos, quando o usuário pede a comparação (U). Trazer é a pedido, a não ser
+//  que o usuário ligue no painel a opção de trazer sozinho.
 
 import Foundation
 import IsiXPluginKit
