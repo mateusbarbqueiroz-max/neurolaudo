@@ -11,7 +11,7 @@ on:
         description: "exames a gerar (vazio: todos)"
         default: ""
       maquina:
-        description: "tipo de Mac: xcode-27 (macOS 27, às vezes sem vaga por horas) ou macos-26"
+        description: "tipo de Mac: xcode-27 (macOS 27, às vezes sem vaga por horas), macos-26 ou macos-26-intel"
         default: "xcode-27"
 
 permissions:
@@ -34,7 +34,8 @@ jobs:
           sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           swiftc -O -o "$RUNNER_TEMP/rato" mac/teste/rato.swift && "$RUNNER_TEMP/rato" telas
           REPO=ThalesMMS/IsiX-DICOM-Viewer-macOS
-          NOME="$(gh api "repos/$REPO/releases/latest" --jq '[.assets[].name | select(test("apple.?silicon|arm64"; "i")) | select(endswith(".zip")) | select(test("dsym|sdk|symbols"; "i") | not)] | first')"
+          [ "$(uname -m)" = x86_64 ] && CHIP="intel|x86_64" || CHIP="apple.?silicon|arm64"
+          NOME="$(gh api "repos/$REPO/releases/latest" --jq "[.assets[].name | select(test(\"$CHIP\"; \"i\")) | select(endswith(\".zip\")) | select(test(\"dsym|sdk|symbols\"; \"i\") | not)] | first")"
           echo "IsiX: $NOME"
           mkdir -p "$RUNNER_TEMP/isix"
           gh release download --repo "$REPO" --pattern "$NOME" --dir "$RUNNER_TEMP/isix"

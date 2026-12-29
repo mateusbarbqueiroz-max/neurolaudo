@@ -22,7 +22,7 @@ renovar() {
   local t=$SECONDS d B="$RAIZ/plugin/build/Products/Release/NeuroLaudo.isixplugin"
   for d in NeuroLaudo Config script; do rsync -a --delete "$RUNNER_TEMP/passos/codigo/$d" "$RAIZ/plugin/"; done
   rm -rf "$B"
-  ( cd "$RAIZ/plugin" && script/build.sh --configuration Release --arch arm64 2>&1 ) | grep -E "error:|warning:" | sort -u \
+  ( cd "$RAIZ/plugin" && script/build.sh --configuration Release --arch "$(uname -m)" 2>&1 ) | grep -E "error:|warning:" | sort -u \
     | sed "s|$RAIZ/plugin/NeuroLaudo/Sources/||" | head -30
   [ -d "$B" ] || { echo "NÃO COMPILOU ($((SECONDS - t)) s)"; return 1; }
   fechar_isix
