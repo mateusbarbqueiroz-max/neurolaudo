@@ -52,8 +52,8 @@ final class PaletteTests: XCTestCase {
         XCTAssertEqual(router.route(key("\u{1B}", code: 53), isCT: false, now: t0), .disarm)
         // Uma letra sem ação não vai para o IsiX por engano: só desarma.
         _ = router.route(key("n"), isCT: false, now: t0)
-        XCTAssertEqual(router.route(key("z"), isCT: false, now: t0), .disarm)
-        XCTAssertEqual(router.route(key("z"), isCT: false, now: t0), .pass)
+        XCTAssertEqual(router.route(key("y"), isCT: false, now: t0), .disarm)
+        XCTAssertEqual(router.route(key("y"), isCT: false, now: t0), .pass)
     }
 
     func testWindowsOnCTOnly() {

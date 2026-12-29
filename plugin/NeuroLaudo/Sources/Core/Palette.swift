@@ -29,6 +29,7 @@ enum Palette {
     static let stenosis = "medida-nascet"
     static let closeOthers = "fechar-outros"
     static let saveArrangement = "guardar-arrumacao"
+    static let reopen = "voltar-exame"
 
     /// Na ordem do painel: primeiro o que se usa em todo exame.
     static let actions: [PaletteAction] = [
@@ -39,6 +40,7 @@ enum Palette {
         PaletteAction(id: technique, key: "t", title: "Técnica e exame anterior", short: "Técnica e anterior"),
         PaletteAction(id: finish, key: "x", title: "Concluir o exame", short: "Concluir"),
         PaletteAction(id: closeOthers, key: "j", title: "Fechar outros pacientes", isDirect: true),
+        PaletteAction(id: reopen, key: "z", title: "Voltar ao exame que estava aberto", short: "Voltar ao exame"),
         PaletteAction(id: "medida-aspects", key: "a", title: "ASPECTS"),
         PaletteAction(id: scales, key: "e", title: "Escalas visuais", short: "Escalas"),
         PaletteAction(id: stenosis, key: "s", title: "Estenose (NASCET)", short: "Estenose"),

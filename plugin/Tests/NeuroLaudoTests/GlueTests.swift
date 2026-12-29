@@ -137,7 +137,7 @@ final class GlueTests: XCTestCase {
     func testActivationRegistersEveryCommandOnce() throws {
         try onMain { h in
         let ids = h.context.stubCommands.map(\.command.id)
-        XCTAssertEqual(ids.count, 29)
+        XCTAssertEqual(ids.count, 30)
         XCTAssertEqual(Set(ids).count, ids.count)
         for preset in NeuroWindowPresets.ct { XCTAssertTrue(ids.contains(preset.id)) }
         XCTAssertTrue(ids.contains(NeuroLaudoPlugin.Command.evans))
@@ -496,7 +496,7 @@ final class GlueTests: XCTestCase {
     func testCompareWithPriorWithoutPriorExplains() throws {
         try onMain { h in
         h.loadStudies()
-        h.addViewer(modality: "MR", study: "study-0", series: "s0-flair", description: "AX FLAIR")
+        h.addViewer(modality: "MR", study: "other", series: "o-flair", description: "t2_tirm_tra_dark-fluid")
         XCTAssertTrue(try h.problem(NeuroLaudoPlugin.Command.comparePrior).contains("Não há exame anterior"))
         XCTAssertTrue(h.context.stubDatabase.stubOpened.isEmpty)
         }

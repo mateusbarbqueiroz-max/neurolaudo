@@ -146,8 +146,10 @@ struct ShownPair {
     var priorViewer: IsiXViewerID
     var current: SeriesPlace
     var prior: SeriesPlace
-    /// O exame anterior só foi aberto para comparar: ao desfazer o par, ele fecha.
-    var closesPrior: Bool
+    /// O exame que só entrou na tela para comparar: ao desfazer o par, ele fecha.
+    var closes: String?
+    /// À direita ainda não está a série equivalente: o exame anterior está chegando do PACS.
+    var isWaiting = false
     /// As séries que existem nos dois exames; vazio até a primeira troca pelo teclado.
     var plans: [CompareCommand.Plan] = []
 }

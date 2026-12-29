@@ -68,6 +68,12 @@ import IsiXPluginKit
     var didArrange: ((_ study: String, _ exam: ArrangedExam?) -> Void)?
     /// Troca a série de uma janela; o localizador dá lugar à primeira série do protocolo.
     var swap: ((SeriesPlace, String) -> Bool)?
+    /// Pergunta, antes de arrumar um exame, se ele já foi posto na tela de outro jeito (ao lado do que se lia).
+    var takeOver: ((_ study: String) -> Bool)?
+    /// Um exame que não está na tela terminou de chegar.
+    var didArrive: ((_ study: String) -> Void)?
+    /// Um exame da tela terminou de chegar. Verdadeiro se ele está em uma comparação, que se completa sozinha.
+    var didComplete: ((_ study: String) -> Bool)?
 
     /// Exames chegando e a hora da última imagem de cada um.
     private var lastImage: [String: Date] = [:]
@@ -132,11 +138,16 @@ import IsiXPluginKit
         }
     }
 
+    /// Ainda está chegando: a última imagem veio há pouco.
+    func isArriving(_ study: String) -> Bool { lastImage[study] != nil }
+
     private func arrived(_ study: String, isAlone: Bool) {
         let opened = openedWhileArriving.removeValue(forKey: study)
+        let viewers = (try? context.openViewers()) ?? [], isShown = viewers.contains { ReportCommands.study(of: $0) == study }
+        if isShown, didComplete?(study) == true { return }
+        if !isShown, !viewers.isEmpty { didArrive?(study) }
         guard isEnabled else { return }
-        let viewers = (try? context.openViewers()) ?? []
-        if viewers.contains(where: { ReportCommands.study(of: $0) == study }) {
+        if isShown {
             guard let opened else { return }
             if now().timeIntervalSince(opened) <= timing.late { arrange(study) } else { didArrange?(study, nil) }
         } else if isAlone, viewers.isEmpty {
@@ -163,11 +174,10 @@ import IsiXPluginKit
     func studyOpened(_ study: String) {
         guard isEnabled, quietDepth == 0, !settled.contains(study) else { return }
         settled.insert(study)
-        if lastImage[study] != nil {
-            openedWhileArriving[study] = now()
-        } else {
-            after(timing.window) { [weak self] in self?.arrange(study) }
-        }
+        guard lastImage[study] != nil else { return after(timing.window) { [weak self] in self?.arrange(study) } }
+        openedWhileArriving[study] = now()
+        // Ao lado do exame que se lia, ele já pode ficar, mesmo incompleto.
+        after(timing.window) { [weak self] in _ = self?.takeOver?(study) }
     }
 
     /// Este exame não deve ser arrumado sozinho enquanto estiver na tela.
@@ -180,7 +190,7 @@ import IsiXPluginKit
     }
 
     private func arrange(_ study: String) {
-        guard isEnabled else { return }
+        guard isEnabled, takeOver?(study) != true else { return }
         // Com mais de uma janela, o IsiX (ou o usuário) já escolheu como abrir.
         let viewers = ((try? context.openViewers()) ?? []).filter { ReportCommands.study(of: $0) == study }
         guard viewers.count == 1 else { return }
