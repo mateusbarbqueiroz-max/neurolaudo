@@ -11,3 +11,5 @@ compilar() {
   ditto "$B" "$HOME/Library/Application Support/IsiX/Plugins/NeuroLaudo.isixplugin"
   echo "compilado e instalado em $((SECONDS - t)) s"
 }
+# Corrige um auxiliar: sem o segundo argumento, sobrava uma chave no AppleScript.
+teclar() { local com=""; [ -n "$2" ] && com=" using {$2}"; /usr/bin/osascript -e "tell application \"System Events\" to keystroke \"$1\"$com" 2>&1 || true; }
