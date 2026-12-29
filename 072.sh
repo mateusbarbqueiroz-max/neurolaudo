@@ -1,0 +1,8 @@
+source "$RUNNER_TEMP/passos/compilar.sh"; frente
+agora() { python3 -c "import datetime; print(datetime.datetime.now().strftime('%H:%M:%S.%f')[:-3], end=' ')"; }
+diario() { log show --last ${1:-1m} --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | cut -c12-24,81-230 | tail -${2:-8}; }
+# Conta as séries numeradas (2 a 8) do exame de encéfalo à mostra.
+conta() { for i in $(seq 1 $1); do sleep 0.4; agora; echo "$(rato janelas | grep -c '([2-8]).*camada 0') janelas"; done; }
+PID=$(pgrep -f "IsiX DICOM Viewer.app/Contents/MacOS/" | head -1)
+( sample $PID 7 2 -mayDie -file "$PWD/amostra.txt" >/dev/null 2>&1 ) & sleep 0.5
+teclar n; sleep 0.1; teclar z; wait; diario 1m 3
