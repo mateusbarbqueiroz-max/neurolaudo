@@ -531,11 +531,13 @@ jobs:
           open -a TextEdit "$RUNNER_TEMP/laudo.txt"
           sleep 4
           pbcopy < /dev/null
-          teclar t "control down, option down"
+          /usr/bin/osascript -e 'tell application "System Events" to key code 17 using {control down, option down}' || echo "tecla falhou"
           sleep 3
           NA_FRENTE="$(/usr/bin/osascript -e 'tell application "System Events" to get name of first process whose frontmost is true')"
           screencapture -x "$SAIDA/11-teclas-no-laudo.png" || echo "captura falhou"
-          conferir "⌃⌥T com outro programa na frente" copiado "ressonância"
+          echo "--- área de transferência (técnica):"; pbpaste | head -c 400; echo
+          # O formato é o do Sabin, escolhido antes.
+          conferir "⌃⌥T com outro programa na frente" copiado "^Técnica: Sequências multiplanares"
           conferir "o cursor continua no laudo" test "$NA_FRENTE" = TextEdit
           frente
 
