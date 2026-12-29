@@ -149,18 +149,20 @@ extension NeuroLaudoPlugin {
         presenter?.show(outcome, in: nil)
     }
 
-    /// As séries sagitais começam no corte do meio: o primeiro costuma ser só ar, e a leitura começa pela linha média.
+    /// As séries sagitais do exame arrumado começam no corte do meio: o primeiro costuma ser só ar, e a leitura começa
+    /// pela linha média. Só vale depois que a série termina de carregar, e uma vez por série.
+    private func startAtMidline(_ viewer: IsiXViewer, _ place: SeriesPlace) {
+        guard arrangedStudies.contains(place.study), tracker.seenSeries(of: place.study).contains(place.series),
+              startedAtMidline.insert(place.series).inserted, let count = try? viewer.series().sliceCount, count > 4,
+              (try? viewer.currentPosition().slice) == 0, let geometry = try? viewer.geometry(slice: 0),
+              ImagePlane.of(row: Vec3(geometry.rowDirection), column: Vec3(geometry.columnDirection)) == .sagittal else { return }
+        try? viewer.setCurrentSlice(count / 2)
+    }
+
     private func startAtMidline(_ study: String) {
-        soon { [weak self] in
-            guard let self else { return }
-            for viewer in (try? self.context?.openViewers()) ?? [] {
-                guard let place = self.place(of: viewer), place.study == study, !self.startedAtMidline.contains(place.series),
-                      let count = try? viewer.series().sliceCount, count > 4, (try? viewer.currentPosition().slice) == 0,
-                      let geometry = try? viewer.geometry(slice: 0),
-                      ImagePlane.of(row: Vec3(geometry.rowDirection), column: Vec3(geometry.columnDirection)) == .sagittal else { continue }
-                self.startedAtMidline.insert(place.series)
-                try? viewer.setCurrentSlice(count / 2)
-            }
+        arrangedStudies.insert(study)
+        for viewer in (try? context?.openViewers()) ?? [] {
+            if let place = place(of: viewer), place.study == study { startAtMidline(viewer, place) }
         }
     }
 
@@ -397,8 +399,9 @@ extension NeuroLaudoPlugin {
 
     /// O IsiX avisa toda vez que uma janela carrega uma série, inclusive quando uma miniatura troca a série dela.
     private func viewerOpened(_ id: IsiXViewerID) {
-        guard let context, let place = place(of: try? context.viewer(withID: id)) else { return }
+        guard let viewer = try? context?.viewer(withID: id), let place = place(of: viewer) else { return }
         tracker.saw(series: place.series, study: place.study)
+        startAtMidline(viewer, place)
         followPair(id, place)
         let before = studyOfViewer.updateValue(place.study, forKey: id)
         guard before != place.study else { return }

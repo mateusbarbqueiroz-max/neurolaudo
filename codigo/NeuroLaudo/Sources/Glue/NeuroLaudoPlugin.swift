@@ -86,7 +86,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     /// O exame de cada janela aberta, para saber de quem era a que fechou.
     var studyOfViewer: [IsiXViewerID: String] = [:]
     var refreshPending = false
-    /// Séries sagitais que já foram levadas ao corte do meio.
+    /// Exames que o complemento arrumou, e as séries deles que já tiveram o corte inicial decidido.
+    var arrangedStudies: Set<String> = []
     var startedAtMidline: Set<String> = []
     /// A última tecla recebida e se era do complemento.
     private var lastKey: (time: TimeInterval, code: UInt16?, isTaken: Bool)?

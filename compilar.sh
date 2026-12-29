@@ -22,3 +22,7 @@ renovar() { compilar 2>&1 | grep -E "error:|warning:|compilado|COMPILOU" | sort 
 imagens() { rato janelas | grep -c "| camada 0 | [0-9]*,\(104\|[2-9][0-9][0-9]\) \([2-9][0-9][0-9]\|1[0-9][0-9][0-9]\)x"; }
 exame() { local a=0 b=0 i; for t in 1 2; do rato duplo @300,$1; for i in 1 2 3 4 5 6; do sleep 0.7; a=$(imagens); [ "$a" -gt 0 ] && [ "$a" = "$b" ] && break 2; b=$a; done; done; sleep 0.8; echo "janelas de imagem: $(imagens)"; }
 meio() { rato clique @$1,$2; sleep 0.3; for i in $(seq 1 ${3:-19}); do rato tecla 124; done; sleep 0.5; }
+# Fecha todas as janelas de imagem (saindo da tela cheia, se for o caso) e espera sumirem.
+fechar() { frente; rato janelas | grep -q "^myWindow" && { rato clique @600,600; sleep 0.2; sete 53 ""; sleep 0.8; }; fechar_tudo >/dev/null; local i; for i in 1 2 3 4 5 6 7 8; do [ "$(imagens)" = 0 ] && return 0; sleep 0.4; done; echo "ainda há $(imagens) janelas"; }
+# Abre um exame pelo número de acesso (PL03261229) por link e espera as janelas pararem de aparecer.
+abrir() { local a=0 b=-1 i; open "isix://?methodName=DisplayStudy&AccessionNumber=$1"; for i in $(seq 1 14); do sleep 0.7; a=$(imagens); [ "$a" -gt ${2:-1} ] && [ "$a" = "$b" ] && break; b=$a; done; echo "$1: $(imagens) janelas em $i voltas"; }
