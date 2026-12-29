@@ -731,7 +731,8 @@ extension NeuroLaudoPlugin {
     private func stillToReport(besides study: String) -> [String] {
         guard let database = try? context?.database(), let mine = (try? database.study(withInstanceUID: study)) ?? nil else { return [] }
         let others = samePatient(as: study).subtracting(finished).compactMap { (try? database.study(withInstanceUID: $0)) ?? nil }
-        return PriorStudies.pending(besides: StudyInfo(mine), among: others.filter { $0.state < Self.dictated }.map(StudyInfo.init))
+        return PriorStudies.pending(besides: CompareCommand.info(mine, database: database),
+                                    among: others.filter { $0.state < Self.dictated }.map { CompareCommand.info($0, database: database) })
             .sorted { ($0.date ?? .distantPast, $0.uid) < ($1.date ?? .distantPast, $1.uid) }.map(\.uid)
     }
 
@@ -1011,7 +1012,8 @@ struct TechniqueLines: Sendable {
             return nil
         }
         technique = facts.styled
-        prior = PriorStudies.line(PriorStudies.mentioned(for: StudyInfo(study), among: try CompareCommand.studies(ofPatient: study, database: database)))
+        prior = PriorStudies.line(PriorStudies.mentioned(for: CompareCommand.info(study, database: database),
+                                                         among: try CompareCommand.studies(ofPatient: study, database: database)))
     }
 
     /// As duas linhas juntas, com os títulos que as máscaras do DF Star têm: uma seleção e uma colagem trocam as duas.

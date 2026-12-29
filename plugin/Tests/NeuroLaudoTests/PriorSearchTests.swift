@@ -141,6 +141,32 @@ final class PriorSearchTests: XCTestCase {
         }
     }
 
+    /// Com o nome da tabela TUSS, o nome do exame no PACS não diz o nível da coluna: o complemento pergunta pelas séries dele, do
+    /// mais novo ao mais antigo, até achar um do mesmo nível.
+    func testLevelOfTheSpineIsAskedToThePACS() async throws {
+        let spine = "RM - Coluna cervical ou dorsal ou lombar"
+        let h = try await MainActor.run { () -> Harness in
+            let h = try Harness()
+            load(h, server: false, auto: false)
+            h.context.stubDatabase.stubStudies[0].studyDescription = spine
+            for index in h.context.stubDatabase.stubSeries.indices { h.context.stubDatabase.stubSeries[index].seriesDescription = "t2_tse_sag_lombar" }
+            let studies = [answer("hoje", "19711202", spine), answer("lombar-1", "19700105", spine), answer("cervical", "19710801", spine),
+                           answer("lombar-2", "19701028", spine), answer("cranio", "19711001", "RM - Crânio (encéfalo)")]
+            let series = [("cervical", "SAG T2 CERVICAL"), ("lombar-2", "SAG T2 LOMBAR"), ("lombar-1", "SAG T2 LOMBAR")].map {
+                IsiXQueryMatch(stubValues: ["StudyInstanceUID": $0.0, "SeriesDescription": $0.1, "Modality": "MR"], level: .series)
+            }
+            h.context.stubNetwork.stubAdd(IsiXDICOMNode(stubName: "PACS"), answer: studies.map { IsiXQueryMatch(stubValues: $0) } + series)
+            _ = try h.context.stubDatabase.openViewer(forSeries: "h-dwi")
+            return h
+        }
+        try await ask(h) { XCTAssertTrue($0.context.stubPress("u")) }
+        await MainActor.run {
+            XCTAssertEqual(h.desk.requests.last, .retrieve("lombar-2", "PACS"))
+            XCTAssertEqual(h.context.stubNetwork.stubQueries.map(\.query.studyInstanceUID), [nil, "cervical", "lombar-2"],
+                           "só pergunta pelos que podem servir, e só até achar")
+        }
+    }
+
     /// O exame veio do PACS agora: o complemento já pergunta pelo anterior, e o aviso diz o que há.
     func testExamThatCameFromThePACSTellsOfANewerPriorThere() async throws {
         let h = try await MainActor.run { () -> Harness in

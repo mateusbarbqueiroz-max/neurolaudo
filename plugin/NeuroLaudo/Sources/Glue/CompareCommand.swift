@@ -22,14 +22,24 @@ import IsiXPluginKit
         guard study.patientID?.isEmpty == false else {
             throw PluginFailure("Este exame não tem identificação de paciente; não consigo procurar exames anteriores.")
         }
-        return PriorStudies.sides(front: StudyInfo(study), among: try studies(ofPatient: study, database: database), reading: reading)
+        return PriorStudies.sides(front: info(study, database: database), among: try studies(ofPatient: study, database: database), reading: reading)
+    }
+
+    /// Um exame para comparar com outros. Se o nome dele só lista opções, vale o que as séries dizem que foi feito.
+    static func info(_ study: IsiXStudy, database: IsiXDatabase) -> StudyInfo {
+        var info = StudyInfo(study)
+        if StudyRegion.offersOptions(info.description ?? "") {
+            info.description = StudyRegion.precise(info.description, series: (try? HeaderReader.series(inStudy: info.uid, database: database)) ?? [])
+        }
+        return info
     }
 
     /// Os exames neste Mac do paciente deste exame, inclusive ele.
     static func studies(ofPatient study: IsiXStudy, database: IsiXDatabase) throws -> [StudyInfo] {
         guard let id = study.patientID, !id.isEmpty else { return [] }
         let patient = PatientIdentity(study)
-        return try database.studies(matching: IsiXStudyQuery(patientID: id)).filter { PatientIdentity($0).isSame(as: patient) }.map(StudyInfo.init)
+        return try database.studies(matching: IsiXStudyQuery(patientID: id)).filter { PatientIdentity($0).isSame(as: patient) }
+            .map { info($0, database: database) }
     }
 
     /// A janela da frente é do exame antigo (`prior`): a série do atual é a equivalente à dela, a que se lia (`reading`) ou,
@@ -88,7 +98,7 @@ import IsiXPluginKit
         guard let study = try database.study(withInstanceUID: uid) else {
             throw PluginFailure("Não encontrei o exame anterior no banco de dados local.")
         }
-        return StudyInfo(study)
+        return info(study, database: database)
     }
 
     /// As séries que existem nos dois exames, na ordem do atual: cada uma com a equivalente do anterior.

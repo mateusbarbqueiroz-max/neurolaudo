@@ -104,10 +104,45 @@ enum StudyRegion: String, CaseIterable, Sendable {
         return joined.contains("HEAD") || joined.contains("BRAIN") ? .brain : nil
     }
 
+    /// A tabela TUSS dá o mesmo nome a vários exames: «Coluna cervical ou dorsal ou lombar», «Crânio ou sela túrcica ou órbitas».
+    static func offersOptions(_ name: String) -> Bool { SeriesClassifier.tokens(SeriesClassifier.normalize(name)).contains("OU") }
+
+    /// Com um nome que só lista opções, quem diz o que foi feito são as séries, pelo nome ou, sem ele, pela parte do corpo do
+    /// cabeçalho. Devolve o nome do que foi feito, ou o mesmo de antes, se elas não dizem.
+    static func precise(_ name: String?, series: [SeriesInfo]) -> String? {
+        guard let name, offersOptions(name) else { return name }
+        let options = found(in: name), images = series.filter { SeriesClassifier.classify($0) != .localizer }
+        for texts in [images.map(\.description), images.compactMap { $0.header?.bodyPart }] {
+            if options == [.spine] {
+                if let levels = StudyPart.levels(in: texts) { return "COLUNA " + levels }
+            } else {
+                let said = options.filter { option in texts.contains { found(in: $0).contains(option) || bodyPart($0) == option } }
+                if options.count > 1, !said.isEmpty { return said.map(\.examName).joined(separator: " E ") }
+            }
+        }
+        return name
+    }
+
+    /// O nome da região no nome de um exame.
+    private var examName: String {
+        switch self {
+        case .brain: return "CRANIO"
+        case .sella: return "SELA TURCICA"
+        case .orbits: return "ORBITAS"
+        case .face: return "FACE"
+        case .ears: return "MASTOIDES"
+        case .neck: return "PESCOCO"
+        case .spine: return "COLUNA"
+        case .vessels: return "ANGIO"
+        }
+    }
+
     /// As regiões de um exame.
     static func regions(study: String?, series: [SeriesInfo]) -> [StudyRegion] {
-        let named = found(in: study ?? "")
-        if !named.isEmpty || !elsewhere(in: study ?? "").isEmpty { return named }
+        let study = precise(study, series: series) ?? "", named = found(in: study)
+        // Sem pista nas séries, vale a primeira opção.
+        if !named.isEmpty { return offersOptions(study) ? Array(named.prefix(1)) : named }
+        if !elsewhere(in: study).isEmpty { return [] }
         var parts: [StudyRegion] = []
         for region in series.compactMap({ bodyPart($0.header?.bodyPart) }) where !parts.contains(region) { parts.append(region) }
         if !parts.isEmpty { return parts }
@@ -126,7 +161,8 @@ enum StudyRegion: String, CaseIterable, Sendable {
 /// Dentro de uma região, a parte que o nome do exame diz: os níveis da coluna e, na angio, crânio ou pescoço, artérias ou veias.
 /// Cervical e lombar são da mesma região, com o mesmo protocolo, mas uma não serve para comparar com a outra.
 enum StudyPart {
-    private static let levels = [["CERVIC", "CSPINE"], ["TORAC", "THORAC", "DORSA", "DORSO", "TSPINE"], ["LOMB", "LUMB", "LSPINE"], ["SACR", "COCC", "SSPINE"]]
+    private static let levels = [["CERVIC", "CSPINE", "CTSPINE"], ["TORAC", "THORAC", "DORSA", "DORSO", "TSPINE", "TLSPINE"],
+                                 ["LOMB", "LUMB", "LSPINE", "LSSPINE"], ["SACR", "COCC", "SSPINE"]]
     private static let territories = [["INTRACRANI", "CRANIO", "CEREBR", "ENCEF", "CABECA", "HEAD", "BRAIN", "WILLIS", "POLIGONO"],
                                       ["CERVIC", "PESCOCO", "NECK", "CAROTID", "VERTEBRA", "EXTRACRANI", "AORTICOS"]]
     private static let phases = [["ARTERI", "CAROTID", "VERTEBRA", "WILLIS", "POLIGONO", "AORTICOS"], ["VENOS", "VENOG", "MRV", "CTV"]]
@@ -144,6 +180,14 @@ enum StudyPart {
         case .vessels: return meets(territories, unsaid: Set(territories.indices)) && meets(phases, unsaid: [0])
         default: return true
         }
+    }
+
+    /// Os níveis da coluna ditos em vários textos, como no nome de um exame: "CERVICAL E TORACICA"; `nil` se nenhum diz.
+    static func levels(in texts: [String]) -> String? {
+        let said = texts.reduce(into: Set<Int>()) { $0.formUnion(parts(SeriesClassifier.tokens(SeriesClassifier.normalize($1)), levels)) }
+        var names = [(0, "CERVICAL"), (1, "TORACICA")].filter { said.contains($0.0) }.map(\.1)
+        if said.contains(2) { names.append(said.contains(3) ? "LOMBOSSACRA" : "LOMBAR") } else if said.contains(3) { names.append("SACRA") }
+        return names.isEmpty ? nil : names.joined(separator: " E ")
     }
 
     static func isHeadOrNeck(_ words: [String]) -> Bool { !parts(words, territories).isEmpty }

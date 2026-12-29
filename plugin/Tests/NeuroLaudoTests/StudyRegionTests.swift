@@ -75,6 +75,28 @@ final class StudyRegionTests: XCTestCase {
         return SeriesInfo(uid: description, description: description, modality: modality, imageCount: 20, seriesNumber: nil, header: header)
     }
 
+    /// Um nome da tabela lista opções; o que foi feito, quem diz são as séries.
+    func testNamesWithOptionsAreMadePreciseByTheSeries() {
+        let spine = "RM - Coluna cervical ou dorsal ou lombar"
+        XCTAssertEqual(StudyRegion.precise(spine, series: [s("localizer cervical"), s("t2_tse_sag_lombar"), s("t1_tse_sag_lombar")]), "COLUNA LOMBAR")
+        XCTAssertEqual(StudyRegion.precise(spine, series: [s("SAG T2 FSE", body: "CSPINE"), s("AX T2 FSE", body: "CSPINE")]), "COLUNA CERVICAL")
+        XCTAssertEqual(StudyRegion.precise(spine, series: [s("SAG T2", body: "LSSPINE")]), "COLUNA LOMBOSSACRA")
+        XCTAssertEqual(StudyRegion.precise(spine, series: [s("SAG T2 CERVICAL"), s("SAG T2 DORSAL")]), "COLUNA CERVICAL E TORACICA")
+        // O nome da série é escrito para o exame; o cabeçalho pode ter ficado do protocolo de fábrica.
+        XCTAssertEqual(StudyRegion.precise(spine, series: [s("SAG T2 CERVICAL", body: "LSPINE")]), "COLUNA CERVICAL")
+        XCTAssertEqual(StudyRegion.precise(spine, series: [s("SAG T2", body: "SPINE")]), spine, "as séries não dizem")
+        let head = "TC - Crânio ou sela túrcica ou órbitas"
+        XCTAssertEqual(StudyRegion.precise(head, series: [s("ORBITAS OSSO 1.0", "CT"), s("ORBITAS COR", "CT")]), "ORBITAS")
+        XCTAssertEqual(StudyRegion.precise(head, series: [s("Cerebrum 5.0", "CT", body: "HEAD")]), "CRANIO")
+        XCTAssertEqual(StudyRegion.precise(head, series: [s("CRANIO 5.0", "CT"), s("ORBITAS 1.0", "CT")]), "CRANIO E ORBITAS")
+        XCTAssertEqual(StudyRegion.precise(head, series: [s("AX 5.0", "CT", body: "CSPINE")]), head, "não é uma das opções")
+        XCTAssertEqual(StudyRegion.precise("RM COLUNA LOMBAR", series: [s("SAG T2 CERVICAL")]), "RM COLUNA LOMBAR", "o nome não dá opções")
+        XCTAssertNil(StudyRegion.precise(nil, series: []))
+        // O protocolo é o do que foi feito.
+        XCTAssertEqual(StudyRegion.regions(study: head, series: [s("ORBITAS OSSO 1.0", "CT")]), [.orbits])
+        XCTAssertEqual(StudyRegion.regions(study: head, series: [s("AX 5.0", "CT")]), [.brain], "sem pista, a primeira opção")
+    }
+
     /// Exames do resto do corpo não são de neuro, mesmo com difusão nas séries ou angio no nome.
     func testRestOfTheBody() {
         for name in ["TC TORAX", "RM JOELHO DIREITO", "TC ABDOME TOTAL", "ANGIO TC DE ARTERIAS PULMONARES", "ANGIO TC DA AORTA ABDOMINAL", "RM DAS MAMAS",

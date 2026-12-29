@@ -529,7 +529,10 @@ public final class IsiXNetwork: @unchecked Sendable {
         asked.append((nodeID, query))
         guard let server = servers.first(where: { $0.node.id == nodeID }) else { throw IsiXPluginError.nodeNotConfigured(nodeID) }
         guard let answer = server.answer else { throw IsiXPluginError.networkFailure("sem resposta") }
-        return answer.filter { query.patientID == nil || $0["PatientID"] == query.patientID }
+        return answer.filter {
+            $0.level == query.level && (query.patientID == nil || $0["PatientID"] == query.patientID)
+                && (query.studyInstanceUID == nil || $0["StudyInstanceUID"] == query.studyInstanceUID)
+        }
     }
 
     public func find(_ query: IsiXNetworkQuery, on nodeID: String) async throws -> [IsiXQueryMatch] {

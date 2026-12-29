@@ -133,6 +133,31 @@ final class CompareTests: XCTestCase {
         }
     }
 
+    /// Com o nome da tabela TUSS, cervical e lombar se chamam igual; as séries dizem qual é qual.
+    func testLevelsOfTheSpineAreToldApartByTheSeries() throws {
+        try onMain { h in
+        load(h)
+        let database = h.context.stubDatabase
+        for index in database.stubStudies.indices { database.stubStudies[index].studyDescription = "RM - Coluna cervical ou dorsal ou lombar" }
+        @MainActor func rename(_ names: [String: String]) {
+            for index in database.stubSeries.indices {
+                if let name = names[database.stubSeries[index].seriesInstanceUID] { database.stubSeries[index].seriesDescription = name }
+            }
+        }
+        rename(["h-dwi": "t2_tse_sag_lombar", "h-flair": "t1_tse_sag_lombar", "h-t1": "t2_tse_tra_lombar",
+                "a-dwi": "t2_tse_sag_cervical", "a-flair": "t1_tse_sag_cervical"])
+        let viewer = try XCTUnwrap(try database.openViewer(forSeries: "h-dwi"))
+        _ = try h.problem(NeuroLaudoPlugin.Command.comparePrior, viewer: viewer)
+        XCTAssertEqual(onScreen(h), ["h-dwi"], "a cervical não é o exame anterior da lombar")
+        rename(["a-dwi": "t2_tse_sag_lombar", "a-flair": "t1_tse_sag_lombar"])
+        try h.context.stubRun(NeuroLaudoPlugin.Command.comparePrior, viewer: viewer)
+        XCTAssertEqual(Set(onScreen(h)), ["h-dwi", "a-dwi"])
+        h.plugin.techniqueCache = [:]
+        try h.context.stubRun(NeuroLaudoPlugin.Command.technique, viewer: viewer)
+        XCTAssertTrue(try XCTUnwrap(h.presenter.copied.last).contains("Ressonância magnética da coluna lombar do dia"), h.presenter.copied.last ?? "")
+        }
+    }
+
     func testWithoutPriorExamItOnlyWarns() throws {
         try onMain { h in
         load(h)
