@@ -32,6 +32,7 @@
 		<string>roi</string>
 		<string>database.read</string>
 		<string>database.import</string>
+		<string>database.write</string>
 		<string>network.query</string>
 		<string>command.shortcut</string>
 	</array>

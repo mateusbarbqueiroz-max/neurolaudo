@@ -25,6 +25,7 @@ enum HelpText {
 
         Em qualquer janela do IsiX, inclusive o MPR e a lista de exames: ⌃⌥ e a mesma letra.
         Na TC: 1 encéfalo, 2 AVC, 3 subdural, 4 osso, 5 angio-TC, 6 partes moles.
+        Do próprio IsiX: Option e a roda do mouse, corte grosso em MIP; na lista de exames, seta e Enter, próximo exame.
 
         Como medir com G. Desenhe com a ferramenta de comprimento do IsiX (tecla L):
           • uma ou duas linhas no maior corte: tamanho de lesão
