@@ -1,0 +1,36 @@
+//  NeuroLaudo — busca, no arquivo de uma imagem de cada série, os campos do cabeçalho que o IsiX não informa.
+
+import Foundation
+import IsiXPluginKit
+
+@MainActor enum HeaderReader {
+    /// Os cabeçalhos já lidos, por série. O de uma série não muda.
+    private static var known: [String: DicomHeader] = [:]
+
+    /// O cabeçalho da imagem do meio da série: a primeira às vezes é um localizador ou um relatório.
+    static func header(ofSeries uid: String, database: IsiXDatabase) -> DicomHeader? {
+        if let found = known[uid] { return found }
+        guard let images = try? database.images(inSeries: uid), !images.isEmpty,
+              let file = images[images.count / 2].file, let header = read(file) else { return nil }
+        if known.count > 2000 { known.removeAll() }
+        known[uid] = header
+        return header
+    }
+
+    /// Só o começo do arquivo: o cabeçalho vem antes da imagem.
+    static func read(_ file: URL) -> DicomHeader? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: DicomHeader.bytesNeeded) else { return nil }
+        return DicomHeader(bytes: [UInt8](data))
+    }
+
+    /// As séries de um exame, com o cabeçalho de cada uma.
+    static func series(inStudy study: String, database: IsiXDatabase) throws -> [SeriesInfo] {
+        try database.series(inStudy: study).map { item in
+            var info = SeriesInfo(item)
+            if info.imageCount > 0 { info.header = header(ofSeries: item.seriesInstanceUID, database: database) }
+            return info
+        }
+    }
+}
