@@ -242,10 +242,10 @@ estão disponíveis. Se há um mais recente no PACS, o aviso de N T e o painel d
 
 **Exame anterior no PACS.** O NeuroLaudo pergunta aos servidores da lista do IsiX (Passo 2) pelos exames do
 paciente: sozinho, quando o exame acabou de vir do PACS; nos outros casos, só quando você aperta U. Nada é
-trazido sem U, a não ser que você ligue a opção no painel. Um exame só conta como do mesmo paciente se tiver o mesmo número e também a mesma data de
-nascimento ou o mesmo nome, porque clínicas diferentes podem dar o mesmo número a pessoas diferentes. Quando o
-nome do exame serve para vários níveis (na tabela TUSS, "RM - Coluna cervical ou dorsal ou lombar"), o nível vem
-do nome das séries.
+trazido sem U, a não ser que você ligue a opção no painel. Um exame só conta como do mesmo paciente se tiver
+o mesmo número e também a mesma data de nascimento ou o mesmo nome, porque clínicas diferentes podem dar o
+mesmo número a pessoas diferentes. Quando o nome do exame serve para vários níveis (na tabela TUSS, "RM -
+Coluna cervical ou dorsal ou lombar"), o nível vem do nome das séries.
 
 ### Exame que chega pela rede
 
