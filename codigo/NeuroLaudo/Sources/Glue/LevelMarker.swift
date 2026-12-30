@@ -211,7 +211,7 @@ import IsiXPluginKit
         case .mouseUp:
             self.marking?.dragged = nil
             return marking.dragged != nil
-        case .keyDown:
+        default:
             return false
         }
     }
@@ -251,14 +251,12 @@ import IsiXPluginKit
 
     func viewerClosed(_ id: IsiXViewerID) { overlays.removeValue(forKey: id)?.invalidate() }
 
+    /// Uma janela de MPR abriu, mudou de plano ou vai fechar.
     func reconstructionChanged(_ event: IsiXMPREvent) {
-        switch event {
-        case .opened(let id), .planesChanged(let id):
-            guard !spines.isEmpty || marking != nil, reconstructions[id] == nil,
-                  let window = (try? context.mprWindows())?.first(where: { $0.id == id }) else { return }
-            if let place = place(of: window), needsLabels(place.study) { cover(window, in: place) }
-        case .willClose(let id):
+        if case .willClose(let id) = event {
             reconstructions.removeValue(forKey: id)?.overlays.forEach { $0.invalidate() }
+        } else if !spines.isEmpty || marking != nil {
+            coverReconstructions()
         }
     }
 
@@ -283,12 +281,14 @@ import IsiXPluginKit
         places = places.filter { $0.value.study != study || $0.value.reference != nil }
         let isNeeded = needsLabels(study)
         for viewer in viewers(of: study) { if isNeeded { cover(viewer) } else { viewerClosed(viewer.id) } }
-        if isNeeded {
-            for window in (try? context.mprWindows()) ?? [] where reconstructions[window.id] == nil {
-                if let place = place(of: window), place.study == study { cover(window, in: place) }
-            }
-        }
+        if isNeeded { coverReconstructions() }
         redraw(study)
+    }
+
+    private func coverReconstructions() {
+        for window in (try? context.mprWindows()) ?? [] where reconstructions[window.id] == nil {
+            if let place = place(of: window), needsLabels(place.study) { cover(window, in: place) }
+        }
     }
 
     private func redraw(_ study: String) {
