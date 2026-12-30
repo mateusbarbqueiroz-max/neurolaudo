@@ -81,6 +81,16 @@ final class SmartMeasureTests: XCTestCase {
         XCTAssertNil(MeasureGuess.of(line(90, 0), points: 1, plane: .sagittal), "longa demais para o forame magno")
         XCTAssertNil(MeasureGuess.of(line(5, 35), points: 1, plane: .sagittal), "de pé")
         XCTAssertEqual(MeasureGuess.of(line(150, 0), points: 1, plane: .axial), .midline)
+        // Em vez do ponto, uma segunda linha da ponta da tonsila até a primeira, em "T". Os diâmetros de uma lesão se cruzam.
+        func second(_ from: Double, _ to: Double) -> [Segment] {
+            line(35, 0) + [Segment(start: Vec3(x: 0, y: 20, z: 50 + from), end: Vec3(x: 0, y: 21, z: 50 + to))]
+        }
+        XCTAssertEqual(MeasureGuess.of(second(-7, 0.5), points: 0, plane: .sagittal), .tonsils)
+        XCTAssertEqual(MeasureGuess.of(second(-1, 6), points: 0, plane: .sagittal), .tonsils, "acima da linha")
+        XCTAssertEqual(MeasureGuess.of(second(-7, 0), points: 0, plane: .sagittal, isSpine: true), .tonsils)
+        XCTAssertEqual(MeasureGuess.of(second(-9, 9), points: 0, plane: .sagittal), .lesion)
+        XCTAssertEqual(MeasureGuess.of(second(-14, -7), points: 0, plane: .sagittal), .lesion, "longe da primeira")
+        XCTAssertEqual(MeasureGuess.of(second(-7, 0), points: 0, plane: .axial), .lesion)
         XCTAssertEqual(MeasureGuess.of(line(150, 0), points: 1, plane: nil), .midline)
     }
 

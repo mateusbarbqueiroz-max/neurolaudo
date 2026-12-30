@@ -84,7 +84,8 @@ import IsiXPluginKit
     /// Uma área com esta média (a imitação do kit não conta os pixels: devolve o que se diz aqui).
     func addArea(_ viewer: IsiXViewer, _ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double, mean: Double, deviation: Double = 8,
                  kind: IsiXROIKind = .oval, slice: Int = 20, selected: Bool = false) {
-        let roi = mark(viewer.stubGeometry, kind, "Oval", [(x0, y0), (x1, y1)], slice: slice, selected: selected)
+        let count = viewer.stubROIs.filter { $0.name.hasPrefix("Oval") }.count
+        let roi = mark(viewer.stubGeometry, kind, "Oval \(count + 1)", [(x0, y0), (x1, y1)], slice: slice, selected: selected)
         viewer.stubROIs.append(roi)
         viewer.stubStatistics[roi.id] = IsiXROIStatistics(stubMean: mean, deviation: deviation, area: 120)
     }

@@ -232,10 +232,11 @@ struct AreaResult: Equatable, Sendable {
         [0.001, 0.01, 1, 1000].first { (0.3...3).contains(median * $0) }
     }
 
-    /// Duas áreas são o mesmo lugar dos dois lados? Pelos centros delas e pelo meio da imagem, no corpo do paciente.
-    static func areMirrored(_ a: Vec3, _ b: Vec3, around middle: Vec3) -> Bool {
-        let gap = b - a
-        return abs((a.x + b.x) / 2 - middle.x) <= 25 && abs(gap.x) >= 15 && (gap.y * gap.y + gap.z * gap.z).squareRoot() <= 30
+    /// Quanto falta, em mm, para duas áreas serem o mesmo lugar dos dois lados, pelos centros delas e pelo meio da imagem no corpo do
+    /// paciente; `nil` se são lugares diferentes. A cabeça nunca está de todo centrada nem reta.
+    static func mirrorGap(_ a: Vec3, _ b: Vec3, around middle: Vec3) -> Double? {
+        let gap = b - a, offset = abs((a.x + b.x) / 2 - middle.x), across = (gap.y * gap.y + gap.z * gap.z).squareRoot()
+        return offset <= 25 && abs(gap.x) >= 15 && across <= 30 ? offset + across : nil
     }
 }
 

@@ -768,7 +768,8 @@ public struct IsiXInputKinds: OptionSet, Hashable, Sendable {
     public func rois(slice: Int? = nil, phase: Int? = nil) throws -> [IsiXROI] {
         try checkOpen()
         let wanted = slice ?? stubSeries.currentSlice
-        return stubROIs.filter { $0.slice == wanted }
+        // Como no IsiX: a última desenhada ou clicada vem primeiro.
+        return stubROIs.filter { $0.slice == wanted }.reversed()
     }
 
     public func addROI(_ draft: IsiXROIDraft) throws -> IsiXROI {

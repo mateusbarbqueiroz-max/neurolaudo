@@ -93,9 +93,7 @@ e testa cada servidor com um comando só; com a palavra `copiar`, deixa o IsiX i
 
 ## Ideias que ficaram para você escolher
 
-A primeira, os **ângulos por G** (caloso e Cobb), está pronta desde 29/12: guia, Passo 7, "As medidas". Não fiz as outras
-porque dependem da sua rotina ou mudam o laudo:
+Já prontas, todas pela tecla G (guia, Passo 7, "As medidas"): os **ângulos** caloso e de Cobb (29/12), a **descida das
+tonsilas** em relação à linha de McRae e a **densidade ou o ADC** de uma área, com o lado contralateral (30/12). Falta:
 
-1. **Descida das tonsilas** em relação à linha de McRae, com duas marcas.
-2. **ADC ou densidade média** de uma área desenhada, com o lado oposto para comparar.
-3. **Nível das vértebras** escrito no corte axial da coluna, a partir de uma marca no sagital.
+1. **Nível das vértebras** escrito no corte axial da coluna, a partir de uma marca no sagital.

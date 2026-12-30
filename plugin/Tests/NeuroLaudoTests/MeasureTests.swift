@@ -281,6 +281,29 @@ final class MeasureTests: XCTestCase {
         }
     }
 
+    /// Só com a ferramenta de comprimento: a segunda linha vai da ponta da tonsila até a primeira.
+    func testTonsilsWithTwoLines() throws {
+        try onMain { h in
+        let viewer = h.addSagittal()
+        h.addLine(viewer, 100, 150, 135, 150)
+        h.addLine(viewer, 118, 157, 118, 150.5)
+        for _ in 0..<2 {
+            press(h, "g", viewer)
+            XCTAssertEqual(try text(h, viewer), "Transição craniocervical: tonsilas cerebelares 7,0 mm abaixo da linha de McRae.")
+        }
+        XCTAssertEqual(viewer.stubROIs.map(\.name), ["Linha de McRae", "Tonsila cerebelar"])
+        }
+        // G entre uma linha e a outra: a primeira tinha virado lesão.
+        try onMain { h in
+        let viewer = h.addSagittal()
+        h.addLine(viewer, 100, 150, 135, 150)
+        press(h, "g", viewer)
+        h.addLine(viewer, 118, 157, 118, 150.5)
+        press(h, "g", viewer)
+        XCTAssertEqual(try text(h, viewer), "Transição craniocervical: tonsilas cerebelares 7,0 mm abaixo da linha de McRae.")
+        }
+    }
+
     func testTonsilsInTheMPRAndInTheWindowBeside() throws {
         try onMain { h in
         let sagittal = h.addSagittal(), axial = h.addViewer(series: "3d")

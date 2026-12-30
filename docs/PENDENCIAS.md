@@ -1,6 +1,6 @@
 # Pendências
 
-Atualizado em 29/12/2026.
+Atualizado em 30/12/2026.
 
 ## Situação do Mac
 
@@ -35,7 +35,7 @@ fora do servidor). O IsiX dele está em português.
 
 ### Frases novas, ainda não aprovadas
 
-Escritas pelo Claude em 28 e 29/12/2026 no estilo das máscaras. As de Evans, linha média, hematoma, ASPECTS, corpo caloso,
+Escritas pelo Claude entre 28 e 30/12/2026 no estilo das máscaras. As de Evans, linha média, hematoma, ASPECTS, corpo caloso,
 Scheltens, volumetria e lesões no FLAIR já tinham sido aprovadas; as do ângulo caloso e do Cobb, em 30/12/2026.
 
 | Frase | DF Star | Sabin |
@@ -45,6 +45,10 @@ Scheltens, volumetria e lesões no FLAIR já tinham sido aprovadas; as do ângul
 | Só a medida (fica copiada logo depois de medir) | 2,3 x 1,8 cm (1,9 x 1,5 cm em 10/01/2026) | igual |
 | Estenose carotídea | Artéria carótida interna esquerda: estenose entre 50-69% na bifurcação carotídea pelo critério NASCET. | Estenose entre 50-69% na bifurcação carotídea esquerda pelo critério NASCET. |
 | Suspeita de suboclusão | Artéria carótida interna esquerda: estenose acentuada na bifurcação carotídea, com menor luz de 1,0 mm e calibre distal de 3,0 mm, reduzido; porcentagem pelo critério NASCET não aplicável. | Artéria carótida interna esquerda com estenose acentuada na bifurcação carotídea, com … |
+| Tonsilas cerebelares | Transição craniocervical: tonsilas cerebelares 7,0 mm abaixo da linha de McRae. | Tonsilas cerebelares 7,0 mm abaixo da linha de McRae. |
+| Densidade de uma área (só fica copiada, para o meio da frase) | densidade média de 62 UH (35 UH no lado contralateral) | igual |
+| ADC de uma área (só fica copiado) | ADC médio de 0,45 x 10-3 mm²/s (0,80 no lado contralateral; razão de 0,56) | igual |
+| Outra sequência ou mapa de perfusão (só fica copiada) | razão de 1,84 em relação ao lado contralateral | igual |
 | Fazekas | Substância branca: focos hiperintensos em T2/FLAIR (Fazekas periventricular 1 e profunda 2). | Focos hiperintensos em T2/FLAIR na substância branca dos hemisférios cerebrais (Fazekas periventricular 1 e profunda 2). |
 | Fazekas 0 | Substância branca: sem alterações de sinal significativas (Fazekas 0). | Substância branca dos hemisférios cerebrais sem alterações de sinal significativas (Fazekas 0). |
 | Atrofia global | Redução volumétrica encefálica: leve (GCA 1). | Redução volumétrica encefálica leve (GCA 1). Com nota 0: Volume encefálico preservado (GCA 0). |

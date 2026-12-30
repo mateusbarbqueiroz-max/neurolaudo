@@ -241,33 +241,31 @@ struct Drawing {
                                                  value: Fmt.number(result.index, decimals: 2)))
     }
 
+    /// A linha de referência de uma distância e a marca do outro extremo: um ponto ou, sem ele, uma segunda linha, de que vale a ponta
+    /// mais longe da primeira. Entre todas as do corte, as linhas de outra medida só valem se não houver mais nada; com `isChosen`, são já as
+    /// desta. Um ponto novo vale mais que o antigo.
+    private static func lineAndTip(_ lines: [MeasuredLine], _ marks: [(roi: IsiXROI, point: Vec3)], names: Set<String>, isChosen: Bool)
+        -> (line: MeasuredLine, tip: (roi: IsiXROI, point: Vec3))? {
+        let own = lines.filter { isChosen || !MeasureCommand.isLabelled($0.roi.name) || names.contains($0.roi.name) }
+        let fresh = marks.filter { !MeasureCommand.isLabelled($0.roi.name) }
+        let all = own.isEmpty ? lines : own, points = fresh.isEmpty ? marks : fresh
+        guard let longest = all.max(by: { $0.segment.lengthMM < $1.segment.lengthMM }) else { return nil }
+        if points.count == 1 { return (longest, points[0]) }
+        guard points.isEmpty, all.count == 2, let other = all.first(where: { $0.roi.id != longest.roi.id }) else { return nil }
+        func distance(_ point: Vec3) -> Double { Geometry.pointToLine(point, through: longest.segment.start, and: longest.segment.end)?.distance ?? 0 }
+        let ends = other.segment
+        return (longest, (other.roi, distance(ends.start) >= distance(ends.end) ? ends.start : ends.end))
+    }
+
     // MARK: Desvio da linha média
 
-    /// Uma linha sobre a linha média ideal e um ponto no septo pelúcido. Sem
-    /// ponto, vale uma segunda linha: a mais longa é a linha média, e o septo é
-    /// a ponta da outra que fica mais longe dela.
-    static func midlineShift(_ given: [MeasuredLine], marks givenMarks: [(roi: IsiXROI, point: Vec3)], in viewer: IsiXViewer?) throws -> MeasureOutcome {
-        // As linhas de outra medida no mesmo corte só valem se não houver mais nada; um ponto novo vale mais que o antigo.
-        let own = given.filter { !MeasureCommand.isLabelled($0.roi.name) || midlineNames.contains($0.roi.name) }
-        let fresh = givenMarks.filter { !MeasureCommand.isLabelled($0.roi.name) }
-        let all = own.isEmpty ? given : own, marks = fresh.isEmpty ? givenMarks : fresh
-        guard let longest = all.max(by: { $0.segment.lengthMM < $1.segment.lengthMM }) else {
-            throw MeasureError.needsLineAndPoint
-        }
-        let septum: Vec3
-        if marks.count == 1 {
-            septum = marks[0].point
-            rename(marks[0].roi, to: "Septo pelúcido", in: viewer)
-        } else if marks.isEmpty, all.count == 2, let other = all.first(where: { $0.roi.id != longest.roi.id }) {
-            let d1 = Geometry.pointToLine(other.segment.start, through: longest.segment.start, and: longest.segment.end)?.distance ?? 0
-            let d2 = Geometry.pointToLine(other.segment.end, through: longest.segment.start, and: longest.segment.end)?.distance ?? 0
-            septum = d1 >= d2 ? other.segment.start : other.segment.end
-            rename(other.roi, to: "Septo pelúcido", in: viewer)
-        } else {
-            throw MeasureError.needsLineAndPoint
-        }
-        rename(longest.roi, to: "Linha média", in: viewer)
-        let result = try NeuroMeasures.midlineShift(midline: longest.segment, septum: septum)
+    /// Uma linha sobre a linha média ideal e um ponto no septo pelúcido (ou uma segunda linha, que sai dele).
+    static func midlineShift(_ lines: [MeasuredLine], marks: [(roi: IsiXROI, point: Vec3)], isChosen: Bool = false,
+                             in viewer: IsiXViewer?) throws -> MeasureOutcome {
+        guard let (midline, septum) = lineAndTip(lines, marks, names: midlineNames, isChosen: isChosen) else { throw MeasureError.needsLineAndPoint }
+        rename(midline.roi, to: "Linha média", in: viewer)
+        rename(septum.roi, to: "Septo pelúcido", in: viewer)
+        let result = try NeuroMeasures.midlineShift(midline: midline.segment, septum: septum.point)
         return MeasureOutcome(title: "Desvio da linha média", text: result.summary,
                               entry: ReportEntry(kind: .midline, sentence: result.summary, styled: ClinicPhrases.midline(result),
                                                  value: ClinicPhrases.midlineValue(result)))
@@ -277,10 +275,10 @@ struct Drawing {
 
     static let tonsilNames: Set<String> = ["Linha de McRae", "Tonsila cerebelar"]
 
-    /// A linha de McRae, do básion ao opístio, e um ponto na ponta da tonsila mais baixa. Um ponto novo vale mais que o já medido.
-    static func tonsils(_ lines: [MeasuredLine], marks: [(roi: IsiXROI, point: Vec3)], in viewer: IsiXViewer?) throws -> MeasureOutcome {
-        let own = lines.filter { tonsilNames.contains($0.roi.name) }, fresh = marks.filter { !MeasureCommand.isLabelled($0.roi.name) }
-        guard let line = own.first ?? lines.first, let tip = fresh.last ?? marks.first(where: { tonsilNames.contains($0.roi.name) }) else {
+    /// A linha de McRae, do básion ao opístio, e um ponto na ponta da tonsila mais baixa (ou uma segunda linha, que sai dela).
+    static func tonsils(_ lines: [MeasuredLine], marks: [(roi: IsiXROI, point: Vec3)], isChosen: Bool = false,
+                        in viewer: IsiXViewer?) throws -> MeasureOutcome {
+        guard let (line, tip) = lineAndTip(lines, marks, names: tonsilNames, isChosen: isChosen) else {
             throw PluginFailure("As tonsilas pedem a linha de McRae, do básion ao opístio, e um ponto na ponta da tonsila mais baixa, no sagital.")
         }
         let result = try NeuroMeasures.tonsils(mcRae: line.segment, tip: tip.point), styled = ClinicPhrases.tonsils(result)
@@ -296,12 +294,23 @@ struct Drawing {
 
     // MARK: Densidade, ADC ou sinal de uma área
 
-    /// Uma área ou, com a segunda do outro lado, a comparação. Só copia: o complemento não sabe de que é a área.
-    static func area(_ areas: [IsiXROI], in viewer: IsiXViewer) throws -> MeasureOutcome {
-        guard let first = areas.first else { throw MeasureError.degenerate }
-        let own = try viewer.statistics(of: first.id)
+    static let areaName = "Área medida", oppositeName = "Lado contralateral"
+    /// Esta área já foi medida? O nome, posto na primeira vez, diz.
+    static func isMeasured(_ area: IsiXROI) -> Bool { area.name == areaName || area.name == oppositeName }
+
+    /// A média de uma área e, se `others` tem uma no mesmo lugar do outro lado, a comparação. Só copia: o complemento não sabe de que é a
+    /// área. O nome guarda o papel de cada uma, porque o IsiX põe na frente da lista a marca em que se clica.
+    static func area(_ chosen: IsiXROI, among others: [IsiXROI], geometry: IsiXImageGeometry, in viewer: IsiXViewer) throws -> MeasureOutcome {
+        var pair = [chosen], best = Double.infinity
+        for other in others where other.id != chosen.id {
+            guard let gap = mirrorGap(chosen, other, geometry), gap < best else { continue }
+            best = gap
+            pair = isMeasured(other, before: chosen, in: others) ? [other, chosen] : [chosen, other]
+        }
+        let own = try viewer.statistics(of: pair[0].id)
         let result = AreaResult(quantity: try quantity(of: viewer), mean: own.mean,
-                                opposite: try areas.count == 2 ? viewer.statistics(of: areas[1].id).mean : nil)
+                                opposite: try pair.count == 2 ? viewer.statistics(of: pair[1].id).mean : nil)
+        for (roi, name) in zip(pair, [areaName, oppositeName]) { rename(roi, to: name, in: viewer) }
         var text = result.summary.prefix(1).uppercased() + result.summary.dropFirst()
         var details = ""
         if case .density = result.quantity { details = "Desvio padrão: \(Int(own.standardDeviation.rounded())) UH. " }
@@ -321,15 +330,29 @@ struct Drawing {
         return .adc(scale: values.isEmpty ? nil : AreaResult.adcScale(median: Double(values[values.count / 2])))
     }
 
-    /// Estas duas áreas do corte são o mesmo lugar dos dois lados?
-    static func areMirrored(_ a: IsiXROI, _ b: IsiXROI, _ geometry: IsiXImageGeometry) -> Bool {
+    /// Das duas, a da lesão é a que já tem esse nome ou, sem nome nosso, a primeira desenhada: a de número menor ("Oval 1") ou a que o
+    /// IsiX põe depois na lista.
+    private static func isMeasured(_ a: IsiXROI, before b: IsiXROI, in list: [IsiXROI]) -> Bool {
+        func turn(_ roi: IsiXROI) -> Int {
+            if roi.name == areaName { return 0 }
+            if roi.name == oppositeName { return Int.max }
+            let last = roi.name.split(separator: " ").last.map(String.init) ?? ""
+            return Int(last) ?? Int.max - 1
+        }
+        let first = turn(a), second = turn(b)
+        if first != second { return first < second }
+        let one = list.firstIndex { $0.id == a.id } ?? 0, other = list.firstIndex { $0.id == b.id } ?? 0
+        return one > other
+    }
+
+    private static func mirrorGap(_ a: IsiXROI, _ b: IsiXROI, _ geometry: IsiXImageGeometry) -> Double? {
         func center(_ roi: IsiXROI) -> Vec3? {
             let ends = endpoints(of: roi, geometry: geometry)
             return ends.isEmpty ? nil : ends.reduce(Vec3(x: 0, y: 0, z: 0), +) * (1 / Double(ends.count))
         }
-        guard let one = center(a), let other = center(b) else { return false }
+        guard let one = center(a), let other = center(b) else { return nil }
         let middle = IsiXPixelPoint(x: Double(geometry.columns) / 2, y: Double(geometry.rows) / 2)
-        return AreaResult.areMirrored(one, other, around: Vec3(geometry.patientPoint(of: middle)))
+        return AreaResult.mirrorGap(one, other, around: Vec3(geometry.patientPoint(of: middle)))
     }
 
     // MARK: Volume de hematoma (A × B × C × 0,52)

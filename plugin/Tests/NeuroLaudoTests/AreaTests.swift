@@ -62,6 +62,45 @@ final class AreaTests: XCTestCase {
         h.addArea(viewer, 440, 101, 452, 113, mean: 35)
         press(h, "g", viewer)
         XCTAssertEqual(h.presenter.copied.last, "densidade média de 62 UH (35 UH no lado contralateral)")
+        XCTAssertEqual(viewer.stubROIs.map(\.name), ["Área medida", "Lado contralateral"])
+        }
+    }
+
+    /// O IsiX põe na frente da lista a marca que se clica: cada área guarda o seu papel no nome.
+    func testClickingAnAreaDoesNotSwapTheSides() throws {
+        try onMain { h in
+        let viewer = h.addViewer()
+        h.addArea(viewer, 60, 100, 72, 112, mean: 62)
+        h.addArea(viewer, 440, 101, 452, 113, mean: 35, selected: true)
+        viewer.stubROIs.reverse()   // clicou na primeira antes do G
+        for _ in 0..<2 {
+            press(h, "g", viewer)
+            XCTAssertEqual(h.presenter.copied.last, "densidade média de 62 UH (35 UH no lado contralateral)")
+            viewer.stubROIs.reverse()
+        }
+        // A do outro lado apagada e refeita continua sendo a do outro lado.
+        viewer.stubROIs.removeAll { $0.name == "Lado contralateral" }
+        h.addArea(viewer, 442, 101, 454, 113, mean: 33, selected: true)
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "densidade média de 62 UH (33 UH no lado contralateral)")
+        }
+    }
+
+    /// Duas lesões no corte, cada uma com a sua área do outro lado.
+    func testEachAreaIsComparedWithTheOneAcrossFromIt() throws {
+        try onMain { h in
+        let viewer = h.addViewer()
+        h.addArea(viewer, 60, 100, 72, 112, mean: 62)
+        h.addArea(viewer, 440, 100, 452, 112, mean: 35, selected: true)
+        press(h, "g", viewer)
+        for i in viewer.stubROIs.indices { viewer.stubROIs[i].isSelected = false }
+        h.addArea(viewer, 80, 180, 92, 192, mean: 50, selected: true)
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "densidade média de 50 UH")
+        viewer.stubROIs[2].isSelected = false
+        h.addArea(viewer, 420, 180, 432, 192, mean: 30, selected: true)
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "densidade média de 50 UH (30 UH no lado contralateral)")
         }
     }
 
@@ -121,18 +160,41 @@ final class AreaTests: XCTestCase {
         }
     }
 
-    /// Com linhas por medir no mesmo corte, elas vêm primeiro; o G seguinte mede a área, que continua selecionada.
-    func testLinesComeBeforeTheArea() throws {
+    /// Uma linha e uma área por medir no mesmo corte: primeiro a última desenhada, que o IsiX deixa selecionada, e no G seguinte a outra.
+    func testLineAndAreaOnTheSameSlice() throws {
         try onMain { h in
         let viewer = h.addViewer()
         h.addLine(viewer, 60, 100, 90, 100)
         h.addArea(viewer, 60, 100, 72, 112, mean: 62, selected: true)
+        for expected in ["densidade média de 62 UH", "3,0 cm", "densidade média de 62 UH"] {
+            press(h, "g", viewer)
+            XCTAssertEqual(h.presenter.copied.last, expected)
+        }
+        // Sem a área selecionada, G refaz a lesão.
+        for index in viewer.stubROIs.indices { viewer.stubROIs[index].isSelected = false }
         press(h, "g", viewer)
         XCTAssertEqual(h.presenter.copied.last, "3,0 cm")
+        }
+        try onMain { h in
+        let viewer = h.addViewer()
+        h.addArea(viewer, 60, 100, 72, 112, mean: 62)
+        h.addLine(viewer, 60, 100, 90, 100)
+        for expected in ["3,0 cm", "densidade média de 62 UH", "3,0 cm"] {
+            press(h, "g", viewer)
+            XCTAssertEqual(h.presenter.copied.last, expected, "a linha por último")
+        }
+        }
+    }
+
+    /// Uma área nova vale mais que a lesão já medida ao lado, mesmo sem estar selecionada.
+    func testNewAreaBesideAKnownLesion() throws {
+        try onMain { h in
+        let viewer = h.addViewer()
+        h.addLine(viewer, 60, 100, 90, 100)
+        press(h, "g", viewer)
+        h.addArea(viewer, 60, 100, 72, 112, mean: 62)
         press(h, "g", viewer)
         XCTAssertEqual(h.presenter.copied.last, "densidade média de 62 UH")
-        // Sem a área selecionada, G refaz a lesão.
-        viewer.stubROIs[1].isSelected = false
         press(h, "g", viewer)
         XCTAssertEqual(h.presenter.copied.last, "3,0 cm")
         }
@@ -157,6 +219,18 @@ final class AreaTests: XCTestCase {
         ]))]
         h.desk.isReconstructionInFront = true
         XCTAssertTrue(try h.problem(NeuroLaudoPlugin.Command.measure).contains("aparece na própria marca"))
+        }
+        // Com uma linha por medir no mesmo plano, a linha: a área não impede.
+        try onMain { h in
+        let viewer = h.addViewer()
+        h.context.stubMPRWindows = [IsiXMPRWindow(stubSnapshot: IsiXMPRSnapshot(stubSource: viewer.id, planes: [
+            IsiXMPRPlane(stubIndex: 0, geometry: viewer.stubGeometry,
+                         measurements: [h.mark(viewer.stubGeometry, .oval, "Oval", [(60, 100), (72, 112)], selected: true),
+                                        h.mark(viewer.stubGeometry, .line, "Medição", [(60, 100), (90, 100)])]),
+        ]))]
+        h.desk.isReconstructionInFront = true
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "3,0 cm")
         }
     }
 }

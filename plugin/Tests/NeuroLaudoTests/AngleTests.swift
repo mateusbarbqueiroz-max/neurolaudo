@@ -315,10 +315,10 @@ final class AngleTests: XCTestCase {
         press(h, "g", viewer)
         XCTAssertEqual(h.presenter.copied.last, "3,1 cm")
         press(h, "g", viewer)
-        XCTAssertEqual(h.presenter.copied.last, "2,3 cm", "sem seleção, a primeira")
-        viewer.stubROIs[1].isSelected = true
+        XCTAssertEqual(h.presenter.copied.last, "3,1 cm", "sem seleção, a última desenhada")
+        viewer.stubROIs[0].isSelected = true
         press(h, "g", viewer)
-        XCTAssertEqual(h.presenter.copied.last, "3,1 cm")
+        XCTAssertEqual(h.presenter.copied.last, "2,3 cm")
         }
     }
 
@@ -381,6 +381,9 @@ final class AngleTests: XCTestCase {
         XCTAssertEqual(h.presenter.copied.last, "2,3 cm")
         press(h, "ni", viewer)
         XCTAssertTrue(try XCTUnwrap(h.presenter.copied.last).contains("índice de Evans de 0,35"))
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "2,3 cm", "sem seleção, a última desenhada")
+        viewer.stubROIs[0].isSelected = true
         press(h, "g", viewer)
         XCTAssertTrue(try XCTUnwrap(h.presenter.copied.last).contains("índice de Evans de 0,35"))
         }

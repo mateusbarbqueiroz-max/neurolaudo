@@ -126,7 +126,7 @@ import IsiXPluginKit
         let square = try viewer.addROI(IsiXROIDraft(kind: .rectangle, points: corners, name: "autoteste"))
         created.append(square.id)
         let counted = try mean(of: viewer.image(), from: corners[0], to: corners[1]), given = try viewer.statistics(of: square.id)
-        let area = try ViewerMeasures.area([square], in: viewer)
+        let area = try ViewerMeasures.area(square, among: [], geometry: geometry, in: viewer)
         checks.append(Check(name: "área", passed: near(given.mean, counted ?? .nan, tolerance: max(1, given.standardDeviation / 5)),
                             detail: "\(area.text.replacingOccurrences(of: "\n", with: " ")) Contada aqui: \(text(counted))"))
         clear()
