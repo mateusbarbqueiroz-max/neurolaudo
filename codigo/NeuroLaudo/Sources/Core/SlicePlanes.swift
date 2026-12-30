@@ -19,10 +19,13 @@ struct SlicePlanes: Equatable, Sendable {
     /// O corte no mesmo lugar que um de outra série do exame, que passa por `point` com a normal `normal`. `nil` se nenhum passa perto.
     func slice(through point: Vec3, like normal: Vec3) -> Int? {
         let near = centers.indices.map { (slice: $0, tilt: Self.tilt(normals[$0], normal), distance: abs((point - centers[$0]).dot(normals[$0]))) }
-            .filter { $0.tilt < 45 && $0.distance <= 10 }
+            .filter { $0.tilt < Self.sameWay && $0.distance <= 10 }
         // Atrás, os blocos de dois discos vizinhos se cruzam: dois graus de diferença pesam como um milímetro.
         return near.min { $0.distance + $0.tilt / 2 < $1.distance + $1.tilt / 2 }?.slice
     }
+
+    /// Até este ângulo, em graus, dois cortes são do mesmo plano: axial com axial, mesmo inclinados.
+    static let sameWay = 45.0
 
     /// O ângulo entre dois cortes, em graus.
     static func tilt(_ a: Vec3, _ b: Vec3) -> Double { acos(min(1, abs(a.dot(b)))) * 180 / .pi }

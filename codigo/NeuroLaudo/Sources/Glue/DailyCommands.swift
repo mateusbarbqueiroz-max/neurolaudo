@@ -970,9 +970,9 @@ extension NeuroLaudoPlugin {
         case .viewerWillClose(let id):
             // O IsiX ainda lista a janela por um instante depois deste aviso.
             closingViewers.insert(id)
+            keeper?.closed(id)
             if let study = memory.close(id, at: now()) { left(study) }
             levels?.viewerClosed(id)
-            keeper?.closed(id)
         case .sliceChanged(let id, let position):
             memory.moved(to: position.slice, in: id)
             followBlocks(id, at: position.slice)
@@ -1035,6 +1035,7 @@ extension NeuroLaudoPlugin {
         }
         if toolStudy == study { closeTools() }
         levels?.left(study)
+        keeper?.left(study)
         autoOpen?.studyClosed(study)
         // Aberto de novo, o exame é arrumado de novo, e as sagitais voltam a começar no meio.
         arrangedStudies.remove(study)

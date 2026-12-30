@@ -1,7 +1,8 @@
-//  NeuroLaudo — a série nova de uma janela abre no lugar do paciente em que a anterior estava.
+//  NeuroLaudo — a série que entra em uma janela abre onde se estava naquele plano do paciente.
 //
-//  Ao trocar a série de uma janela, o IsiX escolhe o corte pela posição que guardou no banco de dados, e ela só serve para cortes
-//  paralelos: na lombar com o axial em blocos, um por disco, trocar o T2 pelo T1 mudava de disco.
+//  O IsiX escolhe o corte pela posição guardada no banco de dados, que só serve para cortes paralelos: na lombar com o axial em blocos,
+//  um por disco, trocar o T2 pelo T1 mudava de disco. E um axial aberto na janela de um sagital começava do primeiro corte e levava os
+//  outros axiais junto.
 
 import Foundation
 import IsiXPluginKit
@@ -39,64 +40,116 @@ extension SlicePlanes {
         }
     }
 
+    /// Onde se esteve, e em que série.
+    private struct Mark {
+        var series: String
+        var spot: Spot
+    }
+
     private struct Window {
         var place: SeriesPlace
         var slice: Int
         var spot: Spot
         /// O último aviso levou a janela de um salto ao primeiro corte: onde ela estava. É assim que o IsiX começa a trocar a série.
         var before: Spot?
-        /// Desde quando a série está sendo trocada: os avisos já não são da anterior.
-        var changingSince: Date?
+        /// Cresce a cada mudança de corte: a maior é a da janela em que se mexeu por último.
+        var turn: Int
     }
 
     /// Uma troca que passa disto não se completou: as outras janelas não ficam à espera dela.
     private static let changeSeconds: TimeInterval = 10
 
     private var windows: [IsiXViewerID: Window] = [:]
+    /// As janelas que estão abrindo ou trocando de série, e desde quando.
+    private var changing: [IsiXViewerID: Date] = [:]
+    /// Por exame, o último lugar em cada plano, do mais recente ao mais antigo, das séries que saíram da tela.
+    private var trail: [String: [Mark]] = [:]
+    private var turn = 0
+
+    private let viewer: @MainActor (IsiXViewerID) -> IsiXViewer?
     private let place: @MainActor (IsiXViewer) -> SeriesPlace?
     /// O sistema de coordenadas de uma série (0020,0052).
     var frame: @MainActor (_ series: String) -> String?
     private let now: @MainActor () -> Date
 
-    init(place: @escaping @MainActor (IsiXViewer) -> SeriesPlace?, frame: @escaping @MainActor (_ series: String) -> String?,
-         now: @escaping @MainActor () -> Date) {
+    init(viewer: @escaping @MainActor (IsiXViewerID) -> IsiXViewer?, place: @escaping @MainActor (IsiXViewer) -> SeriesPlace?,
+         frame: @escaping @MainActor (_ series: String) -> String?, now: @escaping @MainActor () -> Date) {
+        self.viewer = viewer
         self.place = place
         self.frame = frame
         self.now = now
     }
 
-    func closed(_ id: IsiXViewerID) { windows[id] = nil }
+    private var isChanging: Bool {
+        let time = now()
+        return changing.values.contains { time.timeIntervalSince($0) < Self.changeSeconds }
+    }
+
+    func closed(_ id: IsiXViewerID) {
+        changing[id] = nil
+        if let window = windows.removeValue(forKey: id) { remember(window.spot, of: window.place) }
+    }
+
+    /// O exame saiu da tela.
+    func left(_ study: String) { trail[study] = nil }
 
     /// Uma janela mudou de corte. Vem a cada passo da roda do mouse: só lê a posição desse corte.
     func moved(_ viewer: IsiXViewer, to slice: Int) {
-        guard let window = windows[viewer.id], window.changingSince == nil else { return }
-        let time = now()
-        guard place(viewer) == window.place else {
-            windows[viewer.id]?.changingSince = time
+        guard changing[viewer.id] == nil else { return }
+        guard let window = windows[viewer.id], place(viewer) == window.place else {
+            changing[viewer.id] = now()
             return
         }
-        // Uma janela que troca de série arrasta as outras para o corte em que abriu, e ele ainda pode estar errado.
-        let isDragged = windows.values.contains { $0.changingSince.map { time.timeIntervalSince($0) < Self.changeSeconds } ?? false }
-        guard !isDragged, let spot = Spot(viewer, slice) else { return }
+        // Uma janela que abre leva as outras ao corte que o IsiX escolheu, e ele ainda pode estar errado.
+        guard !isChanging, let spot = Spot(viewer, slice) else { return }
+        turn += 1
         // Antes do salto, o IsiX avisa de novo do corte em que está: quem rolou até o primeiro corte fica nele.
-        windows[viewer.id] = Window(place: window.place, slice: slice, spot: spot, before: slice == 0 && window.slice > 0 ? window.spot : nil)
+        windows[viewer.id] = Window(place: window.place, slice: slice, spot: spot, before: slice == 0 && window.slice > 0 ? window.spot : nil, turn: turn)
     }
 
-    /// Uma janela carregou uma série. Verdadeiro se ela ficou no lugar do paciente em que a anterior estava. `isPlaced`: o corte dela já
-    /// foi escolhido.
+    /// Uma janela carregou uma série. Verdadeiro se ela ficou onde se estava naquele plano. `isPlaced`: o corte dela já foi escolhido.
     func opened(_ viewer: IsiXViewer, _ new: SeriesPlace, isPlaced: Bool = false) -> Bool {
-        let old = windows[viewer.id]
-        windows[viewer.id] = nil
-        guard let slice = try? viewer.currentPosition().slice, let spot = Spot(viewer, slice) else { return false }
-        windows[viewer.id] = Window(place: new, slice: slice, spot: spot)
-        guard !isPlaced, let old, old.place != new, old.place.study == new.study, frame(old.place.series) == frame(new.series) else { return false }
-        let wanted = old.before ?? old.spot
-        if spot.shows(wanted) { return true }
-        guard let target = SlicePlanes(of: viewer)?.slice(through: wanted.center, like: wanted.normal) else { return false }
-        if target != slice, (try? viewer.setCurrentSlice(target)) != nil, let there = Spot(viewer, target) {
-            windows[viewer.id] = Window(place: new, slice: target, spot: there)
-            PluginLog.note("série trocada no mesmo lugar: corte \(target + 1), e não \(slice + 1)")
+        let start = Date()
+        defer { PluginLog.note("DIAG abriu \((try? viewer.series().seriesDescription) ?? "?") de \((try? viewer.series().sliceCount) ?? 0) cortes no \(((try? viewer.currentPosition().slice) ?? -9) + 1), \(Int(Date().timeIntervalSince(start) * 1000)) ms") }
+        let old = windows.removeValue(forKey: viewer.id)
+        changing[viewer.id] = nil
+        let others = windows.filter { $0.value.place.study == new.study }.sorted { $0.value.turn > $1.value.turn }.map { id, window in
+            Mark(series: window.place.series, spot: (changing[id] == nil ? nil : window.before) ?? window.spot)
         }
-        return true
+        guard let slice = try? viewer.currentPosition().slice, let spot = Spot(viewer, slice) else { return false }
+        windows[viewer.id] = Window(place: new, slice: slice, spot: spot, turn: turn)
+        defer { refresh() }
+        guard old?.place != new else { return false }
+        if let old { remember(old.before ?? old.spot, of: old.place) }
+        guard !isPlaced else { return false }
+
+        var wanted = others + (trail[new.study] ?? [])
+        if let old, old.place.study == new.study { wanted.insert(Mark(series: old.place.series, spot: old.before ?? old.spot), at: 0) }
+        var planes: SlicePlanes?
+        for mark in wanted where frame(mark.series) == frame(new.series) {
+            if spot.shows(mark.spot) { return true }
+            planes = planes ?? SlicePlanes(of: viewer)
+            guard let target = planes?.slice(through: mark.spot.center, like: mark.spot.normal) else { continue }
+            if target != slice, (try? viewer.setCurrentSlice(target)) != nil {
+                PluginLog.note("série aberta no mesmo lugar: corte \(target + 1), e não \(slice + 1)")
+            }
+            return true
+        }
+        return false
+    }
+
+    private func remember(_ spot: Spot, of place: SeriesPlace) {
+        let kept = (trail[place.study] ?? []).filter { SlicePlanes.tilt($0.spot.normal, spot.normal) >= SlicePlanes.sameWay || frame($0.series) != frame(place.series) }
+        trail[place.study] = [Mark(series: place.series, spot: spot)] + kept.prefix(5)
+    }
+
+    /// Terminada a última troca, cada janela está onde vai ficar.
+    private func refresh() {
+        guard !isChanging else { return }
+        for (id, window) in windows {
+            guard let viewer = viewer(id), place(viewer) == window.place, let slice = try? viewer.currentPosition().slice, slice != window.slice,
+                  let spot = Spot(viewer, slice) else { continue }
+            windows[id] = Window(place: window.place, slice: slice, spot: spot, turn: window.turn)
+        }
     }
 }
