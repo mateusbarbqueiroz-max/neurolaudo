@@ -401,7 +401,6 @@ import AppKit
     }
 
     func swap(_ place: SeriesPlace, to series: String) -> Bool {
-        releaseKeys()
         guard let window = shown.first(where: { $0.place == place })?.window else { return false }
         return load(series, into: window)
     }
@@ -409,6 +408,7 @@ import AppKit
     /// Abre outra série do mesmo exame nesta janela, como a miniatura do IsiX faz.
     @discardableResult
     private func load(_ uid: String, into window: NSWindow) -> Bool {
+        releaseKeys()
         let selector = NSSelectorFromString("loadSeries:::keyImagesOnly:")
         guard let controller = window.windowController, let series = Self.series(uid, beside: controller),
               let browser = Self.browser, browser.responds(to: selector), let method = browser.method(for: selector) else { return false }

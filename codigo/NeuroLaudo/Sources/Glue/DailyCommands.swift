@@ -644,6 +644,8 @@ extension NeuroLaudoPlugin {
 
     private func endPair(_ pair: ShownPair) {
         levelTask?.cancel()
+        let slices = [pair.viewer, pair.priorViewer].compactMap { try? context?.viewer(withID: $0)?.currentPosition().slice }
+        if slices.count == 2 { PluginLog.note("comparação encerrada nos cortes \(slices[0] + 1) e \(slices[1] + 1)") }
         pairShown = nil
         let study = pair.current.study, rest = memory.takeRest(of: study)
         if let rest { _ = bring(rest, of: study) }
@@ -972,6 +974,7 @@ extension NeuroLaudoPlugin {
             levels?.viewerClosed(id)
         case .sliceChanged(let id, let position):
             memory.moved(to: position.slice, in: id)
+            PluginLog.note("DIAG corte \(position.slice + 1) \(String(describing: id).suffix(12)) \((try? context?.viewer(withID: id)?.series().seriesDescription) ?? "?")")
             followBlocks(id, at: position.slice)
             // Quem rola uma série está nela; as outras janelas do exame rolam junto e também avisam.
             if now().timeIntervalSince(frontCheckedAt) >= Self.frontCheckSeconds {
@@ -990,6 +993,7 @@ extension NeuroLaudoPlugin {
     private func viewerOpened(_ id: IsiXViewerID) {
         guard let viewer = try? context?.viewer(withID: id), let place = place(of: viewer) else { return }
         closingViewers.remove(id)
+        PluginLog.note("DIAG abriu \(String(describing: id).suffix(12)) \((try? viewer.series().seriesDescription) ?? "?") no \(((try? viewer.currentPosition().slice) ?? -9) + 1)")
         levels?.viewerOpened(viewer)
         tracker.saw(series: place.series, study: place.study)
         let slice = returning.removeValue(forKey: place)
