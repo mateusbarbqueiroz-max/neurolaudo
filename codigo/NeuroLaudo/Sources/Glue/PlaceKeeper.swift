@@ -49,6 +49,7 @@ extension SlicePlanes {
     private struct Window {
         var place: SeriesPlace
         var slice: Int
+        /// Onde se está. Até alguém rolar, é o lugar que a janela recebeu ao abrir, e não o do corte mais próximo que a série tem.
         var spot: Spot
         /// O último aviso levou a janela de um salto ao primeiro corte: onde ela estava. É assim que o IsiX começa a trocar a série.
         var before: Spot?
@@ -129,17 +130,16 @@ extension SlicePlanes {
         // Uma janela que abre leva as outras ao corte que o IsiX escolheu, e ele ainda pode estar errado.
         guard !isChanging, let spot = Spot(viewer, slice) else { return }
         turn += 1
-        PluginLog.note("DIAG anotou \(slice + 1) \(String(describing: viewer.id).suffix(4))")
         // Antes do salto, o IsiX avisa de novo do corte em que está: quem rolou até o primeiro corte fica nele.
         window.before = slice == 0 && window.slice > 0 ? window.spot : nil
-        (window.slice, window.spot, window.turn) = (slice, spot, turn)
+        if slice != window.slice { (window.slice, window.spot) = (slice, spot) }
+        window.turn = turn
         windows[viewer.id] = window
     }
 
     /// Uma janela carregou uma série. Verdadeiro se ela ficou onde se estava naquele plano. `isPlaced`: o corte dela já foi escolhido.
     func opened(_ viewer: IsiXViewer, _ new: SeriesPlace, isPlaced: Bool = false) -> Bool {
         let old = windows.removeValue(forKey: viewer.id)
-        PluginLog.note("DIAG abriu \(String(describing: viewer.id).suffix(4)) \((try? viewer.series().seriesDescription) ?? "?") no \(((try? viewer.currentPosition().slice) ?? -9) + 1), antes \(old.map { "\($0.slice + 1) x \(Int($0.spot.center.x * 10)) salto \($0.before.map { "\(Int($0.center.x * 10))" } ?? "não") espalhada \($0.isScattered)" } ?? "nada"), posto \(isPlaced), trilha \((trail[new.study] ?? []).map { "\(Int($0.spot.center.x * 10))/\(Int($0.spot.center.z * 10))" })")
         changing[viewer.id] = nil
         let others = windows.filter { $0.value.place.study == new.study && !$0.value.isScattered }.sorted { $0.value.turn > $1.value.turn }.map { id, window in
             Mark(series: window.place.series, spot: (changing[id] == nil ? nil : window.before) ?? window.spot)
@@ -154,13 +154,15 @@ extension SlicePlanes {
         if let old, old.place.study == new.study, !old.isScattered { wanted.insert(Mark(series: old.place.series, spot: old.before ?? old.spot), at: 0) }
         var planes: SlicePlanes?
         for mark in wanted where frame(mark.series) == frame(new.series) {
-            if here.spot.shows(mark.spot) { return true }
-            planes = planes ?? SlicePlanes(of: viewer)
-            guard let target = planes?.slice(through: mark.spot.center, like: mark.spot.normal) else { continue }
-            if target != here.slice, (try? viewer.setCurrentSlice(target)) != nil {
-                register(viewer, new)
-                PluginLog.note("série aberta no mesmo lugar: corte \(target + 1), e não \(here.slice + 1)")
+            if !here.spot.shows(mark.spot) {
+                planes = planes ?? SlicePlanes(of: viewer)
+                guard let target = planes?.slice(through: mark.spot.center, like: mark.spot.normal) else { continue }
+                if target != here.slice, (try? viewer.setCurrentSlice(target)) != nil {
+                    register(viewer, new)
+                    PluginLog.note("série aberta no mesmo lugar: corte \(target + 1), e não \(here.slice + 1)")
+                }
             }
+            windows[viewer.id]?.spot = mark.spot
             return true
         }
         return false
