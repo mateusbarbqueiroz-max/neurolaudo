@@ -87,7 +87,7 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
   imagem, que não serve quando cada bloco do axial tem a sua inclinação: do T2 no corte 14 ia ao T1 no 12, em outro disco. Um axial
   aberto na janela de um sagital começava do primeiro corte e, desde que T1 e T2 rolam juntos entre os blocos, levava os outros axiais
   com ele. Agora vale, nesta ordem: o lugar da própria janela, o das outras janelas do exame, o último visto naquele plano. Só entre
-  séries com o mesmo sistema de coordenadas; MIP que gira e localizador em três planos ficam de fora. Conferido em Linux (12 testes) e
+  séries com o mesmo sistema de coordenadas; topograma, MIP que gira e localizador em três planos ficam de fora. Conferido em Linux (13 testes) e
   à mão no IsiX 6.2.2 (30/12, Mac Intel do GitHub), na lombar sintética com blocos inclinados: nos dez cortes testados a série nova
   abriu no mesmo corte (sem o complemento, oito iam para outro), do sagital ao axial e de volta, e com ⌘→ e ⌘←. Em uma RM de tamanho
   real, leva 1 ms por janela. Falta o uso em exame real.

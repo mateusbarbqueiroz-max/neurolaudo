@@ -107,10 +107,11 @@ extension SlicePlanes {
         }
     }
 
-    /// Um MIP que gira em torno de um ponto, ou um localizador em três planos. Os blocos de uma lombar diferem bem menos que 60 graus.
+    /// A radiografia digital da TC, um MIP que gira em torno de um ponto ou um localizador em três planos. Os blocos de uma lombar diferem
+    /// bem menos que 60 graus.
     private static func isScattered(_ viewer: IsiXViewer) -> Bool {
-        guard let count = try? viewer.series().sliceCount, count > 2, let first = Spot(viewer, 0) else { return false }
-        return [count / 4, count / 2, count - 1].contains { index in
+        guard let count = try? viewer.series().sliceCount, let first = Spot(viewer, 0) else { return false }
+        return count < 3 || [count / 4, count / 2, count - 1].contains { index in
             guard let other = Spot(viewer, index) else { return false }
             let tilt = SlicePlanes.tilt(other.normal, first.normal)
             return tilt > 60 || tilt > 1 && (other.center - first.center).length < 5

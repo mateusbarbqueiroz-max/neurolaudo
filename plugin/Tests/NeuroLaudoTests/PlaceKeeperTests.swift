@@ -224,6 +224,17 @@ final class PlaceKeeperTests: XCTestCase {
         }
     }
 
+    /// A radiografia digital da TC, de frente e de perfil, está no plano do meio, e não onde se lia.
+    func testScoutIsNotAPlace() throws {
+        try onMain {
+            let back = Vec3(x: 0, y: 1, z: 0), down = Vec3(x: 0, y: 0, z: -1), scout = try Self.slices([(Vec3(x: 10, y: 0, z: 0), back, down)])
+            let screen = try Screen(), sagittal = try Self.sagittal(), window = try screen.open("sag-moles", sagittal)
+            try screen.scroll(window, to: 7)
+            XCTAssertEqual(try screen.swap(window, to: "topograma", scout, choice: 0), 0)
+            XCTAssertEqual(try screen.swap(window, to: "sag-osso", sagittal, choice: 13), 7)
+        }
+    }
+
     /// Uma série de cortes mais espaçados não tem o mesmo corte, só um perto. Ao voltar dela sem rolar, o lugar é o de antes.
     func testCoarseSeriesDoesNotShiftThePlace() throws {
         try onMain {
