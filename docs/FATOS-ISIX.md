@@ -431,3 +431,21 @@ Lido no código e visto no servidor Mac, com o mouse:
 - O complemento não pode mudar o nome das marcas do MPR, mas cada uma tem um identificador fixo: ele guarda o nome que deu e não mede
   a mesma marca duas vezes. A janela de MPR não aparece no kit como "a da frente"; `AppKitDesk` olha a ordem das janelas.
 - Com o painel fixo aberto, a barra de ferramentas encolhe e os botões mudam de lugar (atenção nos testes com o mouse).
+
+## Áreas, pontos e rótulos (30/12/2026, IsiX 6.2.2 em português)
+
+Lido no código e visto no servidor Mac, com o mouse:
+
+- **Teclas das ferramentas, de fábrica:** L comprimento, A ângulo, E oval, P ponto, C polígono fechado, O polígono aberto, D lápis,
+  T texto, Q seta, S seletor, R repulsor, B pincel; W janela, M mover, Z zoom, I girar; Y a cruz do MPR; V e H espelham; 0 a 9 e ~ são
+  as janelas.
+- **A oval cresce do centro para fora:** o clique é o centro, e o arraste leva o canto.
+- **A ordem das marcas muda.** `rois()` traz na frente a última desenhada **ou a última em que se clicou**; as criadas pelo kit
+  (`addROI`) vão para o fim. O número do nome de fábrica ("Oval 1", "Oval 2") é o primeiro livre e diz qual veio antes.
+- **O rótulo também é clicável.** Um clique em cima de uma marca ou do rótulo dela a seleciona e move; não desenha outra. O rótulo
+  fica 8 pontos à direita e abaixo da marca e foge da própria marca, dos outros rótulos e da borda da janela. O do ponto tem quatro
+  linhas; o da área, quatro; o da linha, duas.
+- As marcas ficam guardadas com o exame ao fechar e voltam ao abrir. **ROI > Excluir todos os ROIs desta série** as apaga.
+- `statistics(of:)` dá a mesma média que o rótulo mostra. No MPR não há estatística nem leitura dos pixels pelo kit.
+- `addOverlay` desenha sobre a imagem e as marcas, abaixo do texto do visualizador, em coordenadas de pixel da imagem (o centro do
+  primeiro é 0,0); `position` diz o corte, e `pointSize`, quanto vale um ponto da tela.

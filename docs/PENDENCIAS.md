@@ -75,6 +75,14 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
 
 ## Feito
 
+- Tonsilas cerebelares e média de uma área pela tecla G (30/12/2026), a segunda e a terceira das ideias da análise do plantão:
+  - tonsilas: a linha de McRae e um ponto na ponta da tonsila (ou uma segunda linha, em T), no sagital da série ou do MPR. A frase vai
+    para o texto do exame; a referência (Aboulezz et al., 1985) só aparece na tela;
+  - área: densidade na TC, ADC no mapa da difusão, com o lado contralateral. Só fica copiada. Cada marca ganha o nome do que é, porque
+    o IsiX muda a ordem delas a cada clique e a comparação saía invertida. O outro lado é conferido pelo meio da cabeça, achado na
+    imagem: uma área na linha média não é tomada por contralateral.
+  Conferido em Linux (410 testes do complemento) e à mão no IsiX 6.2.2 em português, com o mouse, em exames sintéticos (30/12, Apple
+  Silicon do GitHub): as médias foram as que o IsiX mostra, e as distâncias, as calculadas à mão. Falta o uso em exame real.
 - Ângulo caloso e ângulo de Cobb pela tecla G (29/12/2026), a primeira das ideias que ficaram da análise do plantão:
   - G lê as ferramentas Ângulo (tecla A) e Ângulo de Cobb do IsiX, em qualquer janela do exame e no MPR; duas linhas nos
     platôs, em exame de coluna, também dão o Cobb. A frase vai para o texto do exame, no formato do DF Star ou do Sabin;

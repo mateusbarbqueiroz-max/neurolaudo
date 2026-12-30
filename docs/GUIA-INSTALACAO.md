@@ -269,7 +269,8 @@ média (uma linha na linha média e um ponto no septo pelúcido), descida das to
 caloso, Cobb, densidade ou ADC de uma área. Se houver linhas a mais, selecione as que valem. Hematoma e estenose têm
 tecla própria.
 
-As ferramentas são as do IsiX, cada uma com a sua tecla: **L** comprimento, **P** ponto, **A** ângulo, **E** oval.
+As ferramentas são as do IsiX, cada uma com a sua tecla: **L** comprimento, **P** ponto, **A** ângulo, **E** oval. Um clique em
+cima de uma marca, ou do rótulo dela, move a marca em vez de desenhar outra: comece um pouco ao lado ou aumente o zoom.
 
 **Lesão.** Uma ou duas linhas no maior corte dão "Lesão: medindo 2,6 x 2,0 cm."; mais uma em outro
 plano dá as três medidas e o volume.
@@ -309,13 +310,16 @@ está reduzido (abaixo de 90°; Ishii et al., 2008). Num T1 3D, faça esse coron
 Se o coronal estiver inclinado mais de 20° em relação ao da mesa, aparece um aviso: pode ser o coronal do hipocampo.
 
 **Tonsilas cerebelares (G).** No sagital médio, uma linha do básion ao opístio (linha de McRae, tecla **L**) e um ponto na
-ponta da tonsila mais baixa (tecla **P**). A frase diz quantos milímetros ela está abaixo ou acima da linha. A referência
-aparece só na tela: até 3 mm abaixo, normal; de 3 a 5 mm, limítrofe; acima de 5 mm, patológico (Aboulezz et al., 1985).
-Vale também no sagital do MPR, com os mesmos dois cliques para ampliar.
+ponta da tonsila mais baixa (tecla **P**). Em vez do ponto, vale outra linha, da ponta da tonsila até a primeira, em T. A frase
+diz quantos milímetros a tonsila está abaixo ou acima da linha. A referência aparece só na tela: até 3 mm abaixo, normal; de 3 a
+5 mm, limítrofe; acima de 5 mm, patológico (Aboulezz et al., 1985). Vale também no sagital do MPR, com os mesmos dois cliques
+para ampliar.
 
-**Densidade ou ADC de uma área (G).** Uma oval (tecla **E** e arraste) ou outra área fechada. Na TC sai a densidade média, em
-UH; no mapa de ADC, o ADC médio em 10-3 mm²/s. Desenhe outra igual no lado contralateral e aperte **G**: sai a comparação
-("ADC médio de 0,45 x 10-3 mm²/s (0,80 no lado contralateral; razão de 0,56)"). A primeira desenhada é a da lesão.
+**Densidade ou ADC de uma área (G).** Uma oval (tecla **E**; ela cresce do centro para fora) ou outra área fechada. Na TC sai a
+densidade média, em UH; no mapa de ADC, o ADC médio em 10-3 mm²/s. Desenhe outra igual no lado contralateral e aperte **G**: sai
+a comparação ("ADC médio de 0,45 x 10-3 mm²/s (0,80 no lado contralateral; razão de 0,56)"). A primeira desenhada é a da lesão,
+e o NeuroLaudo escreve em cada marca o que ela é: **Área medida** ou **Lado contralateral**. As duas só são comparadas se
+estiverem no mesmo lugar dos dois lados da cabeça; se não, cada uma sai sozinha.
 
 - O valor fica copiado, para colar no meio da frase. Não entra no texto do exame, porque o NeuroLaudo não sabe de que é a área.
 - Nas outras sequências e nos mapas de perfusão, o número sozinho não diz nada: sai só a razão entre os dois lados.
