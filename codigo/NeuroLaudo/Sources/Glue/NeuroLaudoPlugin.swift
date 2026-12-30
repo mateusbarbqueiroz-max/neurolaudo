@@ -39,6 +39,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         static let volumetry = "volumetria"
         static let lesions = "lesoes-flair"
         static let panel = Palette.panel
+        static let levels = Palette.levels
         static let about = "sobre"
         static let selfTest = "autoteste"
         static let selfTestMiddle = "autoteste-meio"
@@ -92,6 +93,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             if pairShown == nil { desk?.captureSeriesKeys(nil) } else { desk?.captureSeriesKeys { [weak self] step in self?.stepPair(step) } }
         }
     }
+    /// Os níveis da coluna, marcados no sagital e escritos nas janelas.
+    private(set) var levels: LevelMarker?
     /// Procura o nível do exame anterior, em segundo plano.
     var levelTask: Task<Void, Never>?
     /// O que cada janela mostra e o que saiu da tela.
@@ -148,12 +151,19 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         autoOpen = arranger
         priors = PriorSearch(context: context, now: { [weak self] in self?.now() ?? Date() })
 
+        let marker = LevelMarker(context: context) { [weak self] in self?.presenter?.draw($0, on: $1, pointSize: $2) }
+        marker.firstDisc = { [weak self] in self?.firstDisc(of: $0) ?? .l5s1 }
+        marker.finished = { [weak self] in self?.presenter?.show($0, in: nil) }
+        marker.captureKeys = { [weak self] in self?.captureLevelKeys($0) }
+        levels = marker
+
         try registerCommands(context)
         // As teclas sobre a imagem. O que não é do complemento segue para o IsiX.
         observations.append(try context.interceptInput([.keyDown]) { [weak self] event in self?.handleKey(event) ?? false })
         observations.append(try context.observe([.imagesAdded, .viewerOpened, .viewerWillClose, .sliceChanged]) { [weak self] event in
             self?.handle(event)
         })
+        observations.append(try context.observeMPR { [weak self] in self?.levels?.reconstructionChanged($0) })
         makeRoomForPanel()
         listenEverywhere()
         // Prova de que o IsiX carregou e ativou o complemento; ver PluginLog.
@@ -170,6 +180,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         handlers = [:]
         autoOpen = nil
         priors = nil
+        levels?.stopAll()
+        levels = nil
         volumetryTask?.cancel()
         volumetryTask = nil
         levelTask?.cancel()
@@ -204,6 +216,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         guard let entry = handlers[id], let context else { return }
         PluginLog.note("comando \(id)")
         router.disarm()
+        if id != Command.levels { levels?.finish(isQuiet: true) }
         if id == Command.finish, finishedAt.map({ now().timeIntervalSince($0) <= 5 }) ?? false, (try? context.frontmostViewer()) == nil { return }
         noticeStudy = nil
         presenter?.showKeys(for: nil, in: window)
@@ -253,6 +266,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         try add(Command.stenosis, "Estenose carotídea (NASCET)", .roiTools, to: context) { try $0.stenosis($1, $2) }
         try add(Command.aspects, "ASPECTS…", .roiTools, needsViewer: false, to: context) { plugin, viewer, _ in plugin.openAspects(viewer) }
         try add(Command.scales, "Escalas visuais (Fazekas, GCA, MTA, Koedam)…", .roiTools, to: context) { try $0.openScales($1, $2) }
+        try add(Command.levels, "Níveis da coluna (um clique em cada disco)", .roiTools, to: context) { plugin, viewer, _ in try plugin.markLevels(viewer) }
         try add(Command.reportText, "Texto para o laudo (medidas deste exame)", .roiTools, needsViewer: false, to: context) {
             $0.copyFindings($1, $2)
         }
@@ -340,6 +354,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         let flags = event.modifierFlags
         let press = KeyPress(characters: event.characters, keyCode: event.keyCode, control: flags.contains(.control),
                              option: flags.contains(.option), command: flags.contains(.command), shift: flags.contains(.shift))
+        // Depois de N, a letra é de um comando.
+        if !router.isArmed(at: now()), levels?.handleKey(press) == true { return true }
         router.takenByIsiX = desk?.keysTakenByIsiX() ?? []
         let isCT = (try? viewer.series().modality)?.uppercased() == "CT"
         let window = desk?.window(number: event.windowNumber)

@@ -20,6 +20,7 @@ enum HelpText {
           M   linha média                            I   índice de Evans
           C   corpo caloso: índice ou ângulo         V   volumetria
           L   lesões no FLAIR                        D   trocar DF Star / Sabin
+          R   níveis da coluna: um clique em cada disco do sagital, e todo corte axial mostra em que nível está
           O   guardar a arrumação das janelas: os próximos exames deste tipo abrem igual
           Z   voltar ao exame que estava aberto antes deste, inclusive o que já foi concluído
           P   próximo por laudar, na ordem da lista do IsiX; o que está na tela sai sem ser concluído
@@ -41,6 +42,8 @@ enum HelpText {
           • na coluna, uma linha em cada platô ou a ferramenta Ângulo de Cobb: Cobb
           • uma oval (tecla E): densidade na TC, ADC no mapa da difusão. Outra no lado contralateral: compara as duas
         No MPR, os eixos prendem o clique: dois cliques no plano o ampliam, sem eles.
+        Níveis da coluna (R): comece pelo disco que a imagem pede, L5-S1 ou C2-C3. ↑ e ↓ trocam o nível, C, T e L a região;
+        ⌫ desfaz, Enter ou um clique no axial termina, Esc desiste. Vale também no MPR.
         Faltou um eixo, ou ficou ruim? Desenhe-o (ou apague e desenhe de novo) e G outra vez.
         H e S pedem a letra própria. H: três linhas, duas em um corte e uma em outro plano.
         S: a menor luz e o calibre distal da carótida interna.

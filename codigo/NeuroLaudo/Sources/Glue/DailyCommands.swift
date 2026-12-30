@@ -137,6 +137,33 @@ extension NeuroLaudoPlugin {
         return StudyRegion.found(in: (try? viewer.series().seriesDescription) ?? "")
     }
 
+    /// Liga e desliga a marcação dos níveis da coluna.
+    func markLevels(_ viewer: IsiXViewer?) throws {
+        guard let levels, let viewer else { return }
+        if levels.isMarking(ReportCommands.study(of: viewer)) { return levels.finish() }
+        try levels.start(viewer)
+        presenter?.hideNotice()
+    }
+
+    /// Enquanto se marcam os níveis, as teclas apertadas no MPR também são da marcação.
+    func captureLevelKeys(_ isOn: Bool) {
+        guard isOn else {
+            desk?.captureReconstructionKeys(nil)
+            return
+        }
+        desk?.captureReconstructionKeys { [weak self] in self?.levels?.handleKey($0) ?? false }
+    }
+
+    /// O disco em que a contagem da coluna começa em uma janela, pelo nome da série ou, se ele não diz a parte, pelo do exame.
+    func firstDisc(of viewer: IsiXViewer) -> DiscLevel {
+        let exam = ReportCommands.study(of: viewer).flatMap { uid in
+            (try? context?.database()).flatMap { database in
+                (try? database.study(withInstanceUID: uid)).map { CompareCommand.info($0, database: database).description }
+            }
+        }
+        return StudyPart.firstDisc(series: (try? viewer.series().seriesDescription) ?? "", exam: (exam ?? "") ?? "")
+    }
+
     func hematoma(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
         let reconstructions = (try? context?.mprWindows()) ?? []
         try measured(viewer, window) { _, viewers, _ in try ViewerMeasures.hematoma(in: viewers, reconstructions: reconstructions) }
@@ -927,6 +954,7 @@ extension NeuroLaudoPlugin {
             // O IsiX ainda lista a janela por um instante depois deste aviso.
             closingViewers.insert(id)
             if let study = memory.close(id, at: now()) { left(study) }
+            levels?.viewerClosed(id)
         case .sliceChanged(let id, let position):
             memory.moved(to: position.slice, in: id)
             // Quem rola uma série está nela; as outras janelas do exame rolam junto e também avisam.
@@ -946,6 +974,7 @@ extension NeuroLaudoPlugin {
     private func viewerOpened(_ id: IsiXViewerID) {
         guard let viewer = try? context?.viewer(withID: id), let place = place(of: viewer) else { return }
         closingViewers.remove(id)
+        levels?.viewerOpened(viewer)
         tracker.saw(series: place.series, study: place.study)
         let slice = returning.removeValue(forKey: place)
         if let slice { try? viewer.setCurrentSlice(slice) } else { startAtMidline(viewer, place) }
@@ -983,6 +1012,7 @@ extension NeuroLaudoPlugin {
             presenter?.hideNotice()
         }
         if toolStudy == study { closeTools() }
+        levels?.left(study)
         autoOpen?.studyClosed(study)
         // Aberto de novo, o exame é arrumado de novo, e as sagitais voltam a começar no meio.
         arrangedStudies.remove(study)

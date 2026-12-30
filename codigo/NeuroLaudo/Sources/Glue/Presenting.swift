@@ -62,8 +62,35 @@ struct AspectsActions: Sendable {
     var done: @MainActor @Sendable (AspectsChoice) -> Void
 }
 
+/// Um texto escrito por cima da imagem, sem ser uma marca do IsiX.
+struct ImageLabel: Equatable, Sendable {
+    enum Place: Equatable, Sendable {
+        /// No alto da janela, no meio.
+        case top
+        /// Ao lado de um disco, do lado em que `at` está; em pixels da imagem.
+        case beside(IsiXPixelPoint, at: IsiXPixelPoint)
+    }
+
+    enum Style: Equatable, Sendable {
+        /// O nível do corte, grande.
+        case level
+        /// O nome de um disco.
+        case disc
+        /// O que fazer agora.
+        case hint
+    }
+
+    var text: String
+    var style: Style
+    var place: Place
+    /// Com um ponto no próprio disco, enquanto se marca.
+    var showsDot = false
+}
+
 /// O que o complemento mostra ao usuário.
 @MainActor protocol Presenting: AnyObject {
+    /// Escreve sobre a imagem que o IsiX está desenhando. `pointSize`: um ponto da tela, em pixels da imagem, se o IsiX disse.
+    func draw(_ labels: [ImageLabel], on canvas: CGContext, pointSize: Double?)
     /// Mostra um resultado do jeito que ele pede (`outcome.style`) e copia o que ele manda copiar.
     func show(_ outcome: MeasureOutcome, in window: NSWindow?)
     /// Tira o aviso que estiver na tela.
@@ -93,6 +120,10 @@ struct AspectsActions: Sendable {
 
 /// Guarda o que seria mostrado, sem interface: para testes e para compilar sem AppKit.
 @MainActor final class SilentPresenter: Presenting {
+    /// O que foi escrito sobre as imagens.
+    var drawn: [ImageLabel] = []
+    func draw(_ labels: [ImageLabel], on canvas: CGContext, pointSize: Double?) { drawn += labels }
+
     var shown: [MeasureOutcome] = []
     /// O que foi para a área de transferência, na ordem.
     var copied: [String] = []
@@ -196,6 +227,9 @@ struct Transfer: Equatable, Sendable {
     func swap(_ place: SeriesPlace, to series: String) -> Bool
     /// Enquanto houver `handler`, ⌘→ (1) e ⌘← (-1) sobre as imagens vão para ele, e não para o IsiX.
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?)
+    /// Enquanto houver `handler`, as teclas apertadas no MPR passam por ele, que diz se ficou com cada uma. O IsiX só entrega ao
+    /// complemento as teclas das janelas de série.
+    func captureReconstructionKeys(_ handler: (@MainActor @Sendable (KeyPress) -> Bool)?)
     /// Enquanto houver `handler`, as teclas ⌃⌥ de `GlobalKeys.commands` vão para ele (pelo código) com qualquer outro programa na
     /// frente. Com o IsiX na frente, elas são os atalhos de menu de sempre.
     func captureGlobalKeys(_ handler: (@MainActor @Sendable (UInt16) -> Void)?)
@@ -263,6 +297,9 @@ extension DeskManaging {
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pair(current, prior)); return true }
     func swap(_ place: SeriesPlace, to series: String) -> Bool { requests.append(.swap(place, series)); return onSwap?(place, series) ?? false }
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) { seriesKeys = handler }
+
+    var reconstructionKeys: (@MainActor @Sendable (KeyPress) -> Bool)?
+    func captureReconstructionKeys(_ handler: (@MainActor @Sendable (KeyPress) -> Bool)?) { reconstructionKeys = handler }
     var globalKeys: (@MainActor @Sendable (UInt16) -> Void)?
     func captureGlobalKeys(_ handler: (@MainActor @Sendable (UInt16) -> Void)?) { globalKeys = handler }
     func lockSeries() { requests.append(.lock) }

@@ -32,6 +32,7 @@ enum Palette {
     static let next = "proximo-exame"
     static let reopen = "voltar-exame"
     static let panel = "painel"
+    static let levels = "niveis-coluna"
 
     /// Na ordem do painel: primeiro o que se usa em todo exame.
     static let actions: [PaletteAction] = [
@@ -51,6 +52,7 @@ enum Palette {
         PaletteAction(id: "medida-linha-media", key: "m", title: "Linha média"),
         PaletteAction(id: "medida-evans", key: "i", title: "Índice de Evans"),
         PaletteAction(id: "medida-corpo-caloso", key: "c", title: "Corpo caloso"),
+        PaletteAction(id: levels, key: "r", title: "Níveis da coluna"),
         PaletteAction(id: "volumetria", key: "v", title: "Volumetria"),
         PaletteAction(id: "lesoes-flair", key: "l", title: "Lesões no FLAIR"),
         PaletteAction(id: saveArrangement, key: "o", title: "Guardar a arrumação das janelas", short: "Guardar arrumação"),

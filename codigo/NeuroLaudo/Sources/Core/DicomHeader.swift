@@ -31,6 +31,8 @@ struct DicomHeader: Equatable, Sendable {
     var manufacturer: String?
     var contrastAgent: String?
     var bodyPart: String?
+    /// O referencial das coordenadas: muda se o paciente é reposicionado no meio do exame.
+    var frameOfReference: String?
     var sliceThicknessMM: Double?
     var repetitionTimeMS: Double?
     var echoTimeMS: Double?
@@ -72,8 +74,8 @@ extension DicomHeader {
         guard !syntax.isEmpty, syntax != bigEndian, syntax != deflated else { return nil }
         reader.implicit = syntax == "1.2.840.10008.1.2"
         self.init()
-        // Os campos vêm em ordem crescente: depois da orientação não há mais o que procurar.
-        while let element = reader.next(), element.tag <= 0x0020_0037 {
+        // Os campos vêm em ordem crescente: depois do referencial não há mais o que procurar.
+        while let element = reader.next(), element.tag <= 0x0020_0052 {
             store(reader.text(element), tag: element.tag)
         }
     }
@@ -96,6 +98,7 @@ extension DicomHeader {
         case 0x0020_0037:
             let values = parts.compactMap(Double.init).filter(\.isFinite)
             orientation = values.count == 6 ? values : []
+        case 0x0020_0052: frameOfReference = first
         default: break
         }
     }
