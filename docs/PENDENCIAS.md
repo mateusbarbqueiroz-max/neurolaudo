@@ -75,6 +75,9 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
 
 ## Feito
 
+- **Versão publicada em 30/12/2026**, com tudo o que está abaixo: 466 testes do complemento em Linux e, dentro do IsiX 6.2.2 (Mac Intel
+  do GitHub), o teste completo com 35 de 35 conferências. Na tela pequena do outro servidor (1024 x 768), os itens da coluna só serão
+  vistos na rodada de segunda-feira, 4 de janeiro.
 - Níveis da coluna pela tecla R (30/12/2026), a última das ideias da análise do plantão: um clique em cada disco do sagital, e cada
   corte axial do exame mostra no alto o nível em que está (disco ou vértebra). Vale no 2D e no MPR, com ↑ ↓ para trocar o nível
   (vértebra de transição). Se parece faltar um disco, um aviso diz onde, e os níveis que dependem dele saem com "?". Quem conta os
@@ -87,10 +90,10 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
   imagem, que não serve quando cada bloco do axial tem a sua inclinação: do T2 no corte 14 ia ao T1 no 12, em outro disco. Um axial
   aberto na janela de um sagital começava do primeiro corte e, desde que T1 e T2 rolam juntos entre os blocos, levava os outros axiais
   com ele. Agora vale, nesta ordem: o lugar da própria janela, o das outras janelas do exame, o último visto naquele plano. Só entre
-  séries com o mesmo sistema de coordenadas; topograma, MIP que gira e localizador em três planos ficam de fora. Conferido em Linux (13 testes) e
-  à mão no IsiX 6.2.2 (30/12, Mac Intel do GitHub), na lombar sintética com blocos inclinados: nos dez cortes testados a série nova
-  abriu no mesmo corte (sem o complemento, oito iam para outro), do sagital ao axial e de volta, e com ⌘→ e ⌘←. Em uma RM de tamanho
-  real, leva 1 ms por janela. Falta o uso em exame real.
+  séries com o mesmo sistema de coordenadas; topograma, MIP que gira e localizador em três planos ficam de fora. Conferido em Linux e à
+  mão no IsiX 6.2.2 (30/12, Mac Intel do GitHub), na lombar sintética com blocos inclinados: nos dez cortes testados a série nova abriu
+  no mesmo corte (antes, oito iam para outro), do sagital ao axial e de volta, e com ⌘→ e ⌘←. O topograma só foi conferido em Linux.
+  Custa até 8 milésimos de segundo por janela. Falta o uso em exame real.
 - Exame anterior no mesmo disco também quando os blocos têm outra inclinação (tecla U, 30/12/2026). A posição em milímetros não
   basta: o que os dois exames têm em comum é o lugar do corte dentro do bloco do disco. **U** acerta por ele, e a cada corte o
   complemento ajusta a trava do IsiX, que guarda uma diferença só. Se você solta a trava, ele não mexe mais. Conferido no IsiX com
@@ -109,9 +112,7 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
     o IsiX muda a ordem delas a cada clique e a comparação saía invertida. O outro lado é conferido pelo meio da cabeça, achado na
     imagem: uma área na linha média não é tomada por contralateral.
   Conferido em Linux (410 testes do complemento) e à mão no IsiX 6.2.2 em português, com o mouse, em exames sintéticos (30/12, Apple
-  Silicon do GitHub): as médias foram as que o IsiX mostra, e as distâncias, as calculadas à mão. No teste completo com a versão
-  publicada (30/12, Mac Intel), 29 de 30 conferências; a que não passou era erro do teste, que desenhava as duas áreas em lugares não
-  simétricos, e o complemento acertou ao não as comparar. Falta o uso em exame real.
+  Silicon do GitHub): as médias foram as que o IsiX mostra, e as distâncias, as calculadas à mão. Falta o uso em exame real.
 - Ângulo caloso e ângulo de Cobb pela tecla G (29/12/2026), a primeira das ideias que ficaram da análise do plantão:
   - G lê as ferramentas Ângulo (tecla A) e Ângulo de Cobb do IsiX, em qualquer janela do exame e no MPR; duas linhas nos
     platôs, em exame de coluna, também dão o Cobb. A frase vai para o texto do exame, no formato do DF Star ou do Sabin;
