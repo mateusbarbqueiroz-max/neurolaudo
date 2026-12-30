@@ -327,10 +327,10 @@ extension NeuroLaudoPlugin {
         presenter?.show(outcome, in: nil)
     }
 
-    /// As séries sagitais do exame arrumado começam no corte do meio: o primeiro costuma ser só ar, e a leitura começa
-    /// pela linha média. Só vale depois que a série termina de carregar, e uma vez por série.
+    /// As séries sagitais do exame arrumado, e as de outro aberto ao lado dele, começam no corte do meio: o primeiro costuma ser só ar,
+    /// e a leitura começa pela linha média. Só vale depois que a série termina de carregar, e uma vez por série.
     private func startAtMidline(_ viewer: IsiXViewer, _ place: SeriesPlace) {
-        guard arrangedStudies.contains(place.study), tracker.seenSeries(of: place.study).contains(place.series),
+        guard arrangedStudies.contains(place.study) || !arrangedStudies.isDisjoint(with: memory.studies), tracker.seenSeries(of: place.study).contains(place.series),
               startedAtMidline.insert(place).inserted, let count = try? viewer.series().sliceCount, count > 4,
               // Mostrada da direita para a esquerda, a série começa no último índice.
               let slice = try? viewer.currentPosition().slice, slice == 0 || slice == count - 1, let geometry = try? viewer.geometry(slice: 0),
@@ -340,9 +340,11 @@ extension NeuroLaudoPlugin {
 
     private func startAtMidline(_ study: String) {
         arrangedStudies.insert(study)
-        for viewer in (try? context?.openViewers()) ?? [] {
-            if let place = place(of: viewer), place.study == study { startAtMidline(viewer, place) }
+        let viewers = ((try? context?.openViewers()) ?? []).filter { place(of: $0)?.study == study }
+        for viewer in viewers {
+            if let place = place(of: viewer) { startAtMidline(viewer, place) }
         }
+        keeper?.settle(viewers)
     }
 
     /// O exame aberto foi arrumado sozinho (`exam`) ou acabou de chegar com a leitura já começada (`nil`).
@@ -425,7 +427,7 @@ extension NeuroLaudoPlugin {
         return ProtocolCommands.missed(all, seen: tracker.seenSeries(of: study).union(ProtocolCommands.openSeriesUIDs(context)))
     }
 
-    private func place(of viewer: IsiXViewer?) -> SeriesPlace? {
+    func place(of viewer: IsiXViewer?) -> SeriesPlace? {
         guard let viewer, viewer.isOpen, let summary = try? viewer.series(), let study = summary.studyInstanceUID,
               let series = summary.seriesInstanceUID else { return nil }
         return SeriesPlace(study: study, series: series)
@@ -608,15 +610,28 @@ extension NeuroLaudoPlugin {
     /// Leva o exame anterior ao nível do atual, trava os dois e diz o que está à mostra.
     private func level(_ plan: CompareCommand.Plan, _ window: NSWindow?, isFirst: Bool = false) {
         levelTask?.cancel()
+        pairShown?.twins = nil
         levelTask = Task { @MainActor [weak self] in
             await self?.pairLoaded(plan)
             guard let self, let context = self.context, let pair = self.pairShown, let current = try? context.viewer(withID: pair.viewer),
                   let prior = try? context.viewer(withID: pair.priorViewer) else { return }
-            let level = await CompareCommand.align(prior, to: current)
+            let (level, twins) = await CompareCommand.align(prior, to: current)
             guard !Task.isCancelled, self.pairShown?.prior == plan.prior else { return }
             if level != .unavailable { self.desk?.lockSeries() }
+            self.pairShown?.twins = twins
             self.presenter?.show(CompareCommand.outcome(plan, level: level, isFirst: isFirst), in: window)
         }
+    }
+
+    /// A trava do IsiX mantém uma distância fixa em milímetros entre os dois exames, que só serve para um disco: os blocos de cada um têm
+    /// a inclinação que o técnico deu. A cada corte, antes de a trava agir, a distância passa a ser a do bloco em que se está.
+    private func followBlocks(_ id: IsiXViewerID, at slice: Int) {
+        guard let pair = pairShown, let twins = pair.twins, let desk, id == pair.viewer || id == pair.priorViewer else { return }
+        let isCurrent = id == pair.viewer
+        guard let twin = (isCurrent ? twins.prior : twins.current)[slice] else { return }
+        let isLocked = desk.keepTogether(isCurrent ? pair.current : pair.prior, at: slice, with: isCurrent ? pair.prior : pair.current, at: twin)
+        // O usuário soltou a trava para acertar o nível por conta própria: vale o dele.
+        if !isLocked { pairShown?.twins = nil }
     }
 
     /// Espera as duas séries terminarem de carregar: antes disso, o IsiX ainda pode mudar o corte em que elas estão.
@@ -631,6 +646,8 @@ extension NeuroLaudoPlugin {
 
     private func endPair(_ pair: ShownPair) {
         levelTask?.cancel()
+        let slices = [pair.viewer, pair.priorViewer].compactMap { try? context?.viewer(withID: $0)?.currentPosition().slice }
+        if slices.count == 2 { PluginLog.note("comparação encerrada nos cortes \(slices[0] + 1) e \(slices[1] + 1)") }
         pairShown = nil
         let study = pair.current.study, rest = memory.takeRest(of: study)
         if let rest { _ = bring(rest, of: study) }
@@ -714,6 +731,7 @@ extension NeuroLaudoPlugin {
             pairShown = nil
             return
         }
+        pairShown?.twins = nil
         levelTask?.cancel()
         // Passar depressa por várias séries só leva a última.
         soon { [weak self] in
@@ -757,6 +775,7 @@ extension NeuroLaudoPlugin {
         // Antes de trocar: o IsiX avisa da série nova durante a troca.
         pairShown?.current = plan.current
         pairShown?.prior = plan.prior
+        pairShown?.twins = nil
         let isShown = (plan.current == pair.current || desk.swap(pair.current, to: plan.current.series))
             && (plan.prior == pair.prior || desk.swap(pair.prior, to: plan.prior.series))
         guard isShown else {
@@ -953,10 +972,13 @@ extension NeuroLaudoPlugin {
         case .viewerWillClose(let id):
             // O IsiX ainda lista a janela por um instante depois deste aviso.
             closingViewers.insert(id)
+            keeper?.closed(id)
             if let study = memory.close(id, at: now()) { left(study) }
             levels?.viewerClosed(id)
         case .sliceChanged(let id, let position):
             memory.moved(to: position.slice, in: id)
+            followBlocks(id, at: position.slice)
+            if let viewer = try? context?.viewer(withID: id) { keeper?.moved(viewer, to: position.slice) }
             // Quem rola uma série está nela; as outras janelas do exame rolam junto e também avisam.
             if now().timeIntervalSince(frontCheckedAt) >= Self.frontCheckSeconds {
                 frontCheckedAt = now()
@@ -977,10 +999,12 @@ extension NeuroLaudoPlugin {
         levels?.viewerOpened(viewer)
         tracker.saw(series: place.series, study: place.study)
         let slice = returning.removeValue(forKey: place)
-        if let slice { try? viewer.setCurrentSlice(slice) } else { startAtMidline(viewer, place) }
+        if let slice { try? viewer.setCurrentSlice(slice) }
         followPair(id, place)
+        let isKept = keeper?.opened(viewer, place, isPlaced: slice != nil) == true
+        if slice == nil { startAtMidline(viewer, place) }
         let before = memory.show(place, in: id, at: now())
-        if let slice { memory.moved(to: slice, in: id) }
+        if slice != nil || isKept, let shown = try? viewer.currentPosition().slice { memory.moved(to: shown, in: id) }
         guard before != place.study else { return }
         if let before { left(before) }
         let others = memory.studies(besides: id)
@@ -1013,6 +1037,7 @@ extension NeuroLaudoPlugin {
         }
         if toolStudy == study { closeTools() }
         levels?.left(study)
+        keeper?.left(study)
         autoOpen?.studyClosed(study)
         // Aberto de novo, o exame é arrumado de novo, e as sagitais voltam a começar no meio.
         arrangedStudies.remove(study)

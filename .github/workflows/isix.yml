@@ -80,7 +80,7 @@ jobs:
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/rm"
           python engine/scripts/make_phantom.py --t1 "$RUNNER_TEMP/t1"
           python engine/scripts/make_phantom.py --flair "$RUNNER_TEMP/flair"
-          python engine/scripts/make_worklist.py "$RUNNER_TEMP/coluna" rm-lombar-curva
+          python engine/scripts/make_worklist.py "$RUNNER_TEMP/coluna" rm-lombar-curva rm-lombar-curva-anterior
           # Um exame de RM que só o PACS de teste tem: é ele que o link do botão do PACS vai buscar.
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/pacs"
           echo "PACS_ESTUDO=$(python -c "import glob, pydicom; print(pydicom.dcmread(sorted(glob.glob('$RUNNER_TEMP/pacs/atual/01/*.dcm'))[0]).StudyInstanceUID)")" >> "$GITHUB_ENV"
@@ -377,17 +377,20 @@ jobs:
         if: inputs.etapa != 'hematoma'
         run: |
           source mac/teste/ui.sh
-          fechar_tudo
-          sleep 3
-          open -a "$APP" "$RUNNER_TEMP/coluna" || echo "open falhou"
-          sleep 15
-          clicar_isix "Copy Links"
-          sleep 25
+          # Primeiro o exame de março, só para ele estar no IsiX; depois o de hoje.
+          for e in rm-lombar-curva-anterior rm-lombar-curva; do
+            fechar_tudo
+            sleep 3
+            open -a "$APP" "$RUNNER_TEMP/coluna/$e" || echo "open falhou"
+            sleep 15
+            clicar_isix "Copy Links"
+            sleep 25
+          done
           janelas
-          # O sagital fica na frente. Os discos, de baixo para cima: o primeiro clique é o L5-S1.
+          # O sagital fica na frente. O meio dos discos, de baixo para cima: o primeiro clique é o L5-S1.
           teclar r "control down, option down"
           sleep 2
-          for p in 0.6,0.895 0.54,0.75 0.49,0.595 0.465,0.432 0.463,0.27; do rato clique $p || true; sleep 1; done
+          for d in "80.2 112.2" "69.4 91" "61.9 68.3" "58 44.8" "57.9 21"; do rato clique "$(na_imagem t2_tse_sag $d)" || true; sleep 1; done
           screencapture -x "$SAIDA/5e-niveis-marcando.png" || echo "captura falhou"
           rato tecla 36
           sleep 2
@@ -406,6 +409,28 @@ jobs:
           sleep 2
           screencapture -x "$SAIDA/5g-blocos-juntos.png" || echo "captura falhou"
           conferir "T1 e T2 juntos de um disco para o outro" anotado 1m 'no axial, L1[-L2]*$'
+          # O exame de março tem os mesmos discos com outra inclinação e outra altura de mesa. U no último corte e a rolagem até o 14:
+          # os dois têm de chegar juntos.
+          teclar u "control down, option down"
+          sleep 8
+          read X Y L A <<< "$(janela t2_tse_tra)"
+          rato clique "@$((X + L / 2)),$((Y + A - 100))" || true
+          sleep 1
+          rato clique "@$((X + 5 + (L - 12) * 13 / 19)),$((Y + 39))" || true
+          sleep 2
+          screencapture -x "$SAIDA/5h-anterior-no-mesmo-disco.png" || echo "captura falhou"
+          # ⌘→ passa os dois do T2 para o T1. Sozinho, o IsiX abriria o T1 no disco de baixo.
+          osascript -e 'tell application "System Events" to key code 124 using command down' || true
+          sleep 8
+          screencapture -x "$SAIDA/5i-serie-trocada.png" || echo "captura falhou"
+          conferir "série nova da janela no mesmo disco" anotado 1m 'série aberta no mesmo lugar: corte 14, e não'
+          teclar u "control down, option down"
+          sleep 8
+          conferir "exame anterior no mesmo disco ao rolar" anotado 1m 'comparação encerrada nos cortes 14 e 14$'
+          # Com as teclas do atalho ainda apertadas, o IsiX perguntava o intervalo de imagens e a série não voltava.
+          voltou() { [ -n "$(janela t2_tse_tra)" ] && [ -n "$(janela t1_tse_tra)" ] && [ -n "$(janela t2_tse_sag)" ]; }
+          conferir "as janelas voltam depois da comparação" voltou
+          screencapture -x "$SAIDA/5j-janelas-de-volta.png" || echo "captura falhou"
 
       - name: Volumetria dentro do IsiX (fantoma de T1 volumétrico)
         if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'

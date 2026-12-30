@@ -101,6 +101,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var memory = ScreenMemory()
     /// O corte de cada série que está voltando à tela, até ela terminar de carregar.
     var returning: [SeriesPlace: Int] = [:]
+    /// Onde cada janela está no paciente, para a próxima série abrir ali.
+    var keeper: PlaceKeeper?
     var frontCheckedAt = Date.distantPast
     var refreshPending = false
     /// O exame do aviso que está na tela sem ninguém ter pedido.
@@ -158,6 +160,10 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         marker.captureKeys = { [weak self] in self?.captureLevelKeys($0) }
         levels = marker
 
+        keeper = PlaceKeeper(viewer: { try? context.viewer(withID: $0) }, place: { [weak self] in self?.place(of: $0) }, frame: { uid in
+            (try? context.database()).flatMap { HeaderReader.header(ofSeries: uid, database: $0) }?.frameOfReference
+        }, now: { [weak self] in self?.now() ?? Date() })
+
         try registerCommands(context)
         // As teclas sobre a imagem. O que não é do complemento segue para o IsiX.
         observations.append(try context.interceptInput([.keyDown]) { [weak self] event in self?.handleKey(event) ?? false })
@@ -195,6 +201,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         tracker = StudyTracker()
         memory = ScreenMemory()
         returning = [:]
+        keeper = nil
         closingViewers = []
         context = nil
     }

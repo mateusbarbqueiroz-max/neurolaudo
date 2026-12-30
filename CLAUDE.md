@@ -51,7 +51,10 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - A tecla R, níveis da coluna: `Core/SpineLevels.swift` (nomes, nível de um corte, disco esquecido), `Glue/LevelMarker.swift` (cliques,
     teclas e textos, na série e no MPR) e `UI/ImageLabelPainter.swift` (escreve por cima da imagem). Não usa marcas do IsiX. Os níveis
     só valem entre séries com o mesmo referencial (campo 0020,0052). O exame sintético `rm-lombar-curva` tem lordose e o axial em
-    blocos inclinados, como os de verdade; `Glue/TiltedSlices.swift` faz T1 e T2 rolarem juntos entre esses blocos.
+    blocos inclinados, como os de verdade; `Glue/TiltedSlices.swift` faz T1 e T2 rolarem juntos entre esses blocos, e
+    `Glue/PlaceKeeper.swift`, a série que entra em uma janela abrir onde se estava naquele plano (o lugar da própria janela, o das
+    outras do exame, o último visto). `rm-lombar-curva-anterior` é o mesmo paciente meses antes, com outras inclinações: a tecla U
+    acerta o bloco e o corte por `Core/SlicePlanes.swift` (`twins`), e `followBlocks` os mantém ao rolar.
   - `Glue/PriorSearch.swift` pergunta aos servidores do IsiX pelo exame anterior; quem o traz é o link `Retrieve` sem `then=Open`.
   - Que exame serve de anterior: `PriorStudies` (`Core/HangingProtocol.swift`) e `StudyRegion.canMatch`. O nome TUSS que só lista
     opções ("Coluna cervical ou dorsal ou lombar") é resolvido pelas séries: em Glue, usar `CompareCommand.info`, não `StudyInfo(…)`.
@@ -73,7 +76,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
 - `mac/`: scripts para o Mac do usuário (`instalar.sh`, `botao-pacs.sh`, `instalar-volumetria.sh`, `conferir-pacs.sh`: compara os
   servidores do OsiriX e do IsiX e testa a ligação; a saída tem endereços do hospital e nunca entra no repositório).
   `mac/teste/`: a mesa de leitura, para usar o IsiX do servidor Mac passo a passo, com telas e registro (`mesa.sh` manda um
-  passo e espera a resposta; `passos.sh` e `ui.sh` têm os comandos, entre eles
+  passo e espera a resposta; `passos.sh` e `ui.sh` têm os comandos (clicar em um ponto da imagem: `na_imagem`), entre eles
   `plantao`, que lê vários exames seguidos pelo teclado e mede os tempos; exames sintéticos de `engine/scripts/make_worklist.py`).
 - `docs/VOLUMETRIA.md`: como a volumetria funciona, o que foi medido e o que falta conferir.
 - `docs/LESOES-FLAIR.md`: lesões no FLAIR (WMH-SynthSeg). O original passa de 16 GB; `engine/neurolaudo/lesions/wmh.py`

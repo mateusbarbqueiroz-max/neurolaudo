@@ -44,8 +44,12 @@ def coluna(curva=None) -> np.ndarray:
     Z, Y, X = _grade()
     v = np.full(Z.shape, AR, np.uint8)
     v[(np.abs(X) <= 80) & (np.abs(Y) <= 90)] = GORDURA
-    if curva is not None:                                # daqui em diante, ao longo da coluna e através dela
-        Z, Y = curva(Z, Y)
+    if curva is not None:                                # em volta da coluna, o que distingue um nível do outro
+        lado = np.abs(X)
+        v[(lado > 55) & (lado < 66) & (np.abs(Y) < 45) & (Z < -45)] = OSSO                                      # ilíacos
+        v[((lado - 52) / 18) ** 2 + ((Y - 5) / 20) ** 2 + ((Z - 62) / 42) ** 2 <= 1] = LESAO                    # rins
+        Z, Y = curva(Z, Y)                               # daqui em diante, ao longo da coluna e através dela
+        v[(lado - 34) ** 2 + (Y + 12) ** 2 <= (13 - Z / 12) ** 2] = CINZENTA                                    # psoas
     corpo = (np.abs(X) <= 20) & (Y >= -30) & (Y <= 2)
     fase = np.mod(Z, 36)
     v[corpo & (fase < 27)] = BRANCA
@@ -73,15 +77,17 @@ class Lordose:
         atras = (y - self.y[perto]) * np.cos(a) + (z - self.z[perto]) * np.sin(a)
         return tuple(np.broadcast_to(m.reshape(Z.shape[:2])[:, :, None], Z.shape) for m in (self.s[perto], atras))
 
-    def blocos(self, vol):
-        """O axial de uma lombar de verdade: quatro cortes a cada 5 mm em cada disco, no plano dele. De baixo para cima."""
+    def blocos(self, vol, desvios=(0, 0, 0, 0, 0), adiante=0):
+        """O axial de uma lombar de verdade: quatro cortes a cada 5 mm em cada disco, no plano dele. De baixo para cima.
+        `desvios`: quantos graus cada bloco saiu do plano do disco; `adiante`: quanto o meio da imagem está à frente do meio do disco."""
         meio = (N - 1) / 2
-        for disco in (-76.5, -40.5, -4.5, 31.5, 67.5):
+        for disco, desvio in zip((-76.5, -40.5, -4.5, 31.5, 67.5), desvios):
             a, y, z = (float(np.interp(disco, self.s, m)) for m in (self.angulo, self.y, self.z))
+            centro = np.array([0, y, z]) - 14 * np.array([0, np.cos(a), np.sin(a)])
+            a += np.radians(desvio)
             atras, acima = np.array([0, np.cos(a), np.sin(a)]), np.array([0, -np.sin(a), np.cos(a)])
-            centro = np.array([0, y, z]) - 14 * atras
             for passo in (-7.5, -2.5, 2.5, 7.5):
-                canto = centro + passo * acima - meio * SP * (atras + np.array([1, 0, 0]))
+                canto = centro + passo * acima - adiante * atras - meio * SP * (atras + np.array([1, 0, 0]))
                 linha, coluna_ = np.meshgrid(np.arange(N), np.arange(N), indexing="ij")
                 pontos = canto + SP * (linha[..., None] * atras + coluna_[..., None] * np.array([1, 0, 0]))
                 x, yy, zz = (np.rint(pontos[..., k] / SP + meio).astype(int) for k in range(3))
@@ -114,12 +120,14 @@ CONTRASTES = {
     "tof": [5, 60, 200, 180, 40, 260, 1000, 260],
 }
 PLANOS = {"ax": [1, 0, 0, 0, 1, 0], "cor": [1, 0, 0, 0, 0, -1], "sag": [0, 1, 0, 0, 0, -1]}
+# O axial em blocos: em outro exame, o técnico inclina e centra cada um de um jeito um pouco diferente.
+BLOCOS = {"discos": {}, "discos-antes": dict(desvios=(-6, -4, 0, 3, 5), adiante=8)}
 
 
 def _cortes(vol, plano, passo):
     """Os cortes do volume no plano pedido, com a posição do primeiro pixel e a orientação de cada um."""
-    if plano == "discos":
-        yield from Lordose().blocos(vol)
+    if plano in BLOCOS:
+        yield from Lordose().blocos(vol, **BLOCOS[plano])
         return
     o = -(N - 1) / 2 * SP
     topo = (N - 1) / 2 * SP
@@ -138,8 +146,9 @@ def _cortes(vol, plano, passo):
 
 
 def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", nascimento="19580301", fabricante="SIEMENS",
-          campo=None, instituicao="CLINICA FANTOMA", hora="080000", sufixo="", escala=1):
-    """Grava um exame. Cada série: (descrição, contraste, plano, passo em mm, extras do cabeçalho). `escala` multiplica a matriz."""
+          campo=None, instituicao="CLINICA FANTOMA", hora="080000", sufixo="", escala=1, mesa=(0, 0, 0)):
+    """Grava um exame. Cada série: (descrição, contraste, plano, passo em mm, extras do cabeçalho). `escala` multiplica a matriz;
+    `mesa`: quanto a mesa deslocou o paciente, em mm."""
     estudo, quadro = generate_uid(), generate_uid()
     rng = np.random.default_rng(3)
     for numero, (descricao, contraste, plano, passo, extras) in enumerate(series, start=1):
@@ -168,8 +177,8 @@ def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", n
             ds.StudyDate, ds.StudyTime, ds.StudyDescription = data, hora, exame
             ds.AccessionNumber, ds.InstitutionName, ds.Manufacturer = ident + data[2:] + sufixo, instituicao, fabricante
             ds.Modality, ds.SeriesDescription, ds.SeriesNumber, ds.InstanceNumber = modalidade, descricao, numero, k
-            ds.ImageType = ["ORIGINAL", "PRIMARY", "AXIAL" if plano in ("ax", "discos") else "MPR"]
-            ds.ImagePositionPatient, ds.ImageOrientationPatient = [round(float(p), 3) for p in posicao], [round(float(p), 6) for p in orientacao]
+            ds.ImageType = ["ORIGINAL", "PRIMARY", "AXIAL" if plano == "ax" or plano in BLOCOS else "MPR"]
+            ds.ImagePositionPatient, ds.ImageOrientationPatient = [round(float(p + m), 3) for p, m in zip(posicao, mesa)], [round(float(p), 6) for p in orientacao]
             ds.PixelSpacing, ds.SliceThickness = [SP / escala, SP / escala], passo
             if campo:
                 ds.MagneticFieldStrength = campo
@@ -228,6 +237,9 @@ EXAMES = {
     # Com a curva de uma lombar de verdade e o axial em blocos, cada um no plano do disco.
     "rm-lombar-curva": dict(vol=lambda: coluna(Lordose()), modalidade="MR", nome="RM LOMBAR CURVA", ident="PL13", exame="RM COLUNA LOMBAR",
                             data="20261229", campo=1.5, series=[(n, c, "discos" if p == "ax" else p, e, x) for n, c, p, e, x in COLUNA_SIEMENS]),
+    "rm-lombar-curva-anterior": dict(vol=lambda: coluna(Lordose()), modalidade="MR", nome="RM LOMBAR CURVA", ident="PL13", exame="RM COLUNA LOMBAR",
+                                     data="20260310", campo=1.5, mesa=(4, 6, -30),
+                                     series=[(n, c, "discos-antes" if p == "ax" else p, e, x) for n, c, p, e, x in COLUNA_SIEMENS]),
     "rm-cervical": dict(vol=coluna, modalidade="MR", nome="RM CERVICAL", ident="PL05", exame="RESSONANCIA MAGNETICA DA COLUNA CERVICAL", data="20261229",
                         campo=3, fabricante="GE MEDICAL SYSTEMS", series=[
         ("Sag T2 FSE", "t2", "sag", 5, {}), ("Sag T1 FSE", "t1", "sag", 5, {}), ("Sag STIR", "stir", "sag", 5, {}), ("Ax T2 FSE", "t2", "ax", 5, {}),

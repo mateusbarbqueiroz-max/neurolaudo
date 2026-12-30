@@ -401,7 +401,6 @@ import AppKit
     }
 
     func swap(_ place: SeriesPlace, to series: String) -> Bool {
-        releaseKeys()
         guard let window = shown.first(where: { $0.place == place })?.window else { return false }
         return load(series, into: window)
     }
@@ -409,6 +408,7 @@ import AppKit
     /// Abre outra série do mesmo exame nesta janela, como a miniatura do IsiX faz.
     @discardableResult
     private func load(_ uid: String, into window: NSWindow) -> Bool {
+        releaseKeys()
         let selector = NSSelectorFromString("loadSeries:::keyImagesOnly:")
         guard let controller = window.windowController, let series = Self.series(uid, beside: controller),
               let browser = Self.browser, browser.responds(to: selector), let method = browser.method(for: selector) else { return false }
@@ -471,6 +471,36 @@ import AppKit
         // Travadas, as séries dos dois exames ficam na mesma escala em milímetros.
         let settings = NSSelectorFromString("propagateSettings")
         if let front = shown.first?.window.windowController, front.responds(to: settings) { front.perform(settings) }
+    }
+
+    /// O IsiX guarda em cada janela de imagem a distância com que ela segue as outras (`syncRelativeDiff`, em mm); a trava a calcula uma
+    /// vez, ao ser ligada. Aqui ela passa a ser a destes dois cortes, com a posição de corte que o próprio IsiX usa.
+    func keepTogether(_ place: SeriesPlace, at slice: Int, with other: SeriesPlace, at twin: Int) -> Bool {
+        let windows = shown
+        guard let mine = Self.lockedView(of: windows.first { $0.place == place }?.window),
+              let its = Self.lockedView(of: windows.first { $0.place == other }?.window),
+              let here = Self.location(of: slice, in: mine), let there = Self.location(of: twin, in: its),
+              let base = (mine.value(forKey: Self.lockDistance) as? NSNumber)?.doubleValue else { return false }
+        its.setValue(NSNumber(value: Float(base + there - here)), forKey: Self.lockDistance)
+        return true
+    }
+
+    private static let lockDistance = "syncRelativeDiff"
+
+    /// A imagem de uma janela do IsiX, se ela está travada com as de outros exames.
+    private static func lockedView(of window: NSWindow?) -> NSObject? {
+        let image = NSSelectorFromString("imageView")
+        guard let controller = window?.windowController, controller.responds(to: image),
+              let view = controller.perform(image)?.takeUnretainedValue() as? NSObject,
+              ["syncSeriesIndex", "dcmPixList", lockDistance, "setSyncRelativeDiff:"].allSatisfy({ view.responds(to: NSSelectorFromString($0)) }),
+              let index = (view.value(forKey: "syncSeriesIndex") as? NSNumber)?.intValue, index != -1 else { return nil }
+        return view
+    }
+
+    private static func location(of slice: Int, in view: NSObject) -> Double? {
+        guard let images = view.value(forKey: "dcmPixList") as? NSArray, (0..<images.count).contains(slice),
+              let image = images[slice] as? NSObject, image.responds(to: NSSelectorFromString("sliceLocation")) else { return nil }
+        return (image.value(forKey: "sliceLocation") as? NSNumber)?.doubleValue
     }
 
     func close(studies: Set<String>) {

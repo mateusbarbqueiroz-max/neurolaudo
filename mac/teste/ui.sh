@@ -153,8 +153,13 @@ outros() { menu "Plug-ins|Plugins" "Outros|Others" "$1"; }
 fechar_tudo() { menu "Janela|Window" "Fechar todos os visualizadores|Close All Viewers"; }
 lado_a_lado() { menu "Janela|Window" "Janelas do visualizador 2D lado a lado|Tile 2D Viewer Windows"; }
 
-# Onde está a janela de imagem de uma série, em pontos da tela: x y largura altura.
-janela() { rato janelas | awk -F ' [|] ' -v n="$1" 'index($1, n) == 1 && $2 == "camada 0" { gsub(/[,x]/, " ", $3); print $3; exit }'; }
+# Onde está a janela de imagem de uma série, em pontos da tela: x y largura altura. Se dois exames a mostram, a da esquerda.
+janela() { rato janelas | awk -F ' [|] ' -v n="$1" 'index($1, n) == 1 && $2 == "camada 0" { gsub(/[,x]/, " ", $3); print $3 }' | sort -n | head -1; }
+# O ponto da tela de um pixel (coluna, linha) da imagem de 128 x 128 desta série, ajustada à janela. A tela dos servidores varia.
+na_imagem() {
+  janela "$1" | awk -v c="$2" -v r="$3" '{ v = $4 - 47; e = ($3 < v ? $3 : v) / 128
+    printf "@%.0f,%.0f\n", $1 + $3 / 2 + (c - 64) * e, $2 + 47 + v / 2 + (r - 64) * e }'
+}
 
 # O painel fixo está à mostra e nenhuma janela de imagem passa por baixo dele (painel encostado à direita)?
 ao_lado() {

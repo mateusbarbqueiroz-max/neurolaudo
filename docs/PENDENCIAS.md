@@ -83,6 +83,20 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
   no 2D, e de TC lombar, no MPR (30/12, Mac Intel do GitHub). Em uma lombar sintética com lordose e o axial em blocos, cada um no
   plano do seu disco (até 32 graus), o nível saiu certo nos 20 cortes, e também no axial do MPR girado no disco. Falta o uso em
   exame real.
+- A série que entra em uma janela abre onde se estava naquele plano (30/12/2026). O IsiX escolhe o corte pela altura do canto da
+  imagem, que não serve quando cada bloco do axial tem a sua inclinação: do T2 no corte 14 ia ao T1 no 12, em outro disco. Um axial
+  aberto na janela de um sagital começava do primeiro corte e, desde que T1 e T2 rolam juntos entre os blocos, levava os outros axiais
+  com ele. Agora vale, nesta ordem: o lugar da própria janela, o das outras janelas do exame, o último visto naquele plano. Só entre
+  séries com o mesmo sistema de coordenadas; MIP que gira e localizador em três planos ficam de fora. Conferido em Linux (12 testes) e
+  à mão no IsiX 6.2.2 (30/12, Mac Intel do GitHub), na lombar sintética com blocos inclinados: nos dez cortes testados a série nova
+  abriu no mesmo corte (sem o complemento, oito iam para outro), do sagital ao axial e de volta, e com ⌘→ e ⌘←. Em uma RM de tamanho
+  real, leva 1 ms por janela. Falta o uso em exame real.
+- Exame anterior no mesmo disco também quando os blocos têm outra inclinação (tecla U, 30/12/2026). A posição em milímetros não
+  basta: o que os dois exames têm em comum é o lugar do corte dentro do bloco do disco. **U** acerta por ele, e a cada corte o
+  complemento ajusta a trava do IsiX, que guarda uma diferença só. Se você solta a trava, ele não mexe mais. Conferido no IsiX com
+  dois exames sintéticos do mesmo paciente (30/12, Mac Intel do GitHub): nos 20 cortes, o par rolou 1 com 1 até 20 com 20; antes, sete
+  ficavam um corte atrás. Também saiu a caixa "Intervalo / De / Até", que aparecia ao apertar ⌃⌥U depois de ⌘→ e não deixava a
+  série voltar. Uma sagital do anterior aberta à mão, ao lado do exame arrumado, começa na linha média. Falta o uso em exame real.
 - T1 e T2 axiais da coluna rolam juntos também de um disco para o outro (30/12/2026). O IsiX só faz uma série acompanhar a outra com
   menos de 6 graus de diferença entre os cortes: na lombar com o axial em blocos, um por disco, o T1 parava no disco anterior. Com o
   complemento ativo, o limite passa a 45 graus, o que o IsiX já usa nas séries sincronizadas à mão; nada fica gravado. Vale para

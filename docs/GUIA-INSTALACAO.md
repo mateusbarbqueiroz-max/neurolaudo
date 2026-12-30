@@ -179,6 +179,9 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
 2. **N T** copia a linha da técnica e a do exame anterior. Cole no Laudite.
 3. **U** põe o exame anterior ao lado, na mesma sequência e no mesmo corte, com as duas rolando juntas.
    **⌘→** e **⌘←** passam os dois para a sequência seguinte ou a anterior. **U** de novo volta.
+   Na lombar, os dois ficam no mesmo disco e seguem juntos de um disco para o outro, mesmo que cada exame tenha os blocos do
+   axial com a sua inclinação. Se os dois não estiverem no mesmo lugar, clique em **Sincronizar** (o cadeado da barra do IsiX)
+   para soltar, role um deles até o corte certo e clique de novo: daí em diante vale a sua posição.
    Se o anterior só está no PACS, **U** o traz: siga lendo, e ele entra ao lado quando terminar de chegar.
    Só conta como anterior o exame da mesma parte do corpo: a cervical não é comparada com a lombar, nem a angio
    arterial com a venosa. Dois exames com menos de uma hora entre eles são da mesma sessão, e nenhum é o anterior.
@@ -231,6 +234,9 @@ todos os exames seguintes. **Tela inteira** volta ao normal.
 Com os dois à vista, dite no Laudite e passe os cortes com a **roda do mouse**, com o ponteiro sobre a imagem e sem clicar: as
 séries rolam juntas e o cursor continua no texto. Na coluna, T1 e T2 seguem juntos também de um disco para o outro, embora cada
 bloco do axial tenha a sua inclinação; sozinho, o IsiX deixa um deles parado no disco anterior.
+
+A série que você abre em uma janela (clique na miniatura) entra onde você estava naquele plano. Do T2 para o T1 axial, fica no
+mesmo disco; do sagital para o axial e de volta, cada um volta ao seu corte, e as outras janelas não saem do lugar.
 
 ### Exames do dia já no Mac, sem esperar (do próprio IsiX)
 

@@ -358,7 +358,18 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
   só na memória (`Glue/TiltedSlices.swift`). O corte escolhido é o mais próximo do centro do outro, de preferência paralelo a
   ele, e a até duas espessuras de distância.
 - Entre exames, a trava ("Sincronizar séries (estudos diferentes)")
-  guarda a diferença do momento em que é ligada, e vale nos dois sentidos.
+  guarda a diferença do momento em que é ligada, e vale nos dois sentidos. Fica em cada imagem (`DCMView`): `syncSeriesIndex` (−1:
+  solta) e `syncRelativeDiff`, a posição dela menos a da imagem da janela da frente. A posição é a do canto da imagem no eixo
+  principal: com o axial em blocos de inclinações diferentes nos dois exames, a diferença certa muda de um bloco para o outro. O
+  complemento a corrige a cada corte (`keepTogether` em `UI/AppKitDesk.swift`), e para de mexer se o usuário solta a trava.
+- `sliceChanged` chega dentro da troca de corte, antes de o IsiX avisar as outras janelas: o que se muda ali já vale para elas.
+- Ao trocar a série de uma janela, o IsiX escolhe o corte pela posição guardada no banco, que só serve para cortes paralelos: em
+  uma lombar com o axial em blocos, do T2 no corte 14 ia ao T1 no 12, em outro disco. A ordem dos avisos: o corte atual duas vezes, o
+  primeiro corte, o primeiro de uma janela que o kit diz não existir, o corte escolhido já com a série nova, e só uns 0,3 s depois
+  `viewerOpened`. Sem corte paralelo à vista, a série começa do primeiro corte, e as sincronizadas com ela vão junto.
+  `Glue/PlaceKeeper.swift` guarda o plano em que cada janela estava e leva a série nova a ele.
+- Abrir uma série com Option apertado faz o IsiX perguntar o intervalo de imagens ("De", "Até"): o complemento solta as teclas do
+  atalho antes de abrir ou trocar qualquer série.
 - ⌘→ e ⌘← trocam a série de todas as janelas de uma vez e misturam os dois exames; com o par da tecla U na tela, o
   complemento assume essas teclas.
 - A linha desenhada fica no banco do IsiX com o nome, mesmo depois de fechar o programa: em uma série do próprio exame,

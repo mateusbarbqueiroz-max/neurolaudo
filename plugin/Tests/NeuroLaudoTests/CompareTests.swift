@@ -211,6 +211,20 @@ final class CompareTests: XCTestCase {
         }
     }
 
+    /// Aberta à mão ao lado do exame arrumado, a sagital do anterior também começa na linha média: o primeiro corte é só ar.
+    func testSagittalOfThePriorOpenedByHandStartsAtTheMiddleSlice() throws {
+        try onMain { h in
+        load(h)
+        h.context.stubDatabase.stubGeometries["a-flair"] = IsiXImageGeometry(
+            columns: 256, rows: 256, columnSpacing: 1, rowSpacing: 1, imagePosition: IsiXVector3(x: -90, y: -128, z: 128),
+            rowDirection: IsiXVector3(x: 0, y: 1, z: 0), columnDirection: IsiXVector3(x: 0, y: 0, z: -1), sliceThickness: 1, sliceInterval: 1, sliceLocation: 0)
+        let viewer = try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "h-dwi"))
+        try h.context.stubRun(NeuroLaudoPlugin.Command.protocolAuto, viewer: viewer)
+        XCTAssertEqual(try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "a-flair")).currentPosition().slice, 15)
+        XCTAssertEqual(try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "a-dwi")).currentPosition().slice, 0, "o axial, no primeiro corte")
+        }
+    }
+
     // MARK: medir os dois exames
 
     /// Abre o par e devolve a janela de hoje e a de antes.

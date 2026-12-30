@@ -465,6 +465,21 @@ final class ReturnTests: XCTestCase {
         }
     }
 
+    /// Uma miniatura trocou a série da janela, no mesmo lugar do paciente: o exame volta nesse corte, mesmo que ninguém role.
+    func testReopenedExamKeepsTheSliceOfASwappedSeries() throws {
+        try onMain { h in
+        load(h)
+        try link(h, "h-loc")
+        try scroll(h, "h-dwi", to: 12)
+        let window = try front(h, "h-dwi")
+        h.replace(window, series: "h-loc", study: "hoje")
+        try link(h, "o-loc")
+        try press(h, "nz")
+        XCTAssertEqual(onScreen(h), today.subtracting(["h-dwi"]).union(["h-loc"]))
+        XCTAssertEqual(try slice(h, "h-loc"), 12)
+        }
+    }
+
     func testZWithNothingToBringBackOnlyWarns() throws {
         try onMain { h in
         load(h)
