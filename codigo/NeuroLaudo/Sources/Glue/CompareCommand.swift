@@ -144,22 +144,16 @@ import IsiXPluginKit
     /// Distância entre os cortes que entram na comparação, em mm: mais perto que isto só gasta tempo.
     static let sampleMM = 4.0
 
-    /// A posição de cada corte ao longo da normal dos cortes de `reference`; `nil` se os planos são diferentes.
-    private static func positions(of viewer: IsiXViewer, along reference: Vec3?) -> (values: [Double], normal: Vec3)? {
+    /// Onde estão os cortes de uma série.
+    private static func planes(of viewer: IsiXViewer) -> SlicePlanes? {
         guard let count = try? viewer.series().sliceCount, count > 1 else { return nil }
-        var normal = reference
-        var values: [Double] = []
+        var planes = SlicePlanes(centers: [], normals: [])
         for slice in 0..<count {
             guard let g = try? viewer.geometry(slice: slice) else { return nil }
-            if slice == 0 {
-                let own = Vec3(g.rowDirection).cross(Vec3(g.columnDirection))
-                if let reference, abs(own.dot(reference)) < 0.9 { return nil }
-                normal = normal ?? own
-            }
-            guard let normal else { return nil }
-            values.append(Vec3(g.imagePosition).dot(normal))
+            planes.centers.append(Vec3(g.patientPoint(of: IsiXPixelPoint(x: Double(g.columns) / 2, y: Double(g.rows) / 2))))
+            planes.normals.append(Vec3(g.rowDirection).cross(Vec3(g.columnDirection)))
         }
-        return normal.map { (values, $0) }
+        return planes
     }
 
     /// Os cortes que bastam para reconhecer o nível: um por posição, com pelo menos `sampleMM` entre eles.
@@ -188,12 +182,13 @@ import IsiXPluginKit
 
     /// Leva `prior` ao nível em que `current` está.
     static func align(_ prior: IsiXViewer, to current: IsiXViewer) async -> Level {
-        guard let here = positions(of: current, along: nil), let there = positions(of: prior, along: here.normal) else { return .unavailable }
+        guard let own = planes(of: current), let other = planes(of: prior), let direction = own.direction, let across = other.direction,
+              abs(direction.dot(across)) >= 0.9 else { return .unavailable }
+        let here = own.positions(along: direction), there = other.positions(along: direction)
         let isCT = (try? current.series().modality)?.uppercased() == "CT"
-        guard let a = await stack(of: current, positions: here.values, isCT: isCT),
-              let b = await stack(of: prior, positions: there.values, isCT: isCT),
-              let slice = try? current.currentPosition().slice, here.values.indices.contains(slice) else { return .unavailable }
-        let position = here.values[slice]
+        guard let a = await stack(of: current, positions: here, isCT: isCT), let b = await stack(of: prior, positions: there, isCT: isCT),
+              let slice = try? current.currentPosition().slice, here.indices.contains(slice) else { return .unavailable }
+        let position = here[slice]
         let level: Level, target: Double
         if let found = LevelMatch.offset(from: a, to: b) {
             (level, target) = (.matched, position + found.offsetMM)
@@ -204,7 +199,8 @@ import IsiXPluginKit
         } else {
             return .unavailable
         }
-        guard let best = nearest(to: target, in: there.values, like: slice, of: here.values),
+        guard let best = own.sameBlock(as: slice, in: other, direction: direction, offset: target - position)
+                ?? nearest(to: target, in: there, like: slice, of: here),
               (try? prior.setCurrentSlice(best)) != nil else { return .unavailable }
         return level
     }

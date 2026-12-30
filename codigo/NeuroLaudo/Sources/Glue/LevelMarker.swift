@@ -94,7 +94,9 @@ import IsiXPluginKit
         let marked = spines.filter { $0.place.study == study }.sorted { ($0.levels.discs.first?.level.index ?? 0) < ($1.levels.discs.first?.level.index ?? 0) }
         guard !marked.isEmpty else { return }
         let names = marked.map { Self.range($0.levels) }.joined(separator: "; "), slices = transverseWindows(of: study)
-        PluginLog.note("\(Palette.levels): \(names); no axial, \(slices.compactMap(\.level).first ?? "nenhum nível")")
+        // Dois níveis aqui são duas séries axiais na tela em discos diferentes.
+        let levels = slices.compactMap(\.level).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        PluginLog.note("\(Palette.levels): \(names); no axial, \(levels.isEmpty ? "nenhum nível" : levels.joined(separator: " e "))")
         guard !isQuiet else { return }
         var text = names + ". O nível aparece no alto de cada corte axial deste exame."
         if let missing = marked.compactMap(\.levels.missing).first {

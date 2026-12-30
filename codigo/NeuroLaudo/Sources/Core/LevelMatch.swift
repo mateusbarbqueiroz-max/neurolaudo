@@ -34,6 +34,74 @@ struct LevelStack: Sendable {
     var contentPositions: [Double] { zip(positions, thumbs).filter { !$0.1.isEmpty }.map(\.0) }
 }
 
+/// Onde está cada corte de uma série: o meio da imagem e a normal. O canto não serve: em um corte inclinado, sobe ou desce vários
+/// milímetros.
+struct SlicePlanes: Equatable, Sendable {
+    var centers: [Vec3]
+    var normals: [Vec3]
+
+    /// A direção da pilha: a média das normais, porque na coluna cada bloco do axial tem a inclinação do seu disco.
+    var direction: Vec3? {
+        let sum = normals.reduce(Vec3(x: 0, y: 0, z: 0), +)
+        return sum.length > 0.1 * Double(normals.count) ? sum * (1 / sum.length) : nil
+    }
+
+    func positions(along direction: Vec3) -> [Double] { centers.map { $0.dot(direction) } }
+
+    /// Um grupo de cortes paralelos e seguidos.
+    struct Block: Equatable, Sendable {
+        /// Do mais baixo ao mais alto na direção de `normal`.
+        var slices: [Int]
+        /// Distância de cada um ao meio do bloco, em mm.
+        var depths: [Double]
+        var normal: Vec3
+
+        var extent: Double { (depths.last ?? 0) - (depths.first ?? 0) }
+    }
+
+    /// Um bloco mais comprido que isto, em mm, passa por mais de um disco e não está centrado em nenhum.
+    private static let oneDisc = 30.0
+
+    /// Os blocos da série; um só se os cortes são todos paralelos e seguidos.
+    var blocks: [Block] {
+        var groups: [(normal: Vec3, slices: [Int])] = []
+        for (slice, normal) in normals.enumerated() {
+            if let same = groups.firstIndex(where: { $0.normal.dot(normal) > 0.9998 }) { groups[same].slices.append(slice) } else { groups.append((normal, [slice])) }
+        }
+        return groups.flatMap { group -> [Block] in
+            let sorted = group.slices.map { (slice: $0, depth: centers[$0].dot(group.normal)) }.sorted { ($0.depth, $0.slice) < ($1.depth, $1.slice) }
+            let gaps = zip(sorted.dropFirst(), sorted).map { $0.depth - $1.depth }, steps = gaps.filter { $0 > 0.05 }.sorted()
+            let widest = steps.isEmpty ? .infinity : 1.6 * steps[(steps.count - 1) / 2]
+            var parts: [[(slice: Int, depth: Double)]] = [[]]
+            for (index, item) in sorted.enumerated() {
+                if index > 0, gaps[index - 1] > widest { parts.append([]) }
+                parts[parts.count - 1].append(item)
+            }
+            return parts.filter { !$0.isEmpty }.map { part in
+                let middle = (part[0].depth + part[part.count - 1].depth) / 2
+                return Block(slices: part.map(\.slice), depths: part.map { $0.depth - middle }, normal: group.normal)
+            }
+        }
+    }
+
+    /// O corte de `other` no mesmo lugar do bloco. O técnico centra cada bloco em um disco, nos dois exames; a inclinação e o centro da
+    /// imagem variam, e com eles a posição em milímetros. `offset`: quanto o outro exame está adiante na `direction`, para achar o bloco.
+    /// `nil`: não são blocos, ou os dois não cobrem o mesmo disco.
+    func sameBlock(as slice: Int, in other: SlicePlanes, direction: Vec3, offset: Double) -> Int? {
+        let own = blocks, others = other.blocks
+        guard own.count > 1, others.count > 1, let block = own.first(where: { $0.slices.contains(slice) }),
+              let place = block.slices.firstIndex(of: slice) else { return nil }
+        func height(_ block: Block, _ planes: SlicePlanes) -> Double {
+            block.slices.reduce(0) { $0 + planes.centers[$1].dot(direction) } / Double(block.slices.count)
+        }
+        let wanted = height(block, self) + offset
+        guard let twin = others.min(by: { abs(height($0, other) - wanted) < abs(height($1, other) - wanted) }),
+              abs(height(twin, other) - wanted) <= 12, max(twin.extent, block.extent) <= Self.oneDisc else { return nil }
+        let depth = block.depths[place] * (block.normal.dot(twin.normal) < 0 ? -1 : 1)
+        return zip(twin.slices, twin.depths).min { abs($0.1 - depth) < abs($1.1 - depth) }?.0
+    }
+}
+
 enum LevelMatch {
     static let cellMM = 6.0
     /// Lado da miniatura, em células (cerca de 19 cm).
