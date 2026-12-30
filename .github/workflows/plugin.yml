@@ -80,7 +80,12 @@ jobs:
           VERSAO="$(sed -n 's/^MARKETING_VERSION *= *//p' plugin/Config/NeuroLaudo.xcconfig)"
           NOTAS="NeuroLaudo $VERSAO, compilado de ${GITHUB_SHA::7}. Uso em apoio à leitura; sem certificação para diagnóstico."
           if gh release view continuo >/dev/null 2>&1; then
-            gh release upload continuo plugin/NeuroLaudo.isixplugin.zip --clobber
+            # Com o GitHub lento, o envio dá certo e o gh o repete sozinho e falha ("name already exists", visto em 30/12/2026).
+            for vez in 1 2 3; do
+              gh release upload continuo plugin/NeuroLaudo.isixplugin.zip --clobber && break
+              if [ "$vez" = 3 ]; then exit 1; fi
+              sleep 10
+            done
             gh release edit continuo --notes "$NOTAS" --latest
           else
             gh release create continuo plugin/NeuroLaudo.isixplugin.zip --title "NeuroLaudo (versão contínua)" --notes "$NOTAS" --latest

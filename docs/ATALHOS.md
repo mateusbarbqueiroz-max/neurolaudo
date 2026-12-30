@@ -38,6 +38,7 @@ preferências do IsiX, vale a sua escolha, e o comando continua no N e no ⌃⌥
 | **N M** | Desvio da linha média |
 | **N I** | Índice de Evans |
 | **N C** | Corpo caloso: índice ou ângulo |
+| **N R** | Níveis da coluna: um clique em cada disco do sagital, e todo corte axial do exame mostra em que nível está |
 | **N V** | Volumetria (uso em pesquisa, não validado para diagnóstico) |
 | **N L** | Lesões no FLAIR (uso em pesquisa, não validado para diagnóstico) |
 | **N D** | Troca entre DF Star e Sabin |
@@ -84,3 +85,7 @@ Com as ferramentas de ângulo do IsiX:
 - **Outro ângulo (G):** sai só o número.
 
 Se houver linhas a mais no corte, selecione as que valem.
+
+Nos níveis da coluna (**N R**) não se desenha nada: são cliques nos discos do sagital, a começar pelo que a imagem pede (L5-S1 ou
+C2-C3). Enquanto se marca, **↑ ↓** trocam o nível, **C T L** a região, **⌫** desfaz, **Enter** ou um clique no axial termina e **Esc**
+desiste.

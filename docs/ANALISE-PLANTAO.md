@@ -94,6 +94,8 @@ e testa cada servidor com um comando só; com a palavra `copiar`, deixa o IsiX i
 ## Ideias que ficaram para você escolher
 
 Já prontas, todas pela tecla G (guia, Passo 7, "As medidas"): os **ângulos** caloso e de Cobb (29/12), a **descida das
-tonsilas** em relação à linha de McRae e a **densidade ou o ADC** de uma área, com o lado contralateral (30/12). Falta:
+tonsilas** em relação à linha de McRae e a **densidade ou o ADC** de uma área, com o lado contralateral (30/12). E, pela
+tecla **N R**, o **nível da coluna** escrito em cada corte axial, a partir de um clique em cada disco do sagital (30/12).
 
-1. **Nível das vértebras** escrito no corte axial da coluna, a partir de uma marca no sagital.
+Da lista original não falta nenhuma. Uma que nasceu do uso: com **um clique só**, no L5-S1 ou no C2-C3, o NeuroLaudo achar os
+outros discos na imagem, para você conferir. Dá para medir o acerto em exames públicos de coluna antes de oferecer.

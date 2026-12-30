@@ -447,5 +447,7 @@ Lido no código e visto no servidor Mac, com o mouse:
   linhas; o da área, quatro; o da linha, duas.
 - As marcas ficam guardadas com o exame ao fechar e voltam ao abrir. **ROI > Excluir todos os ROIs desta série** as apaga.
 - `statistics(of:)` dá a mesma média que o rótulo mostra. No MPR não há estatística nem leitura dos pixels pelo kit.
+- **Cliques:** `interceptInput([.mouseDown, …])` recebe o clique com o botão esquerdo antes do visualizador e, com `true`, fica com
+  ele; no MPR, `interceptMPRInput`, que já traz o ponto em coordenadas do paciente. As teclas do MPR não chegam ao complemento.
 - `addOverlay` desenha sobre a imagem e as marcas, abaixo do texto do visualizador, em coordenadas de pixel da imagem (o centro do
   primeiro é 0,0); `position` diz o corte, e `pointSize`, quanto vale um ponto da tela.

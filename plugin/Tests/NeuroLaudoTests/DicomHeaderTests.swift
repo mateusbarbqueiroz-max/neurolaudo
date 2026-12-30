@@ -65,6 +65,7 @@ final class DicomHeaderTests: XCTestCase {
         file.add(0x0018, 0x0087, "DS", "3")
         file.add(0x0018, 0x1210, "SH", "H60s\\H31s")
         file.add(0x0020, 0x0037, "DS", "1\\0\\0\\0\\1\\0")
+        file.add(0x0020, 0x0052, "UI", "1.2.826.0.1\0")
         file.add(0x0028, 0x0010, "US", raw: [0, 1])
         return file
     }
@@ -81,6 +82,7 @@ final class DicomHeaderTests: XCTestCase {
         XCTAssertEqual(header?.manufacturer, "SIEMENS", line: line)
         XCTAssertEqual(header?.imageType, ["ORIGINAL", "PRIMARY", "M", "ND"], line: line)
         XCTAssertEqual(header?.orientation, [1, 0, 0, 0, 1, 0], line: line)
+        XCTAssertEqual(header?.frameOfReference, "1.2.826.0.1", line: line)
     }
 
     func testExplicitAndImplicitAndCompressed() {
@@ -103,7 +105,7 @@ final class DicomHeaderTests: XCTestCase {
     func testTruncatedAnywhereNeverCrashes() {
         let whole = sample().bytes
         for count in 0..<whole.count { _ = DicomHeader(bytes: Array(whole.prefix(count))) }
-        let withoutEnd = DicomHeader(bytes: Array(whole.dropLast(20)))
+        let withoutEnd = DicomHeader(bytes: Array(whole.dropLast(40)))
         XCTAssertEqual(withoutEnd?.magneticFieldT, 3)
         XCTAssertEqual(withoutEnd?.orientation, [])
     }

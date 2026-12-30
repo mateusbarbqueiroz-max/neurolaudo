@@ -17,6 +17,7 @@ import AppKit
     private var previousApp: NSRunningApplication?
     /// Quem ouve ⌘→ e ⌘← enquanto o par está na tela.
     private var seriesKeys: Any?
+    private var reconstructionKeys: Any?
     private let globalKeys = GlobalKeyListener()
     /// Mantém o arranjo pedido enquanto o IsiX termina de arrumar as janelas por conta própria.
     private var settling: Task<Void, Never>?
@@ -171,12 +172,16 @@ import AppKit
     /// Com outro programa na frente o IsiX não tem janela ativa: vale a ordem delas, sem contar avisos e painel.
     var isReconstructionInFront: Bool {
         for window in NSApp.orderedWindows where window.isVisible && !window.isMiniaturized {
-            guard let controller = window.windowController else { continue }
-            let name = String(describing: type(of: controller))
-            if name.contains("MPR") || name.contains("CPR") { return true }
+            if Self.isReconstruction(window) { return true }
             if Self.place(of: window) != nil { return false }
         }
         return false
+    }
+
+    private static func isReconstruction(_ window: NSWindow) -> Bool {
+        guard let controller = window.windowController else { return false }
+        let name = String(describing: type(of: controller))
+        return name.contains("MPR") || name.contains("CPR")
     }
 
     var isDatabaseInFront: Bool {
@@ -438,6 +443,19 @@ import AppKit
                   let window = NSApp.keyWindow, Self.place(of: window) != nil, !(window.firstResponder is NSText) else { return event }
             handler(event.keyCode == right ? 1 : -1)
             return nil
+        }
+    }
+
+    func captureReconstructionKeys(_ handler: (@MainActor @Sendable (KeyPress) -> Bool)?) {
+        if let reconstructionKeys { NSEvent.removeMonitor(reconstructionKeys) }
+        reconstructionKeys = nil
+        guard let handler else { return }
+        reconstructionKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard !event.isARepeat, let window = NSApp.keyWindow, Self.isReconstruction(window), !(window.firstResponder is NSText) else { return event }
+            let flags = event.modifierFlags
+            let press = KeyPress(characters: event.characters, keyCode: event.keyCode, control: flags.contains(.control),
+                                 option: flags.contains(.option), command: flags.contains(.command), shift: flags.contains(.shift))
+            return handler(press) ? nil : event
         }
     }
 

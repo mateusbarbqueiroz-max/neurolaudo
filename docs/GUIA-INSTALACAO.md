@@ -334,6 +334,20 @@ exame é feito deitado e que, em pé, a curvatura costuma ser maior.
 
 **Outros ângulos** (clivo-axial, lombossacro): ferramenta **Ângulo** e **G**. Sai só o número, copiado, sem frase.
 
+**Níveis da coluna (N R).** Com o sagital aberto, a imagem pede o primeiro disco: L5-S1 na lombar, C2-C3 na cervical, T12-L1 na
+torácica. Dê **um clique em cada disco**, em qualquer ordem: o nome aparece ao lado de cada um. Daí em diante, todo corte
+axial do exame traz no alto o nível em que está: "L4-L5" no disco, "L4" no corpo da vértebra.
+
+- **O primeiro disco não é o que a imagem pediu?** **↑** e **↓** trocam o nível de todos, também na vértebra de transição;
+  **C**, **T** e **L** passam para a região cervical, torácica ou lombar.
+- **Errou?** **⌫** desfaz o último clique. Um clique na altura de um disco já marcado o acerta, e dá para arrastá-lo.
+- **Terminou?** **Enter**, **N R** de novo ou, direto, um clique no axial. **Esc** desiste do que foi marcado agora.
+- Se a distância entre dois discos sugere que faltou um, um aviso diz entre quais.
+- No MPR, a tecla é **⌃⌥R**: marque no sagital dele, e o axial, mesmo inclinado no disco, mostra o nível.
+- Quem reconhece e conta os discos é você; o NeuroLaudo só dá os nomes. Eles ficam na tela, não no exame, e somem quando o
+  IsiX fecha. Se o paciente foi reposicionado no meio do exame, o nível não aparece nas séries da outra posição, e um aviso
+  diz isso.
+
 **ASPECTS (N A) e escalas visuais (N E: Fazekas, GCA, MTA, Koedam).** Você dá as notas, com o mouse ou o
 teclado; o NeuroLaudo não mede nada, só escreve a frase. Cada nota entra na hora no texto do exame, e o painel
 fecha sozinho quando você passa para outro paciente. A referência do MTA para a idade aparece na janela e não

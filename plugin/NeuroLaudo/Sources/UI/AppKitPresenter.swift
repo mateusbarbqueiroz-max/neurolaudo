@@ -25,6 +25,8 @@ import AppKit
 
     func hideNotice() { notice.hide() }
 
+    func draw(_ labels: [ImageLabel], on canvas: CGContext, pointSize: Double?) { ImageLabelPainter(canvas: canvas, pointSize: pointSize).draw(labels) }
+
     func copy(_ text: String) { Self.copy(text) }
 
     func show(_ outcome: MeasureOutcome, in window: NSWindow?) {

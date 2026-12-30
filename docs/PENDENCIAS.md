@@ -24,7 +24,7 @@ fora do servidor). O IsiX dele está em português.
 | Responder ao Thales (pedido 48 do IsiX, fechado por ele): só depois do teste do botão. O rascunho em inglês está na conversa de 18/12/2026; nada foi publicado | Depois do item acima | Média |
 | **Usar as teclas do dia a dia** em exames reais (`docs/atalhos.pdf`, uma folha para imprimir) e dizer o que atrapalha: o arranjo que se abre sozinho, as teclas 1 a 6 como janelas de TC, os avisos | Quando houver um Mac | Alta: as melhorias só foram usadas com exames sintéticos |
 | **Ler as frases novas do laudo** (tabela abaixo) e dizer o que mudar | Quando puder; não precisa de Mac | Alta: elas vão para o laudo |
-| Escolher, em `docs/ANALISE-PLANTAO.md`, quais das ideias que ficaram valem a pena | Quando puder; não precisa de Mac | Média |
+| Dizer se vale a pena a ideia que ficou em `docs/ANALISE-PLANTAO.md`: um clique só na coluna, e o NeuroLaudo acha os outros discos | Depois de usar a tecla R em exames reais | Média |
 | Perguntar à informática do hospital se o IsiX pode buscar sozinho os exames do dia (guia, "Exames do dia já no Mac") | Depois que o IsiX alcançar o PACS | Média: acaba com a espera de cada exame |
 | Mandar ao Claude os nomes das séries do serviço: **Plug-ins > Banco de dados > Nomes das séries (para ensinar o NeuroLaudo)** já copia a lista; colar na conversa | Quando os primeiros exames tiverem passado pelo IsiX | Média: os nomes não reconhecidos são ensinados ao NeuroLaudo |
 | Conferir os valores das janelas de TC (encéfalo 40/80, AVC 40/40, subdural 75/215, osso 600/2800, angio-TC 200/700, partes moles 50/350) | Quando puder | Média |
@@ -75,6 +75,12 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
 
 ## Feito
 
+- Níveis da coluna pela tecla R (30/12/2026), a última das ideias da análise do plantão: um clique em cada disco do sagital, e cada
+  corte axial do exame mostra no alto o nível em que está (disco ou vértebra). Vale no 2D e no MPR, com ↑ ↓ para trocar o nível
+  (vértebra de transição) e um aviso se parece faltar um disco. Quem conta os discos é o médico: o programa só dá os nomes.
+  Conferido em Linux (438 testes do complemento) e à mão no IsiX 6.2.2 em português, com o mouse e as teclas, em exames sintéticos
+  de coluna lombar e cervical, no 2D, e de TC lombar, no MPR (30/12, Mac Intel do GitHub). Falta o uso em exame real: o fantoma tem
+  a coluna reta, e o axial inclinado no disco só foi conferido nas contas.
 - Tonsilas cerebelares e média de uma área pela tecla G (30/12/2026), a segunda e a terceira das ideias da análise do plantão:
   - tonsilas: a linha de McRae e um ponto na ponta da tonsila (ou uma segunda linha, em T), no sagital da série ou do MPR. A frase vai
     para o texto do exame; a referência (Aboulezz et al., 1985) só aparece na tela;
@@ -82,7 +88,9 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
     o IsiX muda a ordem delas a cada clique e a comparação saía invertida. O outro lado é conferido pelo meio da cabeça, achado na
     imagem: uma área na linha média não é tomada por contralateral.
   Conferido em Linux (410 testes do complemento) e à mão no IsiX 6.2.2 em português, com o mouse, em exames sintéticos (30/12, Apple
-  Silicon do GitHub): as médias foram as que o IsiX mostra, e as distâncias, as calculadas à mão. Falta o uso em exame real.
+  Silicon do GitHub): as médias foram as que o IsiX mostra, e as distâncias, as calculadas à mão. No teste completo com a versão
+  publicada (30/12, Mac Intel), 29 de 30 conferências; a que não passou era erro do teste, que desenhava as duas áreas em lugares não
+  simétricos, e o complemento acertou ao não as comparar. Falta o uso em exame real.
 - Ângulo caloso e ângulo de Cobb pela tecla G (29/12/2026), a primeira das ideias que ficaram da análise do plantão:
   - G lê as ferramentas Ângulo (tecla A) e Ângulo de Cobb do IsiX, em qualquer janela do exame e no MPR; duas linhas nos
     platôs, em exame de coluna, também dão o Cobb. A frase vai para o texto do exame, no formato do DF Star ou do Sabin;

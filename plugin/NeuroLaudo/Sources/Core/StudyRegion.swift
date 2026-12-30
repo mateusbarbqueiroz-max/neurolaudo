@@ -190,6 +190,19 @@ enum StudyPart {
         return names.isEmpty ? nil : names.joined(separator: " E ")
     }
 
+    /// O disco por onde se começa a contar em uma série: pelo nome dela ou, se ele não diz a parte da coluna, pelo do exame.
+    static func firstDisc(series: String, exam: String) -> DiscLevel {
+        for text in [series, exam] {
+            let words = SeriesClassifier.tokens(SeriesClassifier.normalize(text)), said = parts(words, levels)
+            if said.contains(0) { return .c2c3 }
+            if said.contains(2) || said.contains(3) { return .l5s1 }
+            if said.contains(1) { return .t12l1 }
+            // No pescoço e no crânio, só a cervical alta aparece.
+            if StudyRegion.found(in: text).contains(where: { $0 != .spine }) { return .c2c3 }
+        }
+        return .l5s1
+    }
+
     static func isHeadOrNeck(_ words: [String]) -> Bool { !parts(words, territories).isEmpty }
 
     private static func parts(_ words: [String], _ groups: [[String]]) -> Set<Int> {

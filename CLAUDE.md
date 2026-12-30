@@ -48,6 +48,9 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     `MeasurePlace`); `Glue/MeasureCommand.swift` junta as marcas de todas as janelas do exame e do MPR (`Scene`, `Drawing`). O MPR
     não deixa dar nome às marcas: `ViewerMeasures` guarda os nomes na memória. O nome diz o papel da marca ("Área medida", "Lado
     contralateral"): a ordem em que o IsiX as lista muda a cada clique. Áreas só copiam o valor; não entram no texto do exame.
+  - A tecla R, níveis da coluna: `Core/SpineLevels.swift` (nomes, nível de um corte, disco esquecido), `Glue/LevelMarker.swift` (cliques,
+    teclas e textos, na série e no MPR) e `UI/ImageLabelPainter.swift` (escreve por cima da imagem). Não usa marcas do IsiX. Os níveis
+    só valem entre séries com o mesmo referencial (campo 0020,0052).
   - `Glue/PriorSearch.swift` pergunta aos servidores do IsiX pelo exame anterior; quem o traz é o link `Retrieve` sem `then=Open`.
   - Que exame serve de anterior: `PriorStudies` (`Core/HangingProtocol.swift`) e `StudyRegion.canMatch`. O nome TUSS que só lista
     opções ("Coluna cervical ou dorsal ou lombar") é resolvido pelas séries: em Glue, usar `CompareCommand.info`, não `StudyInfo(…)`.
@@ -99,6 +102,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
 - O site swift.org não é acessível daqui. Compilador Swift para Linux:
   `https://github.com/swiftwasm/swift/releases/download/swift-wasm-5.10.0-RELEASE/swift-wasm-5.10.0-RELEASE-ubuntu22.04_x86_64.tar.gz`
   (descompactar e pôr `usr/bin` no PATH).
+- `switch` sobre um enum do kit (`IsiXViewerInput.Kind`, `IsiXMPREvent`, `IsiXEvent`) precisa de `default`: o Linux aceita sem, o Mac não.
 - XCTest em Linux aborta com classe de teste `@MainActor`. Usar
   `MainActor.assumeIsolated`, como em `plugin/Tests/NeuroLaudoTests/GlueTests.swift`.
 - Membros com "stub" no nome só existem na imitação do kit. O código em

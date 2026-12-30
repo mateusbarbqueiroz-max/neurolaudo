@@ -16,6 +16,11 @@ public final class NSWindow: @unchecked Sendable {
     public init() {}
 }
 
+/// Onde o complemento desenha. Aqui não há desenho: os testes conferem os textos.
+public final class CGContext: @unchecked Sendable {
+    public init(stub: Void = ()) {}
+}
+
 public enum NSEvent {
     public struct ModifierFlags: OptionSet, Sendable {
         public let rawValue: UInt
@@ -811,7 +816,38 @@ public struct IsiXInputKinds: OptionSet, Hashable, Sendable {
         return IsiXROIStatistics(mean: 0, standardDeviation: 0, minimum: 0, maximum: 0, sum: 0, area: nil, length: length)
     }
 
-    public func setNeedsDisplay() {}
+    /// Quantas vezes o complemento pediu para redesenhar (só do stub).
+    public var stubRedraws = 0
+    public func setNeedsDisplay() { stubRedraws += 1 }
+
+    private var stubOverlays: [(observation: IsiXObservation, draw: @MainActor @Sendable (IsiXOverlayContext) -> Void)] = []
+
+    public func addOverlay(_ draw: @escaping @MainActor @Sendable (IsiXOverlayContext) -> Void) throws -> IsiXObservation {
+        try checkOpen()
+        let observation = IsiXObservation()
+        stubOverlays.append((observation, draw))
+        return observation
+    }
+
+    /// Só do stub: desenha um corte, como o IsiX faria.
+    public func stubDraw(slice: Int? = nil) {
+        let overlay = IsiXOverlayContext(stubViewer: id, position: IsiXSlicePosition(slice: slice ?? stubSeries.currentSlice, phase: 0))
+        for item in stubOverlays where item.observation.isActive { item.draw(overlay) }
+    }
+}
+
+public struct IsiXOverlayContext {
+    public let cgContext: CGContext
+    public let viewerID: IsiXViewerID
+    public let position: IsiXSlicePosition
+    public let pointSize: CGFloat
+
+    public init(stubViewer: IsiXViewerID, position: IsiXSlicePosition) {
+        cgContext = CGContext()
+        viewerID = stubViewer
+        self.position = position
+        pointSize = 1
+    }
 }
 
 // MARK: - Banco de dados
@@ -1198,12 +1234,12 @@ public struct IsiXMPRSnapshot: Sendable {
     public let planes: [IsiXMPRPlane]
     public let cross: IsiXVector3?
 
-    public init(stubSource: IsiXViewerID, planes: [IsiXMPRPlane]) {
+    public init(stubSource: IsiXViewerID, planes: [IsiXMPRPlane], cross: IsiXVector3? = nil) {
         kind = .oblique
         source = stubSource
         phase = 0
         self.planes = planes
-        cross = nil
+        self.cross = cross
     }
 }
 
@@ -1214,17 +1250,51 @@ public struct IsiXMPRSnapshot: Sendable {
     public init(stubSnapshot: IsiXMPRSnapshot) { self.stubSnapshot = stubSnapshot }
 
     public func snapshot() throws -> IsiXMPRSnapshot { stubSnapshot }
+
+    public func setNeedsDisplay(on plane: Int) {}
+
+    private var stubOverlays: [(plane: Int, observation: IsiXObservation, draw: @MainActor @Sendable (IsiXMPRPlane, CGContext) -> Void)] = []
+
+    public func addOverlay(on plane: Int, _ draw: @escaping @MainActor @Sendable (IsiXMPRPlane, CGContext) -> Void) throws -> IsiXObservation {
+        let observation = IsiXObservation()
+        stubOverlays.append((plane, observation, draw))
+        return observation
+    }
+
+    /// Só do stub: desenha um plano, como o IsiX faria.
+    public func stubDraw(_ plane: Int) {
+        guard let shown = stubSnapshot.planes.first(where: { $0.index == plane }) else { return }
+        for item in stubOverlays where item.plane == plane && item.observation.isActive { item.draw(shown, CGContext()) }
+    }
+}
+
+public struct IsiXMPRInput: Sendable {
+    public let windowID: UUID
+    public let plane: IsiXMPRPlane
+    public let kind: IsiXViewerInput.Kind
+    public let location: IsiXPixelPoint
+    public let modifierFlags: NSEvent.ModifierFlags
+    public var patientPoint: IsiXVector3 { plane.geometry.patientPoint(of: location) }
+}
+
+public enum IsiXMPREvent: Sendable {
+    case opened(UUID)
+    case planesChanged(UUID)
+    case willClose(UUID)
 }
 
 @MainActor public final class IsiXPluginContext {
     public typealias StubCommandHandler = @MainActor @Sendable (IsiXCommandInvocation) throws -> Void
     public typealias StubInputHandler = @MainActor @Sendable (IsiXViewerInput) -> Bool
+    public typealias StubMPRInputHandler = @MainActor @Sendable (IsiXMPRInput) -> Bool
 
     public let info: IsiXPluginInfo
 
     public var stubViewers: [IsiXViewer] = []
     public var stubCommands: [(command: IsiXCommand, handler: StubCommandHandler)] = []
-    public var stubInputHandlers: [(kinds: IsiXInputKinds, handler: StubInputHandler)] = []
+    public var stubInputHandlers: [(kinds: IsiXInputKinds, handler: StubInputHandler, observation: IsiXObservation)] = []
+    public var stubMPRInputHandlers: [(handler: StubMPRInputHandler, observation: IsiXObservation)] = []
+    public var stubMPRObservers: [@MainActor @Sendable (IsiXMPREvent) -> Void] = []
     public let stubDatabase = IsiXDatabase()
     public let stubNetwork = IsiXNetwork()
     public func network() throws -> IsiXNetwork { stubNetwork }
@@ -1291,8 +1361,54 @@ public struct IsiXMPRSnapshot: Sendable {
 
     public func interceptInput(_ kinds: IsiXInputKinds = .all,
                                _ handler: @escaping @MainActor @Sendable (IsiXViewerInput) -> Bool) throws -> IsiXObservation {
-        stubInputHandlers.append((kinds, handler))
+        let observation = IsiXObservation()
+        stubInputHandlers.append((kinds, handler, observation))
+        return observation
+    }
+
+    public func interceptMPRInput(_ handler: @escaping @MainActor @Sendable (IsiXMPRInput) -> Bool) throws -> IsiXObservation {
+        let observation = IsiXObservation()
+        stubMPRInputHandlers.append((handler, observation))
+        return observation
+    }
+
+    public func observeMPR(_ handler: @escaping @MainActor @Sendable (IsiXMPREvent) -> Void) throws -> IsiXObservation {
+        stubMPRObservers.append(handler)
         return IsiXObservation()
+    }
+
+    /// Só do stub: abre uma janela de MPR, como o usuário faria.
+    public func stubOpenMPR(_ window: IsiXMPRWindow) {
+        stubMPRWindows.append(window)
+        stubMPRObservers.forEach { $0(.opened(window.id)) }
+    }
+
+    /// Só do stub: um clique (ou um arrasto, com `through`) sobre a imagem; verdadeiro se o complemento ficou com ele.
+    @discardableResult
+    public func stubClick(_ viewer: IsiXViewer, _ x: Double, _ y: Double, slice: Int? = nil, through: [IsiXPixelPoint] = [],
+                          modifiers: NSEvent.ModifierFlags = []) -> Bool {
+        let position = IsiXSlicePosition(slice: slice ?? viewer.stubSeries.currentSlice, phase: 0), down = IsiXPixelPoint(x: x, y: y)
+        func send(_ kind: IsiXViewerInput.Kind, _ mask: IsiXInputKinds, _ point: IsiXPixelPoint) -> Bool {
+            let event = IsiXViewerInput(kind: kind, viewerID: viewer.id, position: position, location: point, modifierFlags: modifiers, clickCount: 1)
+            return stubInputHandlers.filter { $0.observation.isActive && $0.kinds.contains(mask) }.map { $0.handler(event) }.contains(true)
+        }
+        let taken = send(.mouseDown, .mouseDown, down)
+        for point in through { _ = send(.mouseDragged, .mouseDragged, point) }
+        _ = send(.mouseUp, .mouseUp, through.last ?? down)
+        return taken
+    }
+
+    /// Só do stub: um clique em um plano do MPR.
+    @discardableResult
+    public func stubClick(_ window: IsiXMPRWindow, plane: Int, _ x: Double, _ y: Double) -> Bool {
+        guard let shown = window.stubSnapshot.planes.first(where: { $0.index == plane }) else { return false }
+        func send(_ kind: IsiXViewerInput.Kind) -> Bool {
+            let event = IsiXMPRInput(windowID: window.id, plane: shown, kind: kind, location: IsiXPixelPoint(x: x, y: y), modifierFlags: [])
+            return stubMPRInputHandlers.filter { $0.observation.isActive }.map { $0.handler(event) }.contains(true)
+        }
+        let taken = send(.mouseDown)
+        _ = send(.mouseUp)
+        return taken
     }
 
     /// Só do stub: aperta uma tecla sobre a imagem; verdadeiro se o complemento ficou com ela.
@@ -1303,7 +1419,7 @@ public struct IsiXMPRSnapshot: Sendable {
         let event = IsiXViewerInput(kind: .keyDown, viewerID: target.id, position: IsiXSlicePosition(slice: 0, phase: 0),
                                     location: IsiXPixelPoint(x: 0, y: 0), modifierFlags: modifiers, timestamp: timestamp,
                                     characters: characters, keyCode: code)
-        return stubInputHandlers.contains { $0.kinds.contains(.keyDown) && $0.handler(event) }
+        return stubInputHandlers.contains { $0.observation.isActive && $0.kinds.contains(.keyDown) && $0.handler(event) }
     }
 
     /// Só do stub: fecha uma janela, como o usuário faria.

@@ -78,6 +78,7 @@ jobs:
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/rm"
           python engine/scripts/make_phantom.py --t1 "$RUNNER_TEMP/t1"
           python engine/scripts/make_phantom.py --flair "$RUNNER_TEMP/flair"
+          python engine/scripts/make_worklist.py "$RUNNER_TEMP/coluna" rm-lombar
           # Um exame de RM que só o PACS de teste tem: é ele que o link do botão do PACS vai buscar.
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/pacs"
           echo "PACS_ESTUDO=$(python -c "import glob, pydicom; print(pydicom.dcmread(sorted(glob.glob('$RUNNER_TEMP/pacs/atual/01/*.dcm'))[0]).StudyInstanceUID)")" >> "$GITHUB_ENV"
@@ -200,20 +201,20 @@ jobs:
           sleep 8
           registro 2m | grep "autoteste" || echo "sem linhas de autoteste no registro"
           conferir "autoteste das medidas" anotado 2m "autoteste: 10 de 10"
-          # Duas áreas desenhadas com o mouse (tecla E), uma de cada lado, no meio do exame.
+          # Duas áreas desenhadas com o mouse (tecla E), no meio do exame: a lesão e o mesmo lugar do outro lado.
           rato clique 0.53,0.53
           for i in $(seq 1 32); do rato tecla 124; done
           sleep 2
           teclar e
           sleep 1
-          rato linha 0.485,0.60,0.495,0.61 0.605,0.60,0.615,0.61 || true
+          rato linha 0.41,0.565,0.42,0.575 0.59,0.565,0.60,0.575 || true
           sleep 1
           printf "" | pbcopy
           teclar g
           sleep 2
           screencapture -x "$SAIDA/3a-area.png" || echo "captura falhou"
           pbpaste | tee "$SAIDA/area.txt"; echo
-          conferir "densidade de uma área e do outro lado" copiado "^densidade média de [0-9]* UH ([0-9]* UH no lado contralateral)"
+          conferir "densidade de uma área e do outro lado" copiado "^densidade média de [4-6][0-9] UH ([23][0-9] UH no lado contralateral)"
           menu "ROI" "Excluir todos os ROIs desta série|Delete All ROIs in this Series"
 
       - name: Volume de hematoma em duas janelas (axial e coronal)
@@ -367,6 +368,27 @@ jobs:
           screencapture -x "$SAIDA/5b-concluido.png" || echo "captura falhou"
           conferir "N X conclui o exame" anotado 1m "exame concluído"
           frente
+
+      - name: Níveis da coluna (um clique em cada disco do sagital; o nome sai no axial)
+        if: inputs.etapa != 'hematoma'
+        run: |
+          source mac/teste/ui.sh
+          fechar_tudo
+          sleep 3
+          open -a "$APP" "$RUNNER_TEMP/coluna" || echo "open falhou"
+          sleep 15
+          clicar_isix "Copy Links"
+          sleep 25
+          janelas
+          # O sagital fica na frente. Os discos, de baixo para cima: o primeiro clique é o L5-S1.
+          teclar r "control down, option down"
+          sleep 2
+          for y in 0.89 0.735 0.581 0.425; do rato clique 0.45,$y || true; sleep 1; done
+          screencapture -x "$SAIDA/5e-niveis-marcando.png" || echo "captura falhou"
+          rato tecla 36
+          sleep 2
+          screencapture -x "$SAIDA/5f-niveis-no-axial.png" || echo "captura falhou"
+          conferir "níveis da coluna" anotado 1m "niveis-coluna: L2-L3 a L5-S1; no axial, S1"
 
       - name: Volumetria dentro do IsiX (fantoma de T1 volumétrico)
         if: inputs.etapa != 'hematoma'
