@@ -90,6 +90,20 @@ extension SlicePlanes {
         if let window = windows.removeValue(forKey: id) { remember(window.spot, of: window.place) }
     }
 
+    /// O exame foi arrumado: estas janelas estão onde a leitura começa.
+    func settle(_ viewers: [IsiXViewer]) {
+        for viewer in viewers {
+            changing[viewer.id] = nil
+            if let place = place(viewer) { register(viewer, place) }
+        }
+    }
+
+    private func register(_ viewer: IsiXViewer, _ place: SeriesPlace) {
+        windows[viewer.id] = (try? viewer.currentPosition().slice).flatMap { slice in
+            Spot(viewer, slice).map { Window(place: place, slice: slice, spot: $0, turn: turn) }
+        }
+    }
+
     /// O exame saiu da tela.
     func left(_ study: String) { trail[study] = nil }
 
@@ -116,22 +130,22 @@ extension SlicePlanes {
         let others = windows.filter { $0.value.place.study == new.study }.sorted { $0.value.turn > $1.value.turn }.map { id, window in
             Mark(series: window.place.series, spot: (changing[id] == nil ? nil : window.before) ?? window.spot)
         }
-        guard let slice = try? viewer.currentPosition().slice, let spot = Spot(viewer, slice) else { return false }
-        windows[viewer.id] = Window(place: new, slice: slice, spot: spot, turn: turn)
+        register(viewer, new)
         defer { refresh() }
         guard old?.place != new else { return false }
         if let old { remember(old.before ?? old.spot, of: old.place) }
-        guard !isPlaced else { return false }
+        guard !isPlaced, let here = windows[viewer.id] else { return false }
 
         var wanted = others + (trail[new.study] ?? [])
         if let old, old.place.study == new.study { wanted.insert(Mark(series: old.place.series, spot: old.before ?? old.spot), at: 0) }
         var planes: SlicePlanes?
         for mark in wanted where frame(mark.series) == frame(new.series) {
-            if spot.shows(mark.spot) { return true }
+            if here.spot.shows(mark.spot) { return true }
             planes = planes ?? SlicePlanes(of: viewer)
             guard let target = planes?.slice(through: mark.spot.center, like: mark.spot.normal) else { continue }
-            if target != slice, (try? viewer.setCurrentSlice(target)) != nil {
-                PluginLog.note("série aberta no mesmo lugar: corte \(target + 1), e não \(slice + 1)")
+            if target != here.slice, (try? viewer.setCurrentSlice(target)) != nil {
+                register(viewer, new)
+                PluginLog.note("série aberta no mesmo lugar: corte \(target + 1), e não \(here.slice + 1)")
             }
             return true
         }

@@ -340,9 +340,11 @@ extension NeuroLaudoPlugin {
 
     private func startAtMidline(_ study: String) {
         arrangedStudies.insert(study)
-        for viewer in (try? context?.openViewers()) ?? [] {
-            if let place = place(of: viewer), place.study == study { startAtMidline(viewer, place) }
+        let viewers = ((try? context?.openViewers()) ?? []).filter { place(of: $0)?.study == study }
+        for viewer in viewers {
+            if let place = place(of: viewer) { startAtMidline(viewer, place) }
         }
+        keeper?.settle(viewers)
     }
 
     /// O exame aberto foi arrumado sozinho (`exam`) ou acabou de chegar com a leitura já começada (`nil`).
@@ -1000,7 +1002,7 @@ extension NeuroLaudoPlugin {
         if let slice { try? viewer.setCurrentSlice(slice) }
         followPair(id, place)
         let isKept = keeper?.opened(viewer, place, isPlaced: slice != nil) == true
-        if slice == nil, !isKept { startAtMidline(viewer, place) }
+        if slice == nil { startAtMidline(viewer, place) }
         let before = memory.show(place, in: id, at: now())
         if slice != nil || isKept, let shown = try? viewer.currentPosition().slice { memory.moved(to: shown, in: id) }
         guard before != place.study else { return }
