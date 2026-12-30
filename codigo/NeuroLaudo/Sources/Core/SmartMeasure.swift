@@ -14,8 +14,7 @@ enum MeasureGuess: Equatable, Sendable {
         if points == 1 {
             guard lines.count == 1 else { return nil }
             guard plane == .sagittal else { return .midline }
-            // Do básion ao opístio há uns 35 mm, quase na horizontal.
-            return (20...60).contains(longest.lengthMM) && abs((longest.end - longest.start).y) >= 0.7 * longest.lengthMM ? .tonsils : nil
+            return isForamenMagnum(longest) ? .tonsils : nil
         }
         guard points == 0 else { return nil }
         switch lines.count {
@@ -25,6 +24,7 @@ enum MeasureGuess: Equatable, Sendable {
         case 2:
             let shorter = byLength[1]
             let angle = Geometry.acuteAngle(longest, shorter) ?? 0
+            if plane == .sagittal, isForamenMagnum(longest), angle >= 60, isOnOneSide(shorter, of: longest) { return .tonsils }
             if isSpine, plane == .coronal || plane == .sagittal, areEndplates(longest, shorter, angle: angle) { return .cobb }
             let direction = longest.end - longest.start
             let isTransverse = abs(direction.x) >= 0.85 * longest.lengthMM
@@ -44,6 +44,18 @@ enum MeasureGuess: Equatable, Sendable {
         default:
             return nil
         }
+    }
+
+    /// Do básion ao opístio há uns 35 mm, quase na horizontal.
+    private static func isForamenMagnum(_ line: Segment) -> Bool {
+        (20...60).contains(line.lengthMM) && abs((line.end - line.start).y) >= 0.7 * line.lengthMM
+    }
+
+    /// A linha curta sai da longa para um lado só, em "T"? Os dois diâmetros de uma lesão se cruzam.
+    private static func isOnOneSide(_ shorter: Segment, of longest: Segment) -> Bool {
+        let ends = [shorter.start, shorter.end].compactMap { Geometry.pointToLine($0, through: longest.start, and: longest.end)?.distance }
+        guard ends.count == 2, let near = ends.min(), Geometry.gap(shorter, longest) <= 3 else { return false }
+        return near <= min(3, 0.25 * shorter.lengthMM)
     }
 
     /// Uma linha em cada platô: mais deitadas que em pé, do tamanho de um corpo vertebral ou maiores, e separadas. Os diâmetros de uma

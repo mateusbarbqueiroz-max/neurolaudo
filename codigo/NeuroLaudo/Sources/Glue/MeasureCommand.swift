@@ -89,11 +89,11 @@ import IsiXPluginKit
         // Um ângulo e uma linha por medir: primeiro o que se desenhou por último, que o IsiX deixa selecionado.
         let angles = images.flatMap { image in image.angles.filter { !isLabelled($0.roi.name) }.map { (mark: $0, image: image) } }
         let isLineLast = lines.contains { $0.line.roi.isSelected }
-        if let last = angles.last(where: { $0.mark.roi.isSelected }) ?? (isLineLast ? nil : angles.last) {
+        if let last = angles.first(where: { $0.mark.roi.isSelected }) ?? (isLineLast ? nil : angles.first) {
             return try angle(last.mark, in: last.image, among: images + others, scene)
         }
         guard let first = lines.first else {
-            if isActive, let mark = images.flatMap(\.unfinished).last { throw unfinished(mark, scene) }
+            if isActive, let mark = images.flatMap(\.unfinished).first { throw unfinished(mark, scene) }
             return nil
         }
         guard lines.allSatisfy({ $0.isBeside(first) }), let image = images.first(where: { $0.window == first.window && $0.cut == first.cut }) else {
@@ -110,15 +110,19 @@ import IsiXPluginKit
             + "Use a letra da medida: N e depois M (linha média), I (Evans), H (hematoma), C (corpo caloso) ou S (estenose).")
     }
 
-    /// Linhas de uma imagem, já medidas em separado (ou uma delas) e agora selecionadas juntas, ou a que ganhou um ponto ao lado: valem
-    /// como novas.
+    /// Linhas de uma imagem, já medidas em separado (ou uma delas) e agora selecionadas juntas, ou a que ganhou ao lado o ponto ou a segunda
+    /// linha de uma distância (tonsilas, linha média): valem como novas.
     private static func regrouped(_ images: [Drawing], _ scene: Scene) throws -> MeasureOutcome? {
         for image in images {
-            // No axial, uma linha curta com um ponto solto por perto continua sendo lesão: a linha média é longa.
-            let points = image.points.filter { !isLabelled($0.roi.name) }
-            if points.count == 1, image.lines.count == 1, lesionNumber(image.lines[0]) != nil,
-               image.plane == .sagittal || image.lines[0].segment.lengthMM >= 60,
-               let outcome = try recognised([piece(image.lines[0], in: image)], points, in: image, others: [], scene) { return outcome }
+            let points = image.points.filter { !isLabelled($0.roi.name) }, added = image.lines.filter { !isLabelled($0.roi.name) }
+            if let first = image.lines.first(where: { lesionNumber($0) != nil }), image.lines.count == 1 + added.count,
+               points.count + added.count == 1 {
+                let guess = MeasureGuess.of([first.segment] + added.map(\.segment), points: points.count, plane: image.plane)
+                // No axial, uma linha curta com um ponto solto por perto continua sendo lesão: a linha média é longa.
+                if guess == .tonsils || (guess == .midline && first.segment.lengthMM >= 60) {
+                    return try recognised(([first] + added).map { piece($0, in: image) }, points, in: image, others: [], scene)
+                }
+            }
             let lines = image.lines.filter(\.roi.isSelected)
             guard lines.count >= 2, Set(lines.map(\.roi.name)).count > 1, lines.contains(where: { lesionNumber($0) != nil }),
                   lines.allSatisfy({ lesionNumber($0) != nil || !isLabelled($0.roi.name) }) else { continue }
@@ -131,11 +135,11 @@ import IsiXPluginKit
     private static func recognised(_ lines: [ViewerMeasures.HematomaLine], _ points: [(roi: IsiXROI, point: Vec3)], in image: Drawing,
                                    others: [Drawing], _ scene: Scene) throws -> MeasureOutcome? {
         switch MeasureGuess.of(lines.map(\.line.segment), points: points.count, plane: image.plane, isSpine: lines.count == 2 && isSpine(scene)) {
-        case .midline?: return try ViewerMeasures.midlineShift(lines.map(\.line), marks: points, in: image.viewer)
+        case .midline?: return try ViewerMeasures.midlineShift(lines.map(\.line), marks: points, isChosen: true, in: image.viewer)
         case .evans?: return try ViewerMeasures.evans(lines.map(\.line), in: image.viewer)
         case .callosal?: return try ViewerMeasures.callosalIndex(lines.map(\.line), in: image.viewer)
         case .cobb?: return try cobb(lines, scene)
-        case .tonsils?: return try ViewerMeasures.tonsils(lines.map(\.line), marks: points, in: image.viewer)
+        case .tonsils?: return try ViewerMeasures.tonsils(lines.map(\.line), marks: points, isChosen: true, in: image.viewer)
         case .lesion?: return try lesion(lines, others: others, scene)
         case nil: return nil
         }
@@ -171,16 +175,15 @@ import IsiXPluginKit
 
     // MARK: a média de uma área
 
-    /// A área desenhada nestas imagens (com `isSelected`, só se uma está selecionada). Duas, no mesmo lugar dos dois lados, são comparadas:
-    /// a primeira desenhada é a da lesão.
+    /// A área selecionada nestas imagens ou, sem `isSelected`, a última desenhada; com a do mesmo lugar do outro lado, a comparação.
     private static func area(in images: [Drawing], isSelected: Bool = false) throws -> MeasureOutcome? {
         guard let image = images.first(where: { isSelected ? $0.areas.contains(where: \.isSelected) : !$0.areas.isEmpty }) else { return nil }
         guard let viewer = image.viewer else {
             throw PluginFailure("No MPR, o IsiX não deixa o complemento ler os pixels: a média aparece na própria marca.")
         }
-        let selected = image.areas.filter(\.isSelected), pair = selected.count == 2 ? selected : image.areas
-        if pair.count == 2, ViewerMeasures.areMirrored(pair[0], pair[1], image.geometry) { return try ViewerMeasures.area(pair, in: viewer) }
-        return try ViewerMeasures.area([selected.last ?? image.areas[image.areas.count - 1]], in: viewer)
+        let selected = image.areas.filter(\.isSelected)
+        return try ViewerMeasures.area(selected.first ?? image.areas[0], among: selected.count == 2 ? selected : image.areas,
+                                       geometry: image.geometry, in: viewer)
     }
 
     // MARK: uma medida pedida pela letra dela
@@ -196,7 +199,7 @@ import IsiXPluginKit
     /// O índice (quatro linhas no sagital médio) ou o ângulo (ferramenta Ângulo, no coronal), pelo que estiver desenhado.
     static func corpusCallosum(_ scene: Scene) throws -> MeasureOutcome {
         try asked(scene) { image in
-            if image.lines.count < 4, let mark = image.angles.last(where: \.roi.isSelected) ?? image.angles.last {
+            if image.lines.count < 4, let mark = image.angles.first(where: \.roi.isSelected) ?? image.angles.first {
                 return try angle(mark, in: image, as: .callosal, scene)
             }
             return try ViewerMeasures.callosalIndex(image.lines, in: image.viewer)
