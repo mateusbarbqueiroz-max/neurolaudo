@@ -52,18 +52,23 @@ import IsiXPluginKit
     /// Mede o que está desenhado na janela ativa: o que há de novo nela ou, sem nada novo, a medida já rotulada, que se refaz.
     /// Sem nada nela, vale o que há de novo em outra janela do exame, no MPR ou no corte de onde se rolou.
     static func run(_ scene: Scene) throws -> MeasureOutcome {
-        let (active, others) = try scene.images()
+        let (active, others) = try scene.images(), readable = active.filter { $0.viewer != nil }
         if let outcome = try regrouped(active, scene) { return outcome }
+        // Uma área e uma linha por medir: primeiro o que se desenhou por último, que o IsiX deixa selecionado.
+        if let outcome = try area(in: readable, where: { $0.isSelected && !ViewerMeasures.isMeasured($0) }) { return outcome }
         if let outcome = try new(in: active, others: others, isActive: true, scene) { return outcome }
-        if let outcome = try area(in: active, isSelected: true) { return outcome }
+        if let outcome = try area(in: readable, where: { $0.isSelected || !ViewerMeasures.isMeasured($0) }) { return outcome }
+        if let outcome = try area(in: active, where: \.isSelected) { return outcome }
         let known = active.flatMap { $0.lines.map(\.roi) + $0.angles.map(\.roi) }.filter { isLabelled($0.name) }
         if let mark = known.first(where: \.isSelected) ?? known.first {
             var outcome = try again(mark, active, scene)
             outcome.isKnownMark = true
             return outcome
         }
-        if let outcome = try area(in: active) ?? new(in: others, others: [], isActive: false, scene)
-            ?? new(in: offScreen(scene.front), others: [], isActive: false, scene) ?? area(in: others.filter { $0.viewer != nil }) { return outcome }
+        if let outcome = try area(in: active, where: { _ in true }) { return outcome }
+        if let outcome = try new(in: others, others: [], isActive: false, scene)
+            ?? new(in: offScreen(scene.front), others: [], isActive: false, scene) { return outcome }
+        if let outcome = try area(in: others.filter { $0.viewer != nil }, where: { _ in true }) { return outcome }
         throw PluginFailure("Desenhe a medida (tecla L e arraste) e aperte G de novo. Uma linha ou duas: tamanho de lesão. Uma área (tecla E): densidade ou ADC. " + (isSpine(scene)
             ? "Uma linha em cada platô, no coronal ou no sagital, ou a ferramenta Ângulo de Cobb: Cobb."
             : "Linha média e um ponto (tecla P) no septo: desvio. Cornos frontais e crânio: Evans. Ferramenta Ângulo (tecla A) no coronal: "
@@ -175,14 +180,15 @@ import IsiXPluginKit
 
     // MARK: a média de uma área
 
-    /// A área selecionada nestas imagens ou, sem `isSelected`, a última desenhada; com a do mesmo lugar do outro lado, a comparação.
-    private static func area(in images: [Drawing], isSelected: Bool = false) throws -> MeasureOutcome? {
-        guard let image = images.first(where: { isSelected ? $0.areas.contains(where: \.isSelected) : !$0.areas.isEmpty }) else { return nil }
+    /// A primeira área destas imagens que serve (o IsiX põe na frente a última desenhada ou clicada); com a do mesmo lugar do outro lado, a
+    /// comparação.
+    private static func area(in images: [Drawing], where matches: (IsiXROI) -> Bool) throws -> MeasureOutcome? {
+        guard let image = images.first(where: { $0.areas.contains(where: matches) }), let chosen = image.areas.first(where: matches) else { return nil }
         guard let viewer = image.viewer else {
             throw PluginFailure("No MPR, o IsiX não deixa o complemento ler os pixels: a média aparece na própria marca.")
         }
         let selected = image.areas.filter(\.isSelected)
-        return try ViewerMeasures.area(selected.first ?? image.areas[0], among: selected.count == 2 ? selected : image.areas,
+        return try ViewerMeasures.area(chosen, among: selected.count == 2 && chosen.isSelected ? selected : image.areas,
                                        geometry: image.geometry, in: viewer)
     }
 

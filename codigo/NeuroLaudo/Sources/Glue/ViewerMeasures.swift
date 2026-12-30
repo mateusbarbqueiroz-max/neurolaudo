@@ -295,6 +295,8 @@ struct Drawing {
     // MARK: Densidade, ADC ou sinal de uma área
 
     static let areaName = "Área medida", oppositeName = "Lado contralateral"
+    /// Esta área já foi medida? O nome, posto na primeira vez, diz.
+    static func isMeasured(_ area: IsiXROI) -> Bool { area.name == areaName || area.name == oppositeName }
 
     /// A média de uma área e, se `others` tem uma no mesmo lugar do outro lado, a comparação. Só copia: o complemento não sabe de que é a
     /// área. O nome guarda o papel de cada uma, porque o IsiX põe na frente da lista a marca em que se clica.
