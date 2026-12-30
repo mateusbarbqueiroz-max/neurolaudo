@@ -144,18 +144,6 @@ import IsiXPluginKit
     /// Distância entre os cortes que entram na comparação, em mm: mais perto que isto só gasta tempo.
     static let sampleMM = 4.0
 
-    /// Onde estão os cortes de uma série.
-    private static func planes(of viewer: IsiXViewer) -> SlicePlanes? {
-        guard let count = try? viewer.series().sliceCount, count > 1 else { return nil }
-        var planes = SlicePlanes(centers: [], normals: [])
-        for slice in 0..<count {
-            guard let g = try? viewer.geometry(slice: slice) else { return nil }
-            planes.centers.append(Vec3(g.patientPoint(of: IsiXPixelPoint(x: Double(g.columns) / 2, y: Double(g.rows) / 2))))
-            planes.normals.append(Vec3(g.rowDirection).cross(Vec3(g.columnDirection)))
-        }
-        return planes
-    }
-
     /// Os cortes que bastam para reconhecer o nível: um por posição, com pelo menos `sampleMM` entre eles.
     static func sample(_ positions: [Double]) -> [Int] {
         var chosen: [Int] = [], last = -Double.infinity
@@ -182,7 +170,7 @@ import IsiXPluginKit
 
     /// Leva `prior` ao nível em que `current` está. `twins`: os pares de cortes, quando os dois exames são feitos em blocos, um por disco.
     static func align(_ prior: IsiXViewer, to current: IsiXViewer) async -> (level: Level, twins: BlockTwins?) {
-        guard let own = planes(of: current), let other = planes(of: prior), let direction = own.direction, let across = other.direction,
+        guard let own = SlicePlanes(of: current), let other = SlicePlanes(of: prior), let direction = own.direction, let across = other.direction,
               abs(direction.dot(across)) >= 0.9 else { return (.unavailable, nil) }
         let here = own.positions(along: direction), there = other.positions(along: direction)
         let isCT = (try? current.series().modality)?.uppercased() == "CT"

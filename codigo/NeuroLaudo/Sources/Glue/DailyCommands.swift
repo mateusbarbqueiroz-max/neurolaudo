@@ -425,7 +425,7 @@ extension NeuroLaudoPlugin {
         return ProtocolCommands.missed(all, seen: tracker.seenSeries(of: study).union(ProtocolCommands.openSeriesUIDs(context)))
     }
 
-    private func place(of viewer: IsiXViewer?) -> SeriesPlace? {
+    func place(of viewer: IsiXViewer?) -> SeriesPlace? {
         guard let viewer, viewer.isOpen, let summary = try? viewer.series(), let study = summary.studyInstanceUID,
               let series = summary.seriesInstanceUID else { return nil }
         return SeriesPlace(study: study, series: series)
@@ -972,10 +972,11 @@ extension NeuroLaudoPlugin {
             closingViewers.insert(id)
             if let study = memory.close(id, at: now()) { left(study) }
             levels?.viewerClosed(id)
+            keeper?.closed(id)
         case .sliceChanged(let id, let position):
             memory.moved(to: position.slice, in: id)
-            PluginLog.note("DIAG corte \(position.slice + 1) \(String(describing: id).suffix(12)) \((try? context?.viewer(withID: id)?.series().seriesDescription) ?? "?")")
             followBlocks(id, at: position.slice)
+            if let viewer = try? context?.viewer(withID: id) { keeper?.moved(viewer, to: position.slice) }
             // Quem rola uma série está nela; as outras janelas do exame rolam junto e também avisam.
             if now().timeIntervalSince(frontCheckedAt) >= Self.frontCheckSeconds {
                 frontCheckedAt = now()
@@ -993,14 +994,15 @@ extension NeuroLaudoPlugin {
     private func viewerOpened(_ id: IsiXViewerID) {
         guard let viewer = try? context?.viewer(withID: id), let place = place(of: viewer) else { return }
         closingViewers.remove(id)
-        PluginLog.note("DIAG abriu \(String(describing: id).suffix(12)) \((try? viewer.series().seriesDescription) ?? "?") no \(((try? viewer.currentPosition().slice) ?? -9) + 1)")
         levels?.viewerOpened(viewer)
         tracker.saw(series: place.series, study: place.study)
         let slice = returning.removeValue(forKey: place)
-        if let slice { try? viewer.setCurrentSlice(slice) } else { startAtMidline(viewer, place) }
+        if let slice { try? viewer.setCurrentSlice(slice) }
         followPair(id, place)
+        let isKept = keeper?.opened(viewer, place, isPlaced: slice != nil) == true
+        if slice == nil, !isKept { startAtMidline(viewer, place) }
         let before = memory.show(place, in: id, at: now())
-        if let slice { memory.moved(to: slice, in: id) }
+        if slice != nil || isKept, let shown = try? viewer.currentPosition().slice { memory.moved(to: shown, in: id) }
         guard before != place.study else { return }
         if let before { left(before) }
         let others = memory.studies(besides: id)
