@@ -128,8 +128,9 @@ import IsiXPluginKit
         return names.count == 1 ? names[0] : "\(names.first ?? "") a \(names.last ?? "")"
     }
 
-    /// As teclas do modo de marcar; verdadeiro se era uma delas.
-    func handleKey(_ press: KeyPress) -> Bool {
+    /// As teclas do modo de marcar, com o sagital na frente; verdadeiro se era uma delas. Com outra janela na frente, em geral a axial,
+    /// quem aperta uma tecla já terminou, e ela é do IsiX.
+    func handleKey(_ press: KeyPress, in viewer: IsiXViewer? = nil) -> Bool {
         guard let study = marking?.study, !press.command, !press.control, !press.option else { return false }
         switch (press.keyCode, press.characters?.lowercased()) {
         case (36, _), (76, _):
@@ -138,6 +139,9 @@ import IsiXPluginKit
         case (53, _):
             cancel()
             return true
+        case _ where viewer.map({ !canMark(in: $0, study) }) ?? false:
+            finish()
+            return false
         case (51, _): change { $0.undo() }
         case (126, _): change { $0.shift(-1) }
         case (125, _): change { $0.shift(1) }
@@ -148,6 +152,11 @@ import IsiXPluginKit
         }
         refresh(study)
         return true
+    }
+
+    private func canMark(in viewer: IsiXViewer, _ study: String) -> Bool {
+        guard let place = place(of: viewer), let geometry = try? viewer.geometry() else { return false }
+        return place.study == study && isAlongTheSpine(geometry, in: place)
     }
 
     /// Muda a coluna do último clique; antes dele, a da janela em que se vai clicar.
@@ -239,9 +248,9 @@ import IsiXPluginKit
         let index = marking?.place == place ? marking?.current : nil
         let levels = (index.map { spines[$0] } ?? spines.first { $0.place == place })?.levels ?? SpineLevels(first: place.start)
         if levels.isEmpty { return "Clique no disco \(levels.first.name). ↑ ↓ trocam o nível." }
-        if marking?.refused == true { return "Abaixo de S1-S2 não há disco: ↑ corrige os nomes." }
+        if marking?.refused == true { return "Abaixo de S1-S2 não há disco: ↑ corrige." }
         if let missing = levels.missing { return "Parece faltar um disco entre \(missing.above.name) e \(missing.below.name)." }
-        return "Clique nos outros discos. ⌫ desfaz, Enter termina."
+        return "Agora os outros. ⌫ desfaz, Enter termina."
     }
 
     /// Uma janela abriu ou trocou de série.

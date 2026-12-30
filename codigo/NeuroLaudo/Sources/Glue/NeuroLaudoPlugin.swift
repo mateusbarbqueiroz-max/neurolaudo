@@ -355,7 +355,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         let press = KeyPress(characters: event.characters, keyCode: event.keyCode, control: flags.contains(.control),
                              option: flags.contains(.option), command: flags.contains(.command), shift: flags.contains(.shift))
         // Depois de N, a letra é de um comando.
-        if !router.isArmed(at: now()), levels?.handleKey(press) == true { return true }
+        if !router.isArmed(at: now()), levels?.handleKey(press, in: viewer) == true { return true }
         router.takenByIsiX = desk?.keysTakenByIsiX() ?? []
         let isCT = (try? viewer.series().modality)?.uppercased() == "CT"
         let window = desk?.window(number: event.windowNumber)
