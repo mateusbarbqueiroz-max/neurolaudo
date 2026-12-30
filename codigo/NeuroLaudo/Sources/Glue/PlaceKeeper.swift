@@ -129,6 +129,7 @@ extension SlicePlanes {
         // Uma janela que abre leva as outras ao corte que o IsiX escolheu, e ele ainda pode estar errado.
         guard !isChanging, let spot = Spot(viewer, slice) else { return }
         turn += 1
+        PluginLog.note("DIAG anotou \(slice + 1) \(String(describing: viewer.id).suffix(4))")
         // Antes do salto, o IsiX avisa de novo do corte em que está: quem rolou até o primeiro corte fica nele.
         window.before = slice == 0 && window.slice > 0 ? window.spot : nil
         (window.slice, window.spot, window.turn) = (slice, spot, turn)
@@ -137,9 +138,8 @@ extension SlicePlanes {
 
     /// Uma janela carregou uma série. Verdadeiro se ela ficou onde se estava naquele plano. `isPlaced`: o corte dela já foi escolhido.
     func opened(_ viewer: IsiXViewer, _ new: SeriesPlace, isPlaced: Bool = false) -> Bool {
-        let start = Date()
-        defer { PluginLog.note("DIAG abriu \((try? viewer.series().seriesDescription) ?? "?") de \((try? viewer.series().sliceCount) ?? 0) cortes no \(((try? viewer.currentPosition().slice) ?? -9) + 1), \(Int(Date().timeIntervalSince(start) * 1000)) ms") }
         let old = windows.removeValue(forKey: viewer.id)
+        PluginLog.note("DIAG abriu \(String(describing: viewer.id).suffix(4)) \((try? viewer.series().seriesDescription) ?? "?") no \(((try? viewer.currentPosition().slice) ?? -9) + 1), antes \(old.map { "\($0.slice + 1) x \(Int($0.spot.center.x * 10)) salto \($0.before.map { "\(Int($0.center.x * 10))" } ?? "não") espalhada \($0.isScattered)" } ?? "nada"), posto \(isPlaced), trilha \((trail[new.study] ?? []).map { "\(Int($0.spot.center.x * 10))/\(Int($0.spot.center.z * 10))" })")
         changing[viewer.id] = nil
         let others = windows.filter { $0.value.place.study == new.study && !$0.value.isScattered }.sorted { $0.value.turn > $1.value.turn }.map { id, window in
             Mark(series: window.place.series, spot: (changing[id] == nil ? nil : window.before) ?? window.spot)
