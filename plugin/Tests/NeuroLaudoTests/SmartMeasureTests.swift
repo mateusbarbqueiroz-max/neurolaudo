@@ -73,6 +73,17 @@ final class SmartMeasureTests: XCTestCase {
         XCTAssertThrowsError(try LesionResult(segments: []))
     }
 
+    /// Uma linha e um ponto: a linha média no axial e no coronal; a de McRae, do básion ao opístio, no sagital.
+    func testLineAndPointDependOnThePlane() {
+        func line(_ y: Double, _ z: Double) -> [Segment] { [Segment(start: Vec3(x: 0, y: 0, z: 50), end: Vec3(x: 0, y: y, z: 50 + z))] }
+        XCTAssertEqual(MeasureGuess.of(line(35, 5), points: 1, plane: .sagittal), .tonsils)
+        XCTAssertEqual(MeasureGuess.of(line(-35, 12), points: 1, plane: .sagittal), .tonsils, "desenhada do opístio para o básion")
+        XCTAssertNil(MeasureGuess.of(line(90, 0), points: 1, plane: .sagittal), "longa demais para o forame magno")
+        XCTAssertNil(MeasureGuess.of(line(5, 35), points: 1, plane: .sagittal), "de pé")
+        XCTAssertEqual(MeasureGuess.of(line(150, 0), points: 1, plane: .axial), .midline)
+        XCTAssertEqual(MeasureGuess.of(line(150, 0), points: 1, plane: nil), .midline)
+    }
+
     /// O eixo que cruza o já medido, ou a altura em outro plano: a mesma lesão. O resto é outra medida.
     func testWhichLinesCompleteALesion() {
         let axial = Vec3(x: 0, y: 0, z: 1), coronal = Vec3(x: 0, y: -1, z: 0)

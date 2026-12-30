@@ -71,6 +71,24 @@ import IsiXPluginKit
         return viewer
     }
 
+    /// Uma janela sagital: y do paciente nas colunas (para trás), z nas linhas (para baixo). O pixel (x, y) é (0, x - 100, 200 - y).
+    @discardableResult
+    func addSagittal(study: String? = "study-1", series: String = "series-sag") -> IsiXViewer {
+        let viewer = addViewer(modality: "MR", study: study, series: series, description: "SAG T1")
+        viewer.stubGeometry = IsiXImageGeometry(columns: 512, rows: 512, columnSpacing: 1, rowSpacing: 1,
+                                                imagePosition: IsiXVector3(x: 0, y: -100, z: 200), rowDirection: IsiXVector3(x: 0, y: 1, z: 0),
+                                                columnDirection: IsiXVector3(x: 0, y: 0, z: -1), sliceThickness: 5, sliceInterval: 5, sliceLocation: 0)
+        return viewer
+    }
+
+    /// Uma área com esta média (a imitação do kit não conta os pixels: devolve o que se diz aqui).
+    func addArea(_ viewer: IsiXViewer, _ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double, mean: Double, deviation: Double = 8,
+                 kind: IsiXROIKind = .oval, slice: Int = 20, selected: Bool = false) {
+        let roi = mark(viewer.stubGeometry, kind, "Oval", [(x0, y0), (x1, y1)], slice: slice, selected: selected)
+        viewer.stubROIs.append(roi)
+        viewer.stubStatistics[roi.id] = IsiXROIStatistics(stubMean: mean, deviation: deviation, area: 120)
+    }
+
     static let coronalGeometry = IsiXImageGeometry(columns: 512, rows: 512, columnSpacing: 1, rowSpacing: 1,
                                                    imagePosition: IsiXVector3(x: -100, y: 0, z: 200),
                                                    rowDirection: IsiXVector3(x: 1, y: 0, z: 0),

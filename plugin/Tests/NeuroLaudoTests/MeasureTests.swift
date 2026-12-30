@@ -227,6 +227,87 @@ final class MeasureTests: XCTestCase {
         }
     }
 
+    /// A primeira linha virou lesão; com o ponto ao lado, é a medida que pede linha e ponto.
+    func testAPointBesideALineAlreadyMeasuredMakesTheOtherMeasure() throws {
+        try onMain { h in
+        let sagittal = h.addSagittal()
+        h.addLine(sagittal, 100, 150, 135, 150)
+        press(h, "g", sagittal)
+        XCTAssertEqual(h.presenter.copied.last, "3,5 cm")
+        h.addPoint(sagittal, 118, 157)
+        press(h, "g", sagittal)
+        XCTAssertEqual(try text(h, sagittal), "Transição craniocervical: tonsilas cerebelares 7,0 mm abaixo da linha de McRae.")
+        }
+        try onMain { h in
+        let axial = h.addViewer()
+        h.addLine(axial, 100, 50, 100, 145)
+        press(h, "g", axial)
+        h.addPoint(axial, 106, 100)
+        press(h, "g", axial)
+        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.ordered.map(\.kind), [.midline])
+        }
+    }
+
+    /// Um ponto solto no corte de uma lesão pequena não faz dela uma linha média.
+    func testALoosePointDoesNotTurnALesionIntoTheMidline() throws {
+        try onMain { h in
+        let axial = h.addViewer()
+        h.addLine(axial, 100, 100, 122, 100)
+        press(h, "g", axial)
+        h.addPoint(axial, 160, 140)
+        press(h, "g", axial)
+        XCTAssertEqual(h.presenter.copied.last, "2,2 cm")
+        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.ordered.map(\.kind), [.lesion])
+        }
+    }
+
+    // MARK: tonsilas
+
+    func testTonsils() throws {
+        try onMain { h in
+        let viewer = h.addSagittal()
+        h.addLine(viewer, 100, 150, 135, 150)
+        h.addPoint(viewer, 118, 157)
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "Transição craniocervical: tonsilas cerebelares 7,0 mm abaixo da linha de McRae.")
+        XCTAssertEqual(viewer.stubROIs.map(\.name), ["Linha de McRae", "Tonsila cerebelar"])
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last).text.contains("acima de 5 mm, patológico (Aboulezz et al., 1985)"))
+        // O ponto corrigido: a frase muda, sem repetir.
+        viewer.stubROIs.removeLast()
+        h.addPoint(viewer, 118, 147)
+        press(h, "g", viewer)
+        XCTAssertEqual(try text(h, viewer), "Transição craniocervical: tonsilas cerebelares 3,0 mm acima da linha de McRae.")
+        XCTAssertFalse(try XCTUnwrap(h.presenter.shown.last(where: { $0.title.contains("Tonsilas") })).text.contains("patológico"))
+        }
+    }
+
+    func testTonsilsInTheMPRAndInTheWindowBeside() throws {
+        try onMain { h in
+        let sagittal = h.addSagittal(), axial = h.addViewer(series: "3d")
+        h.addLine(sagittal, 100, 150, 135, 150)
+        h.addPoint(sagittal, 118, 157)
+        press(h, "g", axial)
+        XCTAssertTrue(try XCTUnwrap(h.presenter.copied.last).contains("7,0 mm abaixo"), "na janela ao lado")
+        }
+        try onMain { h in
+        let sagittal = h.addSagittal()
+        h.context.stubViewers = []
+        let axial = h.addViewer()
+        h.context.stubMPRWindows = [IsiXMPRWindow(stubSnapshot: IsiXMPRSnapshot(stubSource: axial.id, planes: [
+            IsiXMPRPlane(stubIndex: 0, geometry: axial.stubGeometry, measurements: []),
+            IsiXMPRPlane(stubIndex: 2, geometry: sagittal.stubGeometry, measurements: [
+                h.mark(sagittal.stubGeometry, .line, "Length", [(100, 150), (135, 150)]), h.mark(sagittal.stubGeometry, .point, "Point", [(118, 159)]),
+            ]),
+        ]))]
+        h.desk.isReconstructionInFront = true
+        for _ in 0..<2 {
+            try h.context.stubRun(NeuroLaudoPlugin.Command.measure)
+            XCTAssertTrue(try XCTUnwrap(h.presenter.copied.last).contains("9,0 mm abaixo"), "no MPR")
+        }
+        XCTAssertEqual(h.plugin.reports.book(for: "study-1")?.ordered.map(\.kind), [.tonsils])
+        }
+    }
+
     /// Linhas já medidas em separado e selecionadas juntas: valem como novas, e as frases antigas saem.
     func testSelectedLinesAreMeasuredTogether() throws {
         try onMain { h in

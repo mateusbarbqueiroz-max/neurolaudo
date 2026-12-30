@@ -9,7 +9,7 @@ import Foundation
 struct ReportEntry: Equatable, Sendable {
     /// A ordem dos tipos é a ordem das frases no texto.
     enum Kind: Int, CaseIterable, Comparable, Sendable {
-        case cobb, midline, hematoma, lesion, aspects, evans, callosalAngle, callosal, fazekas, gca, koedam, mta, volumetry, lesions, nascet
+        case cobb, midline, hematoma, lesion, aspects, evans, callosalAngle, callosal, fazekas, gca, koedam, mta, volumetry, lesions, tonsils, nascet
 
         static func < (lhs: Kind, rhs: Kind) -> Bool { lhs.rawValue < rhs.rawValue }
 
@@ -30,6 +30,7 @@ struct ReportEntry: Equatable, Sendable {
             case .mta: return "MTA"
             case .volumetry: return "Volumetria"
             case .lesions: return "Lesões no FLAIR"
+            case .tonsils: return "Tonsilas"
             case .nascet: return "Estenose (NASCET)"
             }
         }

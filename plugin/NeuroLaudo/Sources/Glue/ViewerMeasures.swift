@@ -102,6 +102,8 @@ struct Drawing {
     var angles: [MeasuredAngle]
     /// Os ângulos em que faltou um clique.
     var unfinished: [IsiXROI] = []
+    /// As áreas: oval, retângulo, polígono ou pincel.
+    var areas: [IsiXROI] = []
 
     var isEmpty: Bool { lines.isEmpty && points.isEmpty && angles.isEmpty }
     var plane: ImagePlane? { ImagePlane.of(row: Vec3(geometry.rowDirection), column: Vec3(geometry.columnDirection)) }
@@ -133,7 +135,8 @@ struct Drawing {
         Drawing(viewer: viewer, window: window, cut: cut, geometry: geometry, lines: rois.compactMap { measured($0, geometry: geometry) },
                 points: rois.compactMap { roi in roi.kind == .point ? endpoints(of: roi, geometry: geometry).first.map { (roi, $0) } : nil },
                 angles: rois.compactMap { angle($0, geometry: geometry) },
-                unfinished: rois.filter { ($0.kind == .angle && $0.points.count < 3) || (isCobbTool($0) && $0.points.count < 4) })
+                unfinished: rois.filter { ($0.kind == .angle && $0.points.count < 3) || (isCobbTool($0) && $0.points.count < 4) },
+                areas: rois.filter { [.oval, .rectangle, .polygon, .brush].contains($0.kind) })
     }
 
     /// No MPR o IsiX não deixa mudar o nome das marcas: o complemento lembra o nome que deu a cada uma, para não medir a mesma duas vezes.
@@ -270,6 +273,65 @@ struct Drawing {
                                                  value: ClinicPhrases.midlineValue(result)))
     }
 
+    // MARK: Tonsilas cerebelares
+
+    static let tonsilNames: Set<String> = ["Linha de McRae", "Tonsila cerebelar"]
+
+    /// A linha de McRae, do básion ao opístio, e um ponto na ponta da tonsila mais baixa. Um ponto novo vale mais que o já medido.
+    static func tonsils(_ lines: [MeasuredLine], marks: [(roi: IsiXROI, point: Vec3)], in viewer: IsiXViewer?) throws -> MeasureOutcome {
+        let own = lines.filter { tonsilNames.contains($0.roi.name) }, fresh = marks.filter { !MeasureCommand.isLabelled($0.roi.name) }
+        guard let line = own.first ?? lines.first, let tip = fresh.last ?? marks.first(where: { tonsilNames.contains($0.roi.name) }) else {
+            throw PluginFailure("As tonsilas pedem a linha de McRae, do básion ao opístio, e um ponto na ponta da tonsila mais baixa, no sagital.")
+        }
+        let result = try NeuroMeasures.tonsils(mcRae: line.segment, tip: tip.point), styled = ClinicPhrases.tonsils(result)
+        rename(line.roi, to: "Linha de McRae", in: viewer)
+        rename(tip.roi, to: "Tonsila cerebelar", in: viewer)
+        var text = styled[.sabin] ?? ""
+        if result.isDescended { text += "\nReferência: até 3 mm, normal; de 3 a 5 mm, limítrofe; acima de 5 mm, patológico (Aboulezz et al., 1985)." }
+        if let warning = result.warning { text += "\n" + warning }
+        return MeasureOutcome(title: "Tonsilas cerebelares", text: text,
+                              entry: ReportEntry(kind: .tonsils, sentence: styled[.sabin] ?? "", warning: result.warning, styled: styled,
+                                                 value: result.value))
+    }
+
+    // MARK: Densidade, ADC ou sinal de uma área
+
+    /// Uma área ou, com a segunda do outro lado, a comparação. Só copia: o complemento não sabe de que é a área.
+    static func area(_ areas: [IsiXROI], in viewer: IsiXViewer) throws -> MeasureOutcome {
+        guard let first = areas.first else { throw MeasureError.degenerate }
+        let own = try viewer.statistics(of: first.id)
+        let result = AreaResult(quantity: try quantity(of: viewer), mean: own.mean,
+                                opposite: try areas.count == 2 ? viewer.statistics(of: areas[1].id).mean : nil)
+        var text = result.summary.prefix(1).uppercased() + result.summary.dropFirst()
+        var details = ""
+        if case .density = result.quantity { details = "Desvio padrão: \(Int(own.standardDeviation.rounded())) UH. " }
+        if let area = own.area, area > 0 { details += "Área: \(Fmt.number(area / 100, decimals: 1)) cm²." }
+        if !details.isEmpty { text += "\n" + details.trimmingCharacters(in: .whitespaces) }
+        return MeasureOutcome(title: result.title, text: text, copyText: result.fragment ?? "")
+    }
+
+    private static func quantity(of viewer: IsiXViewer) throws -> AreaResult.Quantity {
+        let series = try viewer.series(), modality = series.modality?.uppercased() ?? ""
+        let kind = SeriesClassifier.classify(description: series.seriesDescription ?? "", modality: modality)
+        if kind == .perfusion { return .map }
+        guard kind == .adc else { return modality == "CT" ? .density : .signal }
+        // A mediana dos pixels com sinal, em uma amostra do corte.
+        let samples = (try? viewer.image().scalarPixels?.samples) ?? []
+        let values = stride(from: 0, to: samples.count, by: max(1, samples.count / 20_000)).map { samples[$0] }.filter { $0 > 0 }.sorted()
+        return .adc(scale: values.isEmpty ? nil : AreaResult.adcScale(median: Double(values[values.count / 2])))
+    }
+
+    /// Estas duas áreas do corte são o mesmo lugar dos dois lados?
+    static func areMirrored(_ a: IsiXROI, _ b: IsiXROI, _ geometry: IsiXImageGeometry) -> Bool {
+        func center(_ roi: IsiXROI) -> Vec3? {
+            let ends = endpoints(of: roi, geometry: geometry)
+            return ends.isEmpty ? nil : ends.reduce(Vec3(x: 0, y: 0, z: 0), +) * (1 / Double(ends.count))
+        }
+        guard let one = center(a), let other = center(b) else { return false }
+        let middle = IsiXPixelPoint(x: Double(geometry.columns) / 2, y: Double(geometry.rows) / 2)
+        return AreaResult.areMirrored(one, other, around: Vec3(geometry.patientPoint(of: middle)))
+    }
+
     // MARK: Volume de hematoma (A × B × C × 0,52)
 
     /// As janelas cujas linhas valem para o exame da frente: ela mesma e as outras do mesmo exame.
@@ -316,7 +378,8 @@ struct Drawing {
 
     /// O nome que outra medida deu às linhas dela, que não são eixos de hematoma.
     static func isOtherMeasure(_ name: String) -> Bool {
-        evansNames.contains(name) || callosalNames.contains(name) || midlineNames.contains(name) || name.hasPrefix(MeasureCommand.curvePrefix)
+        evansNames.contains(name) || callosalNames.contains(name) || midlineNames.contains(name) || tonsilNames.contains(name)
+            || name.hasPrefix(MeasureCommand.curvePrefix)
     }
 
     /// As três linhas do hematoma, na ordem A, B, C: A e B são as do mesmo corte, e C a do outro.

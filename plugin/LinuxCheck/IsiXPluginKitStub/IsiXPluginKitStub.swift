@@ -387,6 +387,16 @@ public struct IsiXROIStatistics: Hashable, Sendable {
     public var sum: Double
     public var area: Double?
     public var length: Double?
+
+    init(mean: Double, standardDeviation: Double, minimum: Double, maximum: Double, sum: Double, area: Double?, length: Double?) {
+        self.mean = mean; self.standardDeviation = standardDeviation; self.minimum = minimum; self.maximum = maximum
+        self.sum = sum; self.area = area; self.length = length
+    }
+
+    /// Só do stub: a média, o desvio padrão e a área (mm²).
+    public init(stubMean mean: Double, deviation: Double, area: Double) {
+        self.init(mean: mean, standardDeviation: deviation, minimum: mean - 2 * deviation, maximum: mean + 2 * deviation, sum: 0, area: area, length: nil)
+    }
 }
 
 // MARK: - Erros
@@ -785,10 +795,14 @@ public struct IsiXInputKinds: OptionSet, Hashable, Sendable {
         return stubROIs[index]
     }
 
-    /// Na imitação só o comprimento de linhas é calculado.
+    /// As médias das áreas (só do stub).
+    public var stubStatistics: [IsiXROIID: IsiXROIStatistics] = [:]
+
+    /// Na imitação só o comprimento de linhas é calculado; o das áreas é o que o teste disser.
     public func statistics(of id: IsiXROIID) throws -> IsiXROIStatistics {
         try checkOpen()
         guard let roi = stubROIs.first(where: { $0.id == id }) else { throw IsiXPluginError.roiNotFound }
+        if let known = stubStatistics[id] { return known }
         var length: Double?
         if roi.kind == .line, let first = roi.patientPoints.first, let last = roi.patientPoints.last {
             length = (last - first).length

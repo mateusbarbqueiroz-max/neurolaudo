@@ -264,9 +264,12 @@ por **MinIP** (projeção de intensidade mínima), em que as veias e as micro-he
 
 ### As medidas
 
-**G reconhece a medida** pelas linhas desenhadas: tamanho de lesão, índice de Evans, desvio da linha
-média (uma linha na linha média e um ponto no septo pelúcido), índice do corpo caloso, ângulo caloso ou
-Cobb. Se houver linhas a mais, selecione as que valem. Hematoma e estenose têm tecla própria.
+**G reconhece a medida** pelo que você desenhou: tamanho de lesão, índice de Evans, desvio da linha
+média (uma linha na linha média e um ponto no septo pelúcido), descida das tonsilas, índice do corpo caloso, ângulo
+caloso, Cobb, densidade ou ADC de uma área. Se houver linhas a mais, selecione as que valem. Hematoma e estenose têm
+tecla própria.
+
+As ferramentas são as do IsiX, cada uma com a sua tecla: **L** comprimento, **P** ponto, **A** ângulo, **E** oval.
 
 **Lesão.** Uma ou duas linhas no maior corte dão "Lesão: medindo 2,6 x 2,0 cm."; mais uma em outro
 plano dá as três medidas e o volume.
@@ -304,6 +307,21 @@ está reduzido (abaixo de 90°; Ishii et al., 2008). Num T1 3D, faça esse coron
 3. Tecla **A**, três cliques e **⌃⌥G**.
 
 Se o coronal estiver inclinado mais de 20° em relação ao da mesa, aparece um aviso: pode ser o coronal do hipocampo.
+
+**Tonsilas cerebelares (G).** No sagital médio, uma linha do básion ao opístio (linha de McRae, tecla **L**) e um ponto na
+ponta da tonsila mais baixa (tecla **P**). A frase diz quantos milímetros ela está abaixo ou acima da linha. A referência
+aparece só na tela: até 3 mm abaixo, normal; de 3 a 5 mm, limítrofe; acima de 5 mm, patológico (Aboulezz et al., 1985).
+Vale também no sagital do MPR, com os mesmos dois cliques para ampliar.
+
+**Densidade ou ADC de uma área (G).** Uma oval (tecla **E** e arraste) ou outra área fechada. Na TC sai a densidade média, em
+UH; no mapa de ADC, o ADC médio em 10-3 mm²/s. Desenhe outra igual no lado contralateral e aperte **G**: sai a comparação
+("ADC médio de 0,45 x 10-3 mm²/s (0,80 no lado contralateral; razão de 0,56)"). A primeira desenhada é a da lesão.
+
+- O valor fica copiado, para colar no meio da frase. Não entra no texto do exame, porque o NeuroLaudo não sabe de que é a área.
+- Nas outras sequências e nos mapas de perfusão, o número sozinho não diz nada: sai só a razão entre os dois lados.
+- Cada aparelho grava o mapa de ADC em uma unidade; o NeuroLaudo a deduz pelo valor típico do encéfalo. Se não a reconhece,
+  avisa, e também sai só a razão.
+- No MPR, leia a média na própria marca: ali o IsiX não deixa o complemento ler os pixels.
 
 **Cobb (G).** Na coluna, no coronal ou no sagital, uma linha em cada platô (tecla **L**), ou a ferramenta **Ângulo de
 Cobb** do IsiX, que fica na seta ao lado das ferramentas, na barra: quatro cliques, dois em cada platô. Fica copiado só

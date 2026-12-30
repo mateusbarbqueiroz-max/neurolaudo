@@ -121,9 +121,10 @@ enum SeriesClassifier {
             || contains(text, ["MP RAGE"])
 
         // Mapas e sequências com nome inequívoco primeiro.
-        if hasToken(t, ["EADC"]) { return .other }
+        if hasToken(t, ["EADC"]) || contains(text, ["EXPONENTIAL"]) { return .other }
         if hasToken(t, ["ADC", "DADC"]) || contains(text, ["APPARENT DIFF"]) { return .adc }
-        if hasToken(t, ["PERF", "PERFUSAO", "PERFUSION", "PWI", "DSC", "DCE", "ASL", "PCASL", "CBV", "CBF", "MTT", "TTP", "RCBV", "RCBF"]) {
+        if hasToken(t, ["PERF", "PERFUSAO", "PERFUSION", "PWI", "DSC", "DCE", "ASL", "PCASL", "CBV", "CBF", "MTT", "TTP", "RCBV", "RCBF",
+                        "RELCBV", "RELCBF", "RELMTT", "TMAX"]) {
             return .perfusion
         }
         if hasToken(t, ["DWI", "DIFF", "DIFUSAO", "DIFFUSION", "TRACE", "TRACEW", "B1000", "DW"]) || contains(text, ["EP2D DIFF", "EPI DWI"]) {

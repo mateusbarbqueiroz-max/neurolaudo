@@ -5,13 +5,18 @@ import Foundation
 
 /// O que as linhas de um corte devem ser. Só os casos claros: na dúvida, `nil`, e o usuário escolhe.
 enum MeasureGuess: Equatable, Sendable {
-    case midline, evans, callosal, lesion, cobb
+    case midline, evans, callosal, lesion, cobb, tonsils
 
     /// `lines` e `points`: o que há em uma imagem, em coordenadas do paciente. `isSpine`: o exame inclui a coluna.
     static func of(_ lines: [Segment], points: Int, plane: ImagePlane?, isSpine: Bool = false) -> MeasureGuess? {
         let byLength = lines.sorted { $0.lengthMM > $1.lengthMM }
         guard let longest = byLength.first, longest.lengthMM > 1e-6 else { return nil }
-        if points == 1 { return lines.count == 1 ? .midline : nil }
+        if points == 1 {
+            guard lines.count == 1 else { return nil }
+            guard plane == .sagittal else { return .midline }
+            // Do básion ao opístio há uns 35 mm, quase na horizontal.
+            return (20...60).contains(longest.lengthMM) && abs((longest.end - longest.start).y) >= 0.7 * longest.lengthMM ? .tonsils : nil
+        }
         guard points == 0 else { return nil }
         switch lines.count {
         case 1:

@@ -23,7 +23,7 @@
   .six kbd { margin-bottom: 2.5pt; }
   .six small { display: block; color: #4a535d; font-size: 8.8pt; }
   ol, ul { margin: 0; padding-left: 14pt; }
-  li { margin: 2pt 0; }
+  li { margin: 1.6pt 0; font-size: 9.7pt; }
   footer { margin-top: 6pt; border-top: .8pt solid #14181d; padding-top: 4pt; color: #4a535d; font-size: 8.8pt; }
 </style>
 </head>
@@ -34,7 +34,7 @@
 <table>
   <tr><td class="k"><kbd>N</kbd> <kbd>T</kbd></td><td><b>Técnica e exame anterior.</b> Copia as duas linhas do cabeçalho do laudo.</td></tr>
   <tr><td class="k"><kbd>U</kbd></td><td><b>Comparar.</b> Exame anterior ao lado, no mesmo corte, rolando junto; se ele só está no PACS, U o traz. ⌘→ troca a sequência nos dois. U de novo volta.</td></tr>
-  <tr><td class="k"><kbd>G</kbd></td><td><b>Medir.</b> Desenhe com o comprimento (tecla L) ou o ângulo (tecla A) e aperte G: reconhece a medida e copia o resultado.</td></tr>
+  <tr><td class="k"><kbd>G</kbd></td><td><b>Medir.</b> Desenhe (L comprimento, P ponto, A ângulo, E oval) e aperte G: o resultado fica copiado.</td></tr>
   <tr><td class="k"><kbd>K</kbd></td><td><b>Séries que faltam.</b> Abre as que ainda não passaram pela tela.</td></tr>
   <tr><td class="k"><kbd>F</kbd></td><td><b>Copiar as frases.</b> Todas as do exame, na ordem do laudo.</td></tr>
   <tr><td class="k"><kbd>N</kbd> <kbd>X</kbd></td><td><b>Concluir.</b> Avisa se ficou série sem abrir, copia as frases que faltam copiar, fecha o exame (outro do mesmo dia fica na tela) e volta ao programa do laudo.</td></tr>
@@ -78,13 +78,15 @@
 <h2>O que desenhar</h2>
 <div class="two">
   <ul>
-    <li><b>Lesão (G):</b> uma ou duas linhas no maior corte. Mais uma em outro plano dá o volume. Faltou um eixo? Desenhe e G de novo.</li>
+    <li><b>Lesão (G):</b> uma ou duas linhas no maior corte; mais uma em outro plano dá o volume. Faltou um eixo? Desenhe e G de novo.</li>
     <li><b>Hematoma (N H):</b> duas linhas em um corte e a terceira em outro plano, em qualquer janela do exame.</li>
     <li><b>Ângulo caloso (G):</b> tecla A, no coronal; o vértice é o segundo clique. No MPR, dê antes dois cliques no coronal.</li>
+    <li><b>Densidade ou ADC (G):</b> uma oval na lesão; outra igual no lado contralateral compara as duas.</li>
   </ul>
   <ul>
-    <li><b>Evans (G):</b> cornos frontais e diâmetro interno do crânio.</li>
+    <li><b>Evans (G):</b> cornos frontais e crânio, por dentro.</li>
     <li><b>Linha média (G):</b> uma linha na linha média e um ponto no septo pelúcido.</li>
+    <li><b>Tonsilas (G):</b> no sagital, linha do básion ao opístio e um ponto na ponta da tonsila.</li>
     <li><b>Corpo caloso (G):</b> diâmetro, joelho, corpo e esplênio no sagital médio.</li>
     <li><b>Estenose (N S):</b> a menor luz e o calibre distal da carótida interna.</li>
     <li><b>Cobb (G):</b> na coluna, uma linha em cada platô, ou a ferramenta Ângulo de Cobb do IsiX.</li>

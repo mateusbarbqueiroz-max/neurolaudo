@@ -34,10 +34,12 @@ enum HelpText {
           • uma ou duas linhas no maior corte: tamanho de lesão
           • mais uma linha em outro plano, em qualquer janela do exame: três medidas e volume
           • cornos frontais e diâmetro interno do crânio: índice de Evans
-          • uma linha na linha média e um ponto no septo pelúcido: desvio
+          • uma linha na linha média e um ponto (tecla P) no septo pelúcido: desvio
+          • no sagital, a linha de McRae, do básion ao opístio, e um ponto na ponta da tonsila: descida das tonsilas
           • quatro linhas no sagital médio: índice do corpo caloso
           • ferramenta Ângulo (tecla A), no coronal, vértice no segundo clique: ângulo caloso
           • na coluna, uma linha em cada platô ou a ferramenta Ângulo de Cobb: Cobb
+          • uma oval (tecla E): densidade na TC, ADC no mapa da difusão. Outra no lado contralateral: compara as duas
         No MPR, os eixos prendem o clique: dois cliques no plano o ampliam, sem eles.
         Faltou um eixo, ou ficou ruim? Desenhe-o (ou apague e desenhe de novo) e G outra vez.
         H e S pedem a letra própria. H: três linhas, duas em um corte e uma em outro plano.

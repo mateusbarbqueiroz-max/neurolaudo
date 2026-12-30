@@ -110,7 +110,28 @@ import IsiXPluginKit
         checks.append(Check(name: "ângulo", passed: near(opening, 73.74), detail: "\(text(opening))°, esperado 73,74"))
         clear()
 
-        // 7. Janela: aplicar e ler de volta, depois devolver a que estava.
+        // 7. Tonsilas: uma linha de 35 mm e um ponto a 7 mm dela. O plano é o da imagem: o sagital é testado no MPR.
+        _ = try addLine(80, 100, 115, 100)
+        let tip = try viewer.addROI(IsiXROIDraft(kind: .point, points: [pixel(98, 107)], name: "autoteste"))
+        created.append(tip.id)
+        let foramen = try ViewerMeasures.drawing(in: viewer)
+        let tonsils = try ViewerMeasures.tonsils(foramen.lines, marks: foramen.points, in: viewer)
+        let tonsilsLabelled = Set(try viewer.rois().map(\.name)).isSuperset(of: ViewerMeasures.tonsilNames)
+        checks.append(Check(name: "tonsilas", passed: tonsils.text.contains("7,0 mm") && tonsilsLabelled,
+                            detail: tonsils.text + (tonsilsLabelled ? "" : " [marcas não rotuladas]")))
+        clear()
+
+        // 8. Área: a média que o IsiX dá e a dos mesmos pixels, contados aqui.
+        let corners = [pixel(125, 90), pixel(141, 106)]
+        let square = try viewer.addROI(IsiXROIDraft(kind: .rectangle, points: corners, name: "autoteste"))
+        created.append(square.id)
+        let counted = try mean(of: viewer.image(), from: corners[0], to: corners[1]), given = try viewer.statistics(of: square.id)
+        let area = try ViewerMeasures.area([square], in: viewer)
+        checks.append(Check(name: "área", passed: near(given.mean, counted ?? .nan, tolerance: max(1, given.standardDeviation / 5)),
+                            detail: "\(area.text.replacingOccurrences(of: "\n", with: " ")) Contada aqui: \(text(counted))"))
+        clear()
+
+        // 9. Janela: aplicar e ler de volta, depois devolver a que estava.
         let before = try viewer.windowLevel()
         try viewer.setWindowLevel(IsiXWindowLevel(center: 600, width: 2800))
         let after = try viewer.windowLevel()
@@ -118,7 +139,7 @@ import IsiXPluginKit
         checks.append(Check(name: "janela", passed: near(after.center, 600, tolerance: 1) && near(after.width, 2800, tolerance: 1),
                             detail: "lida \(text(after.center))/\(text(after.width)), esperado 600/2800"))
 
-        // 8. Texto para o laudo: as frases das medidas acima, na ordem do laudo, guardadas pelo exame da série.
+        // 10. Texto para o laudo: as frases das medidas acima, na ordem do laudo, guardadas pelo exame da série.
         var book = ReportBook()
         book.record(ReportEntry(kind: .evans, sentence: evans.summary, styled: ClinicPhrases.evans(evans)))
         book.record(midline.entry ?? ReportEntry(kind: .midline, sentence: midline.text))
@@ -135,6 +156,13 @@ import IsiXPluginKit
                                 + "exame da série \(study == nil ? "não identificado" : "identificado")"))
 
         return checks
+    }
+
+    /// A média dos pixels de um retângulo da imagem.
+    private static func mean(of image: IsiXImage, from a: IsiXPixelPoint, to b: IsiXPixelPoint) -> Double? {
+        guard let pixels = image.scalarPixels, a.x >= 0, a.y >= 0, Int(b.x) < pixels.width, Int(b.y) < pixels.height else { return nil }
+        let values = (Int(a.y)..<Int(b.y)).flatMap { y in (Int(a.x)..<Int(b.x)).map { Double(pixels.samples[y * pixels.width + $0]) } }
+        return values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
     }
 
     /// Roda e escreve o resultado no log do macOS. Devolve quantas conferências passaram.
