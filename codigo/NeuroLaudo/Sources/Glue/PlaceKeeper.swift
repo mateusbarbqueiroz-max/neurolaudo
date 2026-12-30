@@ -59,13 +59,12 @@ extension SlicePlanes {
         self.frame = frame
     }
 
-    func closed(_ id: IsiXViewerID) { PluginLog.note("DIAG fechou \(String(describing: id).suffix(6))"); windows[id] = nil }
+    func closed(_ id: IsiXViewerID) { windows[id] = nil }
 
     /// Uma janela mudou de corte. Vem a cada passo da roda do mouse: só lê a posição desse corte.
     func moved(_ viewer: IsiXViewer, to slice: Int) {
-        PluginLog.note("DIAG moveu \(slice + 1) \(String(describing: viewer.id).suffix(6)) janela \(windows[viewer.id].map { "\($0.slice + 1) mudando \($0.isChanging) antes \($0.before != nil)" } ?? "sem registro") mesma \(place(viewer) == windows[viewer.id]?.place)")
         guard let window = windows[viewer.id], !window.isChanging else { return }
-        if slice == 0, place(viewer) != window.place {
+        guard place(viewer) == window.place else {
             windows[viewer.id]?.isChanging = true
             return
         }
@@ -79,12 +78,10 @@ extension SlicePlanes {
     func opened(_ viewer: IsiXViewer, _ new: SeriesPlace, isPlaced: Bool = false) -> Bool {
         let old = windows[viewer.id]
         windows[viewer.id] = nil
-        PluginLog.note("DIAG abriu \(String(describing: viewer.id).suffix(6)) antes \(old.map { "\($0.slice + 1) \($0.before != nil) mudando \($0.isChanging) outra \($0.place != new)" } ?? "nada") posto \(isPlaced) no \(((try? viewer.currentPosition().slice) ?? -9) + 1) quadro \(old.map { "\(frame($0.place.series)?.suffix(5) ?? "-")" } ?? "") \(frame(new.series)?.suffix(5) ?? "-")")
         guard let slice = try? viewer.currentPosition().slice, let spot = Spot(viewer, slice) else { return false }
         windows[viewer.id] = Window(place: new, slice: slice, spot: spot)
         guard !isPlaced, let old, old.place != new, old.place.study == new.study, frame(old.place.series) == frame(new.series) else { return false }
         let wanted = old.before ?? old.spot
-        PluginLog.note("DIAG procura \(wanted.center) \(wanted.normal) mostra \(spot.shows(wanted)) alvo \(SlicePlanes(of: viewer)?.slice(through: wanted.center, like: wanted.normal) ?? -9)")
         if spot.shows(wanted) { return true }
         guard let target = SlicePlanes(of: viewer)?.slice(through: wanted.center, like: wanted.normal) else { return false }
         if target != slice, (try? viewer.setCurrentSlice(target)) != nil, let there = Spot(viewer, target) {
