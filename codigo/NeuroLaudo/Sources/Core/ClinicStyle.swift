@@ -59,6 +59,11 @@ enum ClinicPhrases {
         return [.sabin: "Â" + value, .dfStar: "Sistema ventricular: â" + value]
     }
 
+    static func tonsils(_ r: TonsilResult) -> [ClinicStyle: String] {
+        let value = "onsilas cerebelares \(r.value) da linha de McRae."
+        return [.sabin: "T\(value)", .dfStar: "Transição craniocervical: t\(value)"]
+    }
+
     /// Os níveis são ditados. Com `number`, a frase que vale quando o exame tem mais de uma curvatura.
     static func cobb(_ value: String, number: Int? = nil) -> [ClinicStyle: String] {
         guard let number else { return [.sabin: "Ângulo de Cobb de \(value).", .dfStar: "Alinhamento: ângulo de Cobb de \(value)."] }

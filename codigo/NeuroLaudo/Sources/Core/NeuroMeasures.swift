@@ -149,6 +149,96 @@ struct MidlineShiftResult: Equatable, Sendable {
     }
 }
 
+/// Posição das tonsilas cerebelares em relação à linha de McRae, do básion ao opístio.
+struct TonsilResult: Equatable, Sendable {
+    /// Quanto a ponta da tonsila passa da linha para baixo, em milímetros; negativo se está acima.
+    var descentMM: Double
+    /// O ponto está embaixo (ou em cima) da linha, e não do prolongamento dela?
+    var isBeneath = true
+
+    /// "7,0 mm abaixo".
+    var value: String {
+        abs(descentMM) < 0.5 ? "no nível" : "\(Fmt.mm(abs(descentMM))) \(descentMM > 0 ? "abaixo" : "acima")"
+    }
+
+    var isDescended: Bool { descentMM >= 0.5 }
+
+    var warning: String? {
+        isBeneath ? nil : "Atenção: o ponto não está sob a linha; a distância foi medida ao prolongamento dela."
+    }
+}
+
+/// A média dos pixels de uma área desenhada e, com outra área do outro lado, a comparação entre as duas.
+struct AreaResult: Equatable, Sendable {
+    enum Quantity: Equatable, Sendable {
+        /// TC, em unidades Hounsfield.
+        case density
+        /// Mapa de ADC. `scale` leva o valor do mapa a 10-3 mm²/s; `nil` se não se sabe a unidade em que o aparelho o gravou.
+        case adc(scale: Double?)
+        /// As outras séries de RM e os mapas de perfusão: o número, sozinho, não diz nada; vale a razão entre os dois lados.
+        case signal, map
+    }
+
+    var quantity: Quantity
+    var mean: Double
+    /// A média da área do lado contralateral, se foi desenhada.
+    var opposite: Double? = nil
+
+    var title: String {
+        switch quantity {
+        case .density: return "Densidade média"
+        case .adc: return "ADC médio"
+        case .signal: return "Sinal médio"
+        case .map: return "Valor médio"
+        }
+    }
+
+    private var ratio: String? { opposite.flatMap { abs($0) > 1e-9 ? Fmt.number(mean / $0, decimals: 2) : nil } }
+
+    /// Para pôr no meio da frase ditada; `nil` se o número, sozinho, não diz nada.
+    var fragment: String? {
+        switch quantity {
+        case .density:
+            func hu(_ value: Double) -> String { "\(Int(value.rounded())) UH" }
+            let own = "densidade média de \(hu(mean))"
+            return opposite.map { "\(own) (\(hu($0)) no lado contralateral)" } ?? own
+        case .adc(let scale?):
+            // "10-3" sem sobrescrito: o sinal de menos sobrescrito some em algumas fontes de laudo.
+            let own = "ADC médio de \(Fmt.number(mean * scale, decimals: 2)) x 10-3 mm²/s"
+            guard let opposite else { return own }
+            let other = "\(Fmt.number(opposite * scale, decimals: 2)) no lado contralateral"
+            return ratio.map { "\(own) (\(other); razão de \($0))" } ?? "\(own) (\(other))"
+        case .adc(nil), .signal, .map:
+            return ratio.map { "razão de \($0) em relação ao lado contralateral" }
+        }
+    }
+
+    var summary: String {
+        func plain(_ value: Double) -> String { Fmt.number(value, decimals: abs(value) < 10 ? 2 : 0) }
+        switch quantity {
+        case .density, .adc(.some):
+            return (fragment ?? "") + "."
+        case .adc(nil), .signal, .map:
+            let own = "\(title) de \(plain(mean))" + (quantity == .adc(scale: nil) ? ", na unidade do aparelho, que não reconheci" : "")
+            guard let opposite else { return "\(own). Desenhe outra área igual no lado contralateral e aperte G: sai a razão entre as duas." }
+            let both = "\(own); no lado contralateral, \(plain(opposite))."
+            return ratio.map { "\(both) Razão de \($0)." } ?? both
+        }
+    }
+
+    /// O fator que leva o mapa a 10-3 mm²/s, pela mediana dele. Os aparelhos gravam em 10-6 (o mais comum), 10-5, 10-3 ou 1 mm²/s, e o
+    /// encéfalo tem cerca de 0,8 x 10-3 mm²/s.
+    static func adcScale(median: Double) -> Double? {
+        [0.001, 0.01, 1, 1000].first { (0.3...3).contains(median * $0) }
+    }
+
+    /// Duas áreas são o mesmo lugar dos dois lados? Pelos centros delas e pelo meio da imagem, no corpo do paciente.
+    static func areMirrored(_ a: Vec3, _ b: Vec3, around middle: Vec3) -> Bool {
+        let gap = b - a
+        return abs((a.x + b.x) / 2 - middle.x) <= 25 && abs(gap.x) >= 15 && (gap.y * gap.y + gap.z * gap.z).squareRoot() <= 30
+    }
+}
+
 enum NeuroMeasures {
     /// Duas linhas no mesmo corte: a menor é a largura dos cornos frontais, a
     /// maior é o diâmetro interno do crânio.
@@ -189,5 +279,13 @@ enum NeuroMeasures {
             side = dx > 0 ? .left : .right
         }
         return MidlineShiftResult(shiftMM: distance, side: side)
+    }
+
+    /// A distância da ponta da tonsila à linha de McRae, no sagital (z do paciente cresce para cima).
+    static func tonsils(mcRae: Segment, tip: Vec3) throws -> TonsilResult {
+        guard let (distance, foot) = Geometry.pointToLine(tip, through: mcRae.start, and: mcRae.end) else { throw MeasureError.degenerate }
+        let direction = mcRae.end - mcRae.start, along = (foot - mcRae.start).dot(direction) / direction.dot(direction)
+        let slack = 5 / mcRae.lengthMM
+        return TonsilResult(descentMM: (tip - foot).z > 0 ? -distance : distance, isBeneath: (-slack...1 + slack).contains(along))
     }
 }

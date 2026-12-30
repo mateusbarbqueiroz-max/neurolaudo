@@ -53,19 +53,22 @@ import IsiXPluginKit
     /// Sem nada nela, vale o que há de novo em outra janela do exame, no MPR ou no corte de onde se rolou.
     static func run(_ scene: Scene) throws -> MeasureOutcome {
         let (active, others) = try scene.images()
-        if let outcome = try selectedTogether(active, scene) { return outcome }
+        if let outcome = try regrouped(active, scene) { return outcome }
         if let outcome = try new(in: active, others: others, isActive: true, scene) { return outcome }
+        if let outcome = try area(in: active, isSelected: true) { return outcome }
         let known = active.flatMap { $0.lines.map(\.roi) + $0.angles.map(\.roi) }.filter { isLabelled($0.name) }
         if let mark = known.first(where: \.isSelected) ?? known.first {
             var outcome = try again(mark, active, scene)
             outcome.isKnownMark = true
             return outcome
         }
-        if let outcome = try new(in: others, others: [], isActive: false, scene)
-            ?? new(in: offScreen(scene.front), others: [], isActive: false, scene) { return outcome }
-        throw PluginFailure("Desenhe a medida (tecla L e arraste) e aperte G de novo. Uma linha ou duas: tamanho de lesão. " + (isSpine(scene)
+        if let outcome = try area(in: active) ?? new(in: others, others: [], isActive: false, scene)
+            ?? new(in: offScreen(scene.front), others: [], isActive: false, scene) ?? area(in: others.filter { $0.viewer != nil }) { return outcome }
+        throw PluginFailure("Desenhe a medida (tecla L e arraste) e aperte G de novo. Uma linha ou duas: tamanho de lesão. Uma área (tecla E): densidade ou ADC. " + (isSpine(scene)
             ? "Uma linha em cada platô, no coronal ou no sagital, ou a ferramenta Ângulo de Cobb: Cobb."
-            : "Linha média e um ponto no septo: desvio. Cornos frontais e crânio: Evans. Ferramenta Ângulo (tecla A) no coronal: ângulo caloso.")
+            : "Linha média e um ponto (tecla P) no septo: desvio. Cornos frontais e crânio: Evans. Ferramenta Ângulo (tecla A) no coronal: "
+                + "ângulo caloso.")
+            + " No sagital, a linha de McRae e um ponto: tonsilas."
             + (scene.isReconstructionInFront ? " No MPR, os eixos prendem o clique: dê antes dois cliques no plano, que o ampliam sem eles." : ""))
     }
 
@@ -107,9 +110,15 @@ import IsiXPluginKit
             + "Use a letra da medida: N e depois M (linha média), I (Evans), H (hematoma), C (corpo caloso) ou S (estenose).")
     }
 
-    /// Linhas de uma imagem, já medidas em separado (ou uma delas) e agora selecionadas juntas: valem como novas.
-    private static func selectedTogether(_ images: [Drawing], _ scene: Scene) throws -> MeasureOutcome? {
+    /// Linhas de uma imagem, já medidas em separado (ou uma delas) e agora selecionadas juntas, ou a que ganhou um ponto ao lado: valem
+    /// como novas.
+    private static func regrouped(_ images: [Drawing], _ scene: Scene) throws -> MeasureOutcome? {
         for image in images {
+            // No axial, uma linha curta com um ponto solto por perto continua sendo lesão: a linha média é longa.
+            let points = image.points.filter { !isLabelled($0.roi.name) }
+            if points.count == 1, image.lines.count == 1, lesionNumber(image.lines[0]) != nil,
+               image.plane == .sagittal || image.lines[0].segment.lengthMM >= 60,
+               let outcome = try recognised([piece(image.lines[0], in: image)], points, in: image, others: [], scene) { return outcome }
             let lines = image.lines.filter(\.roi.isSelected)
             guard lines.count >= 2, Set(lines.map(\.roi.name)).count > 1, lines.contains(where: { lesionNumber($0) != nil }),
                   lines.allSatisfy({ lesionNumber($0) != nil || !isLabelled($0.roi.name) }) else { continue }
@@ -126,6 +135,7 @@ import IsiXPluginKit
         case .evans?: return try ViewerMeasures.evans(lines.map(\.line), in: image.viewer)
         case .callosal?: return try ViewerMeasures.callosalIndex(lines.map(\.line), in: image.viewer)
         case .cobb?: return try cobb(lines, scene)
+        case .tonsils?: return try ViewerMeasures.tonsils(lines.map(\.line), marks: points, in: image.viewer)
         case .lesion?: return try lesion(lines, others: others, scene)
         case nil: return nil
         }
@@ -155,7 +165,22 @@ import IsiXPluginKit
         guard let image = images.first(where: { $0.lines.contains { $0.roi.id == mark.id } }) else { throw MeasureError.degenerate }
         if ViewerMeasures.evansNames.contains(name) { return try ViewerMeasures.evans(image.lines, in: image.viewer) }
         if ViewerMeasures.callosalNames.contains(name) { return try ViewerMeasures.callosalIndex(image.lines, in: image.viewer) }
+        if ViewerMeasures.tonsilNames.contains(name) { return try ViewerMeasures.tonsils(image.lines, marks: image.points, in: image.viewer) }
         return try ViewerMeasures.midlineShift(image.lines, marks: image.points, in: image.viewer)
+    }
+
+    // MARK: a média de uma área
+
+    /// A área desenhada nestas imagens (com `isSelected`, só se uma está selecionada). Duas, no mesmo lugar dos dois lados, são comparadas:
+    /// a primeira desenhada é a da lesão.
+    private static func area(in images: [Drawing], isSelected: Bool = false) throws -> MeasureOutcome? {
+        guard let image = images.first(where: { isSelected ? $0.areas.contains(where: \.isSelected) : !$0.areas.isEmpty }) else { return nil }
+        guard let viewer = image.viewer else {
+            throw PluginFailure("No MPR, o IsiX não deixa o complemento ler os pixels: a média aparece na própria marca.")
+        }
+        let selected = image.areas.filter(\.isSelected), pair = selected.count == 2 ? selected : image.areas
+        if pair.count == 2, ViewerMeasures.areMirrored(pair[0], pair[1], image.geometry) { return try ViewerMeasures.area(pair, in: viewer) }
+        return try ViewerMeasures.area([selected.last ?? image.areas[image.areas.count - 1]], in: viewer)
     }
 
     // MARK: uma medida pedida pela letra dela
@@ -213,8 +238,9 @@ import IsiXPluginKit
                                   entry: ReportEntry(kind: .callosalAngle, sentence: styled[.sabin] ?? result.summary, warning: result.warning,
                                                      styled: styled, value: result.value))
         case .cobb:
-            let place = curvePlace(mark.first, mark.second, in: image.viewer, normal: image.geometry.normal), old = erased(.cobb, at: place, scene)
-            let number = Self.number(mark.roi.name, after: curvePrefix) ?? old?.number ?? scene.nextCurve
+            let place = curvePlace(mark.first, mark.second, in: image.viewer, normal: image.geometry.normal)
+            let known = Self.number(mark.roi.name, after: curvePrefix), old = known == nil ? erased(.cobb, at: place, scene) : nil
+            let number = known ?? old?.number ?? scene.nextCurve
             label(curvePrefix + "\(number)")
             return cobb(degrees: acute, number: number, at: place, scene).replacing(old)
         case .other:
@@ -302,18 +328,16 @@ import IsiXPluginKit
 
     private static func lesionNumber(_ line: MeasuredLine) -> Int? { number(line.roi.name, after: lesionPrefix) }
 
-    /// Os números das lesões e das curvaturas marcadas nas séries abertas do exame.
-    static func numbersInUse(in viewers: [IsiXViewer]) -> (lesions: Set<Int>, curves: Set<Int>) {
-        var lesions: Set<Int> = [], curves: Set<Int> = []
+    /// Os números das lesões e das curvaturas marcadas nas séries abertas do exame e nos planos à mostra do MPR delas.
+    static func numbersInUse(in viewers: [IsiXViewer], _ reconstructions: [IsiXMPRWindow]) -> (lesions: Set<Int>, curves: Set<Int>) {
+        var names: Set<String> = []
         for viewer in viewers {
-            for slice in 0..<((try? viewer.series().sliceCount) ?? 0) {
-                for roi in (try? viewer.rois(slice: slice)) ?? [] {
-                    if let number = number(roi.name, after: lesionPrefix) { lesions.insert(number) }
-                    if let number = number(roi.name, after: curvePrefix) { curves.insert(number) }
-                }
-            }
+            for slice in 0..<((try? viewer.series().sliceCount) ?? 0) { names.formUnion(((try? viewer.rois(slice: slice)) ?? []).map(\.name)) }
         }
-        return (lesions, curves)
+        for image in ViewerMeasures.drawings(in: reconstructions, from: viewers) {
+            names.formUnion(image.lines.map(\.roi.name) + image.angles.map(\.roi.name))
+        }
+        return (Set(names.compactMap { number($0, after: lesionPrefix) }), Set(names.compactMap { number($0, after: curvePrefix) }))
     }
 
     /// As linhas de todos os cortes do exame aberto e as dos planos à mostra no MPR que respondem a `isWanted`, cada uma uma vez.
