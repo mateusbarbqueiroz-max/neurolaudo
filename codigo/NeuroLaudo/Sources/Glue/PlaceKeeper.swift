@@ -54,6 +54,8 @@ extension SlicePlanes {
         var before: Spot?
         /// Cresce a cada mudança de corte: a maior é a da janela em que se mexeu por último.
         var turn: Int
+        /// As imagens não formam uma pilha de cortes (`isScattered`): nenhuma diz onde se lia.
+        var isScattered = false
     }
 
     /// Uma troca que passa disto não se completou: as outras janelas não ficam à espera dela.
@@ -62,7 +64,7 @@ extension SlicePlanes {
     private var windows: [IsiXViewerID: Window] = [:]
     /// As janelas que estão abrindo ou trocando de série, e desde quando.
     private var changing: [IsiXViewerID: Date] = [:]
-    /// Por exame, o último lugar em cada plano, do mais recente ao mais antigo, das séries que saíram da tela.
+    /// Por exame, o último lugar de cada série que saiu da tela, do mais recente ao mais antigo.
     private var trail: [String: [Mark]] = [:]
     private var turn = 0
 
@@ -87,7 +89,7 @@ extension SlicePlanes {
 
     func closed(_ id: IsiXViewerID) {
         changing[id] = nil
-        if let window = windows.removeValue(forKey: id) { remember(window.spot, of: window.place) }
+        if let window = windows.removeValue(forKey: id) { remember(window.spot, of: window) }
     }
 
     /// O exame foi arrumado: estas janelas estão onde a leitura começa.
@@ -100,7 +102,17 @@ extension SlicePlanes {
 
     private func register(_ viewer: IsiXViewer, _ place: SeriesPlace) {
         windows[viewer.id] = (try? viewer.currentPosition().slice).flatMap { slice in
-            Spot(viewer, slice).map { Window(place: place, slice: slice, spot: $0, turn: turn) }
+            Spot(viewer, slice).map { Window(place: place, slice: slice, spot: $0, turn: turn, isScattered: Self.isScattered(viewer)) }
+        }
+    }
+
+    /// Um MIP que gira em torno de um ponto, ou um localizador em três planos. Os blocos de uma lombar diferem bem menos que 60 graus.
+    private static func isScattered(_ viewer: IsiXViewer) -> Bool {
+        guard let count = try? viewer.series().sliceCount, count > 2, let first = Spot(viewer, 0) else { return false }
+        return [count / 4, count / 2, count - 1].contains { index in
+            guard let other = Spot(viewer, index) else { return false }
+            let tilt = SlicePlanes.tilt(other.normal, first.normal)
+            return tilt > 60 || tilt > 1 && (other.center - first.center).length < 5
         }
     }
 
@@ -110,7 +122,7 @@ extension SlicePlanes {
     /// Uma janela mudou de corte. Vem a cada passo da roda do mouse: só lê a posição desse corte.
     func moved(_ viewer: IsiXViewer, to slice: Int) {
         guard changing[viewer.id] == nil else { return }
-        guard let window = windows[viewer.id], place(viewer) == window.place else {
+        guard var window = windows[viewer.id], place(viewer) == window.place else {
             changing[viewer.id] = now()
             return
         }
@@ -118,7 +130,9 @@ extension SlicePlanes {
         guard !isChanging, let spot = Spot(viewer, slice) else { return }
         turn += 1
         // Antes do salto, o IsiX avisa de novo do corte em que está: quem rolou até o primeiro corte fica nele.
-        windows[viewer.id] = Window(place: window.place, slice: slice, spot: spot, before: slice == 0 && window.slice > 0 ? window.spot : nil, turn: turn)
+        window.before = slice == 0 && window.slice > 0 ? window.spot : nil
+        (window.slice, window.spot, window.turn) = (slice, spot, turn)
+        windows[viewer.id] = window
     }
 
     /// Uma janela carregou uma série. Verdadeiro se ela ficou onde se estava naquele plano. `isPlaced`: o corte dela já foi escolhido.
@@ -127,17 +141,17 @@ extension SlicePlanes {
         defer { PluginLog.note("DIAG abriu \((try? viewer.series().seriesDescription) ?? "?") de \((try? viewer.series().sliceCount) ?? 0) cortes no \(((try? viewer.currentPosition().slice) ?? -9) + 1), \(Int(Date().timeIntervalSince(start) * 1000)) ms") }
         let old = windows.removeValue(forKey: viewer.id)
         changing[viewer.id] = nil
-        let others = windows.filter { $0.value.place.study == new.study }.sorted { $0.value.turn > $1.value.turn }.map { id, window in
+        let others = windows.filter { $0.value.place.study == new.study && !$0.value.isScattered }.sorted { $0.value.turn > $1.value.turn }.map { id, window in
             Mark(series: window.place.series, spot: (changing[id] == nil ? nil : window.before) ?? window.spot)
         }
         register(viewer, new)
         defer { refresh() }
         guard old?.place != new else { return false }
-        if let old { remember(old.before ?? old.spot, of: old.place) }
-        guard !isPlaced, let here = windows[viewer.id] else { return false }
+        if let old { remember(old.before ?? old.spot, of: old) }
+        guard !isPlaced, let here = windows[viewer.id], !here.isScattered else { return false }
 
         var wanted = others + (trail[new.study] ?? [])
-        if let old, old.place.study == new.study { wanted.insert(Mark(series: old.place.series, spot: old.before ?? old.spot), at: 0) }
+        if let old, old.place.study == new.study, !old.isScattered { wanted.insert(Mark(series: old.place.series, spot: old.before ?? old.spot), at: 0) }
         var planes: SlicePlanes?
         for mark in wanted where frame(mark.series) == frame(new.series) {
             if here.spot.shows(mark.spot) { return true }
@@ -152,18 +166,20 @@ extension SlicePlanes {
         return false
     }
 
-    private func remember(_ spot: Spot, of place: SeriesPlace) {
-        let kept = (trail[place.study] ?? []).filter { SlicePlanes.tilt($0.spot.normal, spot.normal) >= SlicePlanes.sameWay || frame($0.series) != frame(place.series) }
-        trail[place.study] = [Mark(series: place.series, spot: spot)] + kept.prefix(5)
+    private func remember(_ spot: Spot, of window: Window) {
+        guard !window.isScattered else { return }
+        let place = window.place
+        trail[place.study] = [Mark(series: place.series, spot: spot)] + (trail[place.study] ?? []).filter { $0.series != place.series }.prefix(20)
     }
 
     /// Terminada a última troca, cada janela está onde vai ficar.
     private func refresh() {
         guard !isChanging else { return }
-        for (id, window) in windows {
+        for (id, var window) in windows {
             guard let viewer = viewer(id), place(viewer) == window.place, let slice = try? viewer.currentPosition().slice, slice != window.slice,
                   let spot = Spot(viewer, slice) else { continue }
-            windows[id] = Window(place: window.place, slice: slice, spot: spot, turn: window.turn)
+            (window.slice, window.spot, window.before) = (slice, spot, nil)
+            windows[id] = window
         }
     }
 }
