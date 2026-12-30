@@ -34,6 +34,10 @@ struct SpineLevels: Equatable, Sendable {
     struct Disc: Equatable, Sendable {
         var level: DiscLevel
         var point: Vec3
+        /// Entre este e o primeiro clique parece faltar um disco: o nome pode estar um nível errado.
+        var isDoubtful = false
+
+        var name: String { level.name + (isDoubtful ? "?" : "") }
     }
 
     /// O nome de um disco escrito ao lado da coluna, em um corte sagital ou coronal.
@@ -61,8 +65,12 @@ struct SpineLevels: Equatable, Sendable {
     /// De cima para baixo.
     var discs: [Disc] {
         guard let anchor = clicks.first else { return [] }
-        let top = first.index - clicks.filter { $0.z > anchor.z }.count
-        return clicks.sorted { $0.z > $1.z }.enumerated().map { Disc(level: DiscLevel(index: top + $0.offset), point: $0.element) }
+        let place = clicks.filter { $0.z > anchor.z }.count, top = first.index - place
+        var discs = clicks.sorted { $0.z > $1.z }.enumerated().map { Disc(level: DiscLevel(index: top + $0.offset), point: $0.element) }
+        for gap in Self.gaps(discs) {
+            for index in discs.indices where gap < place ? index <= gap : index > gap { discs[index].isDoubtful = true }
+        }
+        return discs
     }
 
     // MARK: marcar
@@ -153,9 +161,10 @@ struct SpineLevels: Equatable, Sendable {
         let whole = top.point - bottom.point, axis = whole.length > 1e-9 ? whole * (1 / whole.length) : Vec3(x: 0, y: 0, z: 1)
         guard max(crossing?.tilt ?? 0, abs(axis.dot(unit))) >= Self.transverse else { return nil }
         if let crossing {
-            if crossing.share <= Self.discShare { return discs[crossing.index].level.name }
-            if crossing.share >= 1 - Self.discShare { return discs[crossing.index + 1].level.name }
-            return discs[crossing.index].level.below
+            let above = discs[crossing.index], below = discs[crossing.index + 1]
+            if crossing.share <= Self.discShare { return above.name }
+            if crossing.share >= 1 - Self.discShare { return below.name }
+            return above.level.below + (above.isDoubtful || below.isDoubtful ? "?" : "")
         }
         // Acima do primeiro disco ou abaixo do último, na direção da coluna ali.
         func beyond(_ disc: Disc, _ direction: Vec3) -> Double? {
@@ -164,16 +173,16 @@ struct SpineLevels: Equatable, Sendable {
         }
         let upward = discs.count > 1 ? direction(from: discs[1], to: top) : axis
         if let distance = beyond(top, upward), distance >= 0 {
-            let share = distance / spacing(discs, 0)
-            if share <= Self.discShare { return top.level.name }
+            let share = distance / spacing(discs, 0), doubt = top.isDoubtful ? "?" : ""
+            if share <= Self.discShare { return top.name }
             // O áxis é mais alto que as outras, e acima dele só há o atlas.
-            if top.level == .c2c3 { return share <= 1.3 ? "C2" : (share <= 2.2 ? "C1-C2" : nil) }
-            return share <= Self.bodyShare ? top.level.above : nil
+            if top.level == .c2c3 { return share <= 1.3 ? "C2" + doubt : (share <= 2.2 ? "C1-C2" + doubt : nil) }
+            return share <= Self.bodyShare ? top.level.above + doubt : nil
         }
         let downward = discs.count > 1 ? direction(from: discs[discs.count - 2], to: bottom) : axis * -1
         if let distance = beyond(bottom, downward), distance >= 0 {
             let share = distance / spacing(discs, discs.count - 1)
-            return share <= Self.discShare ? bottom.level.name : (share <= Self.bodyShare ? bottom.level.below : nil)
+            return share <= Self.discShare ? bottom.name : (share <= Self.bodyShare ? bottom.level.below + (bottom.isDoubtful ? "?" : "") : nil)
         }
         return nil
     }
@@ -202,20 +211,23 @@ struct SpineLevels: Equatable, Sendable {
         let inside = wanted - unit * wanted.dot(unit), side = inside * (1 / max(inside.length, 1e-9))
         return discs.map { disc in
             let point = disc.point - unit * (disc.point - origin).dot(unit)
-            return SideLabel(text: disc.level.name, disc: point, place: point + side * (disc.level.spacingMM * (isSagittal ? 0.62 : 0.85)))
+            return SideLabel(text: disc.name, disc: point, place: point + side * (disc.level.spacingMM * (isSagittal ? 0.62 : 0.85)))
         }
     }
 
     // MARK: conferência
 
-    /// Os dois discos marcados entre os quais parece faltar um. Cada distância é comparada com a habitual naquela altura e, com três ou
-    /// mais, com o tamanho desta pessoa.
+    /// Os dois discos marcados entre os quais parece faltar um.
     var missing: (above: DiscLevel, below: DiscLevel)? {
         let discs = self.discs
-        let steps = zip(discs, discs.dropFirst()).map { above, below in
-            (above: above.level, below: below.level, share: (below.point - above.point).length / above.level.spacingMM)
-        }
-        let sorted = steps.map(\.share).sorted(), usual = sorted.count >= 3 ? sorted[sorted.count / 2] : 1
-        return steps.first { $0.share > 1.55 * usual }.map { ($0.above, $0.below) }
+        return Self.gaps(discs).first.map { (discs[$0].level, discs[$0 + 1].level) }
+    }
+
+    /// Os discos abaixo dos quais parece faltar um. Cada distância é comparada com a habitual naquela altura e, com três ou mais, com o
+    /// tamanho desta pessoa.
+    private static func gaps(_ discs: [Disc]) -> [Int] {
+        let shares = zip(discs, discs.dropFirst()).map { above, below in (below.point - above.point).length / above.level.spacingMM }
+        let sorted = shares.sorted(), usual = sorted.count >= 3 ? sorted[sorted.count / 2] : 1
+        return shares.indices.filter { shares[$0] > 1.55 * usual }
     }
 }

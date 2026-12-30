@@ -182,4 +182,23 @@ final class SpineLevelTests: XCTestCase {
         XCTAssertNotNil(marked(small).missing)
         XCTAssertNil(marked([0.0, 25, 50, 75, 100].map { Vec3(x: 0, y: 0, z: $0) }).missing)
     }
+
+    /// Passado o intervalo em que parece faltar um disco, contando do primeiro clique, os nomes podem estar um nível errados.
+    func testNamesPastAGapAreDoubtful() {
+        let sagittal = (origin: Vec3(x: 0, y: -100, z: 250), normal: Vec3(x: 1, y: 0, z: 0))
+        func side(_ levels: SpineLevels) -> [String] { levels.sideLabels(origin: sagittal.origin, normal: sagittal.normal).map(\.text) }
+        // L5-S1 e L4-L5; o L3-L4 (z = 73) foi esquecido.
+        let up = marked([lumbar[5], lumbar[4], lumbar[2], lumbar[1]])
+        XCTAssertEqual([6.0, 22, 38, 60, 109, 127, 145, 165].map { label(up, z: $0) }, ["L5-S1", "L5", "L4-L5", "L4?", "L3-L4?", "L3?", "L2-L3?", "L2?"])
+        XCTAssertEqual(side(up), ["L2-L3?", "L3-L4?", "L4-L5", "L5-S1"])
+        // De cima para baixo, os duvidosos são os de baixo.
+        let down = marked([lumbar[0], lumbar[1], lumbar[3], lumbar[4]], first: .t12l1)
+        XCTAssertEqual(side(down), ["T12-L1", "L1-L2", "L2-L3?", "L3-L4?"])
+        XCTAssertEqual([200.0, 160, 90, 55, 20].map { label(down, z: $0) }, ["T12", "L1", "L2?", "L3?", "L4?"])
+        // Marcado o que faltava, a dúvida some.
+        var levels = up
+        levels.mark(lumbar[3])
+        XCTAssertEqual(side(levels), ["L1-L2", "L2-L3", "L3-L4", "L4-L5", "L5-S1"])
+        XCTAssertEqual(label(levels, z: 60), "L4")
+    }
 }

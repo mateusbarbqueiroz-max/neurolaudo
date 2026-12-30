@@ -77,8 +77,9 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
 
 - Níveis da coluna pela tecla R (30/12/2026), a última das ideias da análise do plantão: um clique em cada disco do sagital, e cada
   corte axial do exame mostra no alto o nível em que está (disco ou vértebra). Vale no 2D e no MPR, com ↑ ↓ para trocar o nível
-  (vértebra de transição) e um aviso se parece faltar um disco. Quem conta os discos é o médico: o programa só dá os nomes.
-  Conferido em Linux (438 testes do complemento) e à mão no IsiX 6.2.2 em português, com o mouse e as teclas, em exames sintéticos
+  (vértebra de transição). Se parece faltar um disco, um aviso diz onde, e os níveis que dependem dele saem com "?". Quem conta os
+  discos é o médico: o programa só dá os nomes.
+  Conferido em Linux (439 testes do complemento) e à mão no IsiX 6.2.2 em português, com o mouse e as teclas, em exames sintéticos
   de coluna lombar e cervical, no 2D, e de TC lombar, no MPR (30/12, Mac Intel do GitHub). Falta o uso em exame real: o fantoma tem
   a coluna reta, e o axial inclinado no disco só foi conferido nas contas.
 - Tonsilas cerebelares e média de uma área pela tecla G (30/12/2026), a segunda e a terceira das ideias da análise do plantão:

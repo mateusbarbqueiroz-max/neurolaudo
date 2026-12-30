@@ -342,7 +342,8 @@ axial do exame traz no alto o nível em que está: "L4-L5" no disco, "L4" no cor
   **C**, **T** e **L** passam para a região cervical, torácica ou lombar.
 - **Errou?** **⌫** desfaz o último clique. Um clique na altura de um disco já marcado o acerta, e dá para arrastá-lo.
 - **Terminou?** **Enter**, **N R** de novo ou, direto, um clique no axial. **Esc** desiste do que foi marcado agora.
-- Se a distância entre dois discos sugere que faltou um, um aviso diz entre quais.
+- Se a distância entre dois discos sugere que faltou um, um aviso diz entre quais, e os níveis que dependem dele saem com
+  "?" ("L3-L4?") até você marcá-lo.
 - No MPR, a tecla é **⌃⌥R**: marque no sagital dele, e o axial, mesmo inclinado no disco, mostra o nível.
 - Quem reconhece e conta os discos é você; o NeuroLaudo só dá os nomes. Eles ficam na tela, não no exame, e somem quando o
   IsiX fecha. Se o paciente foi reposicionado no meio do exame, o nível não aparece nas séries da outra posição, e um aviso
