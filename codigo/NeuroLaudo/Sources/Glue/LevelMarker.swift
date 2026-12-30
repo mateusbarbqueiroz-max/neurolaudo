@@ -98,7 +98,7 @@ import IsiXPluginKit
         guard !isQuiet else { return }
         var text = names + ". O nível aparece no alto de cada corte axial deste exame."
         if let missing = marked.compactMap(\.levels.missing).first {
-            text += "\nConfira: parece faltar um disco entre \(missing.above.name) e \(missing.below.name)."
+            text += "\nConfira: parece faltar um disco entre \(missing.above.name) e \(missing.below.name). Os níveis com “?” dependem dele."
         }
         if slices.contains(where: { slice in !marked.contains { $0.place.isAligned(with: slice.place) } }) {
             text += "\nUm axial aberto foi feito com outro posicionamento do paciente: nele o nível não aparece."
