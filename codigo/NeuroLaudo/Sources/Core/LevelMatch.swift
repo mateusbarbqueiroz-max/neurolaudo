@@ -84,22 +84,35 @@ struct SlicePlanes: Equatable, Sendable {
         }
     }
 
-    /// O corte de `other` no mesmo lugar do bloco. O técnico centra cada bloco em um disco, nos dois exames; a inclinação e o centro da
-    /// imagem variam, e com eles a posição em milímetros. `offset`: quanto o outro exame está adiante na `direction`, para achar o bloco.
-    /// `nil`: não são blocos, ou os dois não cobrem o mesmo disco.
-    func sameBlock(as slice: Int, in other: SlicePlanes, direction: Vec3, offset: Double) -> Int? {
-        let own = blocks, others = other.blocks
-        guard own.count > 1, others.count > 1, let block = own.first(where: { $0.slices.contains(slice) }),
-              let place = block.slices.firstIndex(of: slice) else { return nil }
+    /// Para cada corte, o de `other` no mesmo lugar do bloco. O técnico centra cada bloco em um disco, nos dois exames; a inclinação e o
+    /// centro da imagem variam, e com eles a posição em milímetros. `offset`: quanto o outro exame está adiante na `direction`, para achar
+    /// o bloco. Sem os cortes de um disco que o outro exame não cobre; vazio se não são blocos.
+    func twins(in other: SlicePlanes, direction: Vec3, offset: Double) -> [Int: Int] {
+        let own = blocks.filter { $0.extent <= Self.oneDisc }, others = other.blocks.filter { $0.extent <= Self.oneDisc }
+        guard own.count > 1, others.count > 1 else { return [:] }
         func height(_ block: Block, _ planes: SlicePlanes) -> Double {
             block.slices.reduce(0) { $0 + planes.centers[$1].dot(direction) } / Double(block.slices.count)
         }
-        let wanted = height(block, self) + offset
-        guard let twin = others.min(by: { abs(height($0, other) - wanted) < abs(height($1, other) - wanted) }),
-              abs(height(twin, other) - wanted) <= 12, max(twin.extent, block.extent) <= Self.oneDisc else { return nil }
-        let depth = block.depths[place] * (block.normal.dot(twin.normal) < 0 ? -1 : 1)
-        return zip(twin.slices, twin.depths).min { abs($0.1 - depth) < abs($1.1 - depth) }?.0
+        let heights = others.map { height($0, other) }
+        var twins: [Int: Int] = [:]
+        for block in own {
+            let wanted = height(block, self) + offset
+            // Entre blocos na mesma altura, como as vistas de um MIP que gira em torno da cabeça, vale o de ângulo mais próximo.
+            let nearby = zip(others, heights).map { (block: $0, distance: abs($1 - wanted), cosine: $0.normal.dot(block.normal)) }
+                .filter { $0.distance <= 12 && $0.cosine > 0.85 }
+            guard let twin = nearby.min(by: { $0.distance - 20 * $0.cosine < $1.distance - 20 * $1.cosine })?.block else { continue }
+            for (slice, depth) in zip(block.slices, block.depths) {
+                twins[slice] = zip(twin.slices, twin.depths).min { abs($0.1 - depth) < abs($1.1 - depth) }?.0
+            }
+        }
+        return twins
     }
+}
+
+/// Os cortes no mesmo lugar do bloco em dois exames: por corte do atual, o do anterior, e o contrário.
+struct BlockTwins: Equatable, Sendable {
+    var prior: [Int: Int]
+    var current: [Int: Int]
 }
 
 enum LevelMatch {

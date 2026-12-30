@@ -180,14 +180,14 @@ import IsiXPluginKit
         return LevelMatch.stack(sketches)
     }
 
-    /// Leva `prior` ao nível em que `current` está.
-    static func align(_ prior: IsiXViewer, to current: IsiXViewer) async -> Level {
+    /// Leva `prior` ao nível em que `current` está. `twins`: os pares de cortes, quando os dois exames são feitos em blocos, um por disco.
+    static func align(_ prior: IsiXViewer, to current: IsiXViewer) async -> (level: Level, twins: BlockTwins?) {
         guard let own = planes(of: current), let other = planes(of: prior), let direction = own.direction, let across = other.direction,
-              abs(direction.dot(across)) >= 0.9 else { return .unavailable }
+              abs(direction.dot(across)) >= 0.9 else { return (.unavailable, nil) }
         let here = own.positions(along: direction), there = other.positions(along: direction)
         let isCT = (try? current.series().modality)?.uppercased() == "CT"
         guard let a = await stack(of: current, positions: here, isCT: isCT), let b = await stack(of: prior, positions: there, isCT: isCT),
-              let slice = try? current.currentPosition().slice, here.indices.contains(slice) else { return .unavailable }
+              let slice = try? current.currentPosition().slice, here.indices.contains(slice) else { return (.unavailable, nil) }
         let position = here[slice]
         let level: Level, target: Double
         if let found = LevelMatch.offset(from: a, to: b) {
@@ -197,12 +197,12 @@ import IsiXPluginKit
             (level, target) = (.approximate, fraction)
             PluginLog.note("comparação: nível pela altura relativa")
         } else {
-            return .unavailable
+            return (.unavailable, nil)
         }
-        guard let best = own.sameBlock(as: slice, in: other, direction: direction, offset: target - position)
-                ?? nearest(to: target, in: there, like: slice, of: here),
-              (try? prior.setCurrentSlice(best)) != nil else { return .unavailable }
-        return level
+        let offset = target - position, twins = own.twins(in: other, direction: direction, offset: offset)
+        guard let best = twins[slice] ?? nearest(to: target, in: there, like: slice, of: here),
+              (try? prior.setCurrentSlice(best)) != nil else { return (.unavailable, nil) }
+        return (level, twins.isEmpty ? nil : BlockTwins(prior: twins, current: other.twins(in: own, direction: direction, offset: -offset)))
     }
 
     /// O corte mais perto de `target`. Se a posição se repete (difusão com vários valores de b), a mesma repetição do atual.

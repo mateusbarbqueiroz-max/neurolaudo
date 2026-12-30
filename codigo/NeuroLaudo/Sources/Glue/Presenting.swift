@@ -202,6 +202,8 @@ struct ShownPair {
     var isWaiting = false
     /// As séries que existem nos dois exames; vazio até a primeira troca pelo teclado.
     var plans: [CompareCommand.Plan] = []
+    /// Os pares de cortes, nas séries feitas em blocos, um por disco: a trava do IsiX os segue. `nil` nas outras.
+    var twins: BlockTwins?
 }
 
 /// O que o complemento pede às janelas do IsiX e o kit não oferece. Usa os comandos de menu do próprio IsiX.
@@ -237,6 +239,9 @@ struct Transfer: Equatable, Sendable {
     func captureGlobalKeys(_ handler: (@MainActor @Sendable (UInt16) -> Void)?)
     /// Trava as séries dos exames à mostra para rolarem juntas a partir do corte em que estão, com o mesmo zoom.
     func lockSeries()
+    /// Com as séries travadas, acerta a distância entre estas duas: indo `place` para o corte `slice`, a trava leva a outra ao `twin`.
+    /// Falso se a trava está desligada.
+    func keepTogether(_ place: SeriesPlace, at slice: Int, with other: SeriesPlace, at twin: Int) -> Bool
     /// Deixa livre, na parte da tela que o IsiX usa para as imagens, o lugar do painel fixo; `nil` devolve a escolha do usuário.
     /// Verdadeiro se a área mudou: as janelas abertas precisam ser arrumadas de novo.
     func makeRoom(beside panel: CGRect?) -> Bool
@@ -304,7 +309,15 @@ extension DeskManaging {
     func captureReconstructionKeys(_ handler: (@MainActor @Sendable (KeyPress) -> Bool)?) { reconstructionKeys = handler }
     var globalKeys: (@MainActor @Sendable (UInt16) -> Void)?
     func captureGlobalKeys(_ handler: (@MainActor @Sendable (UInt16) -> Void)?) { globalKeys = handler }
-    func lockSeries() { requests.append(.lock) }
+    func lockSeries() { requests.append(.lock); isLocked = true }
+    /// A trava entre os exames, que o usuário também liga e desliga.
+    var isLocked = false
+    /// Os últimos pares de cortes que a trava recebeu.
+    var together: [[String: Int]] = []
+    func keepTogether(_ place: SeriesPlace, at slice: Int, with other: SeriesPlace, at twin: Int) -> Bool {
+        if isLocked { together.append([place.series: slice, other.series: twin]) }
+        return isLocked
+    }
     /// O lugar que ficou livre para o painel.
     var room: CGRect?
     func makeRoom(beside panel: CGRect?) -> Bool {

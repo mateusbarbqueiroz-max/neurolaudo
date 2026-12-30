@@ -608,15 +608,28 @@ extension NeuroLaudoPlugin {
     /// Leva o exame anterior ao nível do atual, trava os dois e diz o que está à mostra.
     private func level(_ plan: CompareCommand.Plan, _ window: NSWindow?, isFirst: Bool = false) {
         levelTask?.cancel()
+        pairShown?.twins = nil
         levelTask = Task { @MainActor [weak self] in
             await self?.pairLoaded(plan)
             guard let self, let context = self.context, let pair = self.pairShown, let current = try? context.viewer(withID: pair.viewer),
                   let prior = try? context.viewer(withID: pair.priorViewer) else { return }
-            let level = await CompareCommand.align(prior, to: current)
+            let (level, twins) = await CompareCommand.align(prior, to: current)
             guard !Task.isCancelled, self.pairShown?.prior == plan.prior else { return }
             if level != .unavailable { self.desk?.lockSeries() }
+            self.pairShown?.twins = twins
             self.presenter?.show(CompareCommand.outcome(plan, level: level, isFirst: isFirst), in: window)
         }
+    }
+
+    /// A trava do IsiX mantém uma distância fixa em milímetros entre os dois exames, que só serve para um disco: os blocos de cada um têm
+    /// a inclinação que o técnico deu. A cada corte, antes de a trava agir, a distância passa a ser a do bloco em que se está.
+    private func followBlocks(_ id: IsiXViewerID, at slice: Int) {
+        guard let pair = pairShown, let twins = pair.twins, let desk, id == pair.viewer || id == pair.priorViewer else { return }
+        let isCurrent = id == pair.viewer
+        guard let twin = (isCurrent ? twins.prior : twins.current)[slice] else { return }
+        let isLocked = desk.keepTogether(isCurrent ? pair.current : pair.prior, at: slice, with: isCurrent ? pair.prior : pair.current, at: twin)
+        // O usuário soltou a trava para acertar o nível por conta própria: vale o dele.
+        if !isLocked { pairShown?.twins = nil }
     }
 
     /// Espera as duas séries terminarem de carregar: antes disso, o IsiX ainda pode mudar o corte em que elas estão.
@@ -714,6 +727,7 @@ extension NeuroLaudoPlugin {
             pairShown = nil
             return
         }
+        pairShown?.twins = nil
         levelTask?.cancel()
         // Passar depressa por várias séries só leva a última.
         soon { [weak self] in
@@ -757,6 +771,7 @@ extension NeuroLaudoPlugin {
         // Antes de trocar: o IsiX avisa da série nova durante a troca.
         pairShown?.current = plan.current
         pairShown?.prior = plan.prior
+        pairShown?.twins = nil
         let isShown = (plan.current == pair.current || desk.swap(pair.current, to: plan.current.series))
             && (plan.prior == pair.prior || desk.swap(pair.prior, to: plan.prior.series))
         guard isShown else {
@@ -957,6 +972,7 @@ extension NeuroLaudoPlugin {
             levels?.viewerClosed(id)
         case .sliceChanged(let id, let position):
             memory.moved(to: position.slice, in: id)
+            followBlocks(id, at: position.slice)
             // Quem rola uma série está nela; as outras janelas do exame rolam junto e também avisam.
             if now().timeIntervalSince(frontCheckedAt) >= Self.frontCheckSeconds {
                 frontCheckedAt = now()
