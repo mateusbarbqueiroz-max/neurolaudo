@@ -162,7 +162,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
 
         keeper = PlaceKeeper(place: { [weak self] in self?.place(of: $0) }, frame: { uid in
             (try? context.database()).flatMap { HeaderReader.header(ofSeries: uid, database: $0) }?.frameOfReference
-        })
+        }, now: { [weak self] in self?.now() ?? Date() })
 
         try registerCommands(context)
         // As teclas sobre a imagem. O que não é do complemento segue para o IsiX.

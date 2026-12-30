@@ -45,30 +45,39 @@ extension SlicePlanes {
         var spot: Spot
         /// O último aviso levou a janela de um salto ao primeiro corte: onde ela estava. É assim que o IsiX começa a trocar a série.
         var before: Spot?
-        /// A série está sendo trocada: os avisos já não são da anterior.
-        var isChanging = false
+        /// Desde quando a série está sendo trocada: os avisos já não são da anterior.
+        var changingSince: Date?
     }
+
+    /// Uma troca que passa disto não se completou: as outras janelas não ficam à espera dela.
+    private static let changeSeconds: TimeInterval = 10
 
     private var windows: [IsiXViewerID: Window] = [:]
     private let place: @MainActor (IsiXViewer) -> SeriesPlace?
     /// O sistema de coordenadas de uma série (0020,0052).
     var frame: @MainActor (_ series: String) -> String?
+    private let now: @MainActor () -> Date
 
-    init(place: @escaping @MainActor (IsiXViewer) -> SeriesPlace?, frame: @escaping @MainActor (_ series: String) -> String?) {
+    init(place: @escaping @MainActor (IsiXViewer) -> SeriesPlace?, frame: @escaping @MainActor (_ series: String) -> String?,
+         now: @escaping @MainActor () -> Date) {
         self.place = place
         self.frame = frame
+        self.now = now
     }
 
     func closed(_ id: IsiXViewerID) { windows[id] = nil }
 
     /// Uma janela mudou de corte. Vem a cada passo da roda do mouse: só lê a posição desse corte.
     func moved(_ viewer: IsiXViewer, to slice: Int) {
-        guard let window = windows[viewer.id], !window.isChanging else { return }
+        guard let window = windows[viewer.id], window.changingSince == nil else { return }
+        let time = now()
         guard place(viewer) == window.place else {
-            windows[viewer.id]?.isChanging = true
+            windows[viewer.id]?.changingSince = time
             return
         }
-        guard let spot = Spot(viewer, slice) else { return }
+        // Uma janela que troca de série arrasta as outras para o corte em que abriu, e ele ainda pode estar errado.
+        let isDragged = windows.values.contains { $0.changingSince.map { time.timeIntervalSince($0) < Self.changeSeconds } ?? false }
+        guard !isDragged, let spot = Spot(viewer, slice) else { return }
         // Antes do salto, o IsiX avisa de novo do corte em que está: quem rolou até o primeiro corte fica nele.
         windows[viewer.id] = Window(place: window.place, slice: slice, spot: spot, before: slice == 0 && window.slice > 0 ? window.spot : nil)
     }
