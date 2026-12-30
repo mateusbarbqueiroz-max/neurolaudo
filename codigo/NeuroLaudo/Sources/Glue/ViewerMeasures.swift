@@ -303,7 +303,7 @@ struct Drawing {
     static func area(_ chosen: IsiXROI, among others: [IsiXROI], geometry: IsiXImageGeometry, in viewer: IsiXViewer) throws -> MeasureOutcome {
         var pair = [chosen], best = Double.infinity
         for other in others where other.id != chosen.id {
-            guard let gap = mirrorGap(chosen, other, geometry), gap < best else { continue }
+            guard let gap = mirrorGap(chosen, other, geometry, in: viewer), gap < best else { continue }
             best = gap
             pair = isMeasured(other, before: chosen, in: others) ? [other, chosen] : [chosen, other]
         }
@@ -345,14 +345,19 @@ struct Drawing {
         return one > other
     }
 
-    private static func mirrorGap(_ a: IsiXROI, _ b: IsiXROI, _ geometry: IsiXImageGeometry) -> Double? {
+    private static func mirrorGap(_ a: IsiXROI, _ b: IsiXROI, _ geometry: IsiXImageGeometry, in viewer: IsiXViewer) -> Double? {
         func center(_ roi: IsiXROI) -> Vec3? {
             let ends = endpoints(of: roi, geometry: geometry)
             return ends.isEmpty ? nil : ends.reduce(Vec3(x: 0, y: 0, z: 0), +) * (1 / Double(ends.count))
         }
         guard let one = center(a), let other = center(b) else { return nil }
-        let middle = IsiXPixelPoint(x: Double(geometry.columns) / 2, y: Double(geometry.rows) / 2)
-        return AreaResult.mirrorGap(one, other, around: Vec3(geometry.patientPoint(of: middle)))
+        // O meio da cabeça na altura das duas; sem achar as bordas dela, o da imagem.
+        let between = (one + other) * 0.5
+        let row = geometry.pixelPoint(of: IsiXVector3(x: between.x, y: between.y, z: between.z)).y
+        let pixels = try? viewer.image().scalarPixels, isCT = (try? viewer.series().modality)?.uppercased() == "CT"
+        let column = pixels.flatMap { AreaResult.middleColumn($0.samples, width: $0.width, row: Int(row.rounded()), isCT: isCT) }
+        let middle = geometry.patientPoint(of: IsiXPixelPoint(x: column ?? Double(geometry.columns) / 2, y: row))
+        return AreaResult.mirrorGap(one, other, middle: middle.x)
     }
 
     // MARK: Volume de hematoma (A × B × C × 0,52)

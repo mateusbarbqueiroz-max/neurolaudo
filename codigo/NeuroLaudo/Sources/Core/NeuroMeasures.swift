@@ -232,11 +232,39 @@ struct AreaResult: Equatable, Sendable {
         [0.001, 0.01, 1, 1000].first { (0.3...3).contains(median * $0) }
     }
 
-    /// Quanto falta, em mm, para duas áreas serem o mesmo lugar dos dois lados, pelos centros delas e pelo meio da imagem no corpo do
-    /// paciente; `nil` se são lugares diferentes. A cabeça nunca está de todo centrada nem reta.
-    static func mirrorGap(_ a: Vec3, _ b: Vec3, around middle: Vec3) -> Double? {
-        let gap = b - a, offset = abs((a.x + b.x) / 2 - middle.x), across = (gap.y * gap.y + gap.z * gap.z).squareRoot()
-        return offset <= 25 && abs(gap.x) >= 15 && across <= 30 ? offset + across : nil
+    /// Quanto falta, em mm, para duas áreas serem o mesmo lugar dos dois lados, pelos centros delas e pelo meio da cabeça (x do paciente);
+    /// `nil` se são lugares diferentes, como quando uma delas está na linha média. A cabeça nunca está de todo reta.
+    static func mirrorGap(_ a: Vec3, _ b: Vec3, middle: Double) -> Double? {
+        let gap = b - a, width = abs(gap.x), offset = abs((a.x + b.x) / 2 - middle), across = (gap.y * gap.y + gap.z * gap.z).squareRoot()
+        return width >= 15 && offset <= max(6, 0.3 * width) && across <= 30 ? offset + across : nil
+    }
+
+    /// A coluna do meio da cabeça na altura de `row`, pelas bordas dela em algumas linhas da imagem; `nil` se não se acham as bordas.
+    static func middleColumn(_ samples: [Float], width: Int, row: Int, isCT: Bool) -> Double? {
+        guard width >= 20, samples.count >= width else { return nil }
+        let last = samples.count / width - 1, center = min(max(row, 0), last)
+        let rows = max(0, center - 3)...min(last, center + 3)
+        // Na TC, tudo que não é ar. Nas outras, 15 % do sinal dos tecidos: o fundo da RM tem ruído.
+        var limit: Float = -300
+        if !isCT {
+            let values = samples[(rows.lowerBound * width)..<((rows.upperBound + 1) * width)].sorted()
+            limit = max(0, 0.15 * values[values.count * 9 / 10])
+        }
+        // Uma borda são cinco pixels seguidos: um pixel solto de ruído não conta.
+        func edge(_ row: Int, _ columns: [Int]) -> Int? {
+            var run = 0
+            for column in columns {
+                run = samples[row * width + column] > limit ? run + 1 : 0
+                if run == 5 { return column }
+            }
+            return nil
+        }
+        let columns = Array(0..<width), backwards = Array(columns.reversed())
+        let middles = rows.compactMap { row -> Double? in
+            guard let left = edge(row, columns), let right = edge(row, backwards) else { return nil }
+            return Double(left + right) / 2
+        }.sorted()
+        return middles.isEmpty ? nil : middles[middles.count / 2]
     }
 }
 
