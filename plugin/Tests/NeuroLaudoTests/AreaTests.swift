@@ -48,6 +48,28 @@ final class AreaTests: XCTestCase {
         XCTAssertNil(AreaResult.adcScale(median: 0))
     }
 
+    /// O meio vem das bordas da cabeça, que quase nunca está no centro da imagem.
+    func testTheMiddleOfTheHead() throws {
+        func image(_ head: Range<Int>, _ inside: Float, _ outside: (Int) -> Float) -> [Float] {
+            (0..<200 * 40).map { head.contains($0 % 200) ? inside : outside($0) }
+        }
+        // TC: ar fora da cabeça e um pixel solto de ruído perto da borda da imagem.
+        let head = image(60..<160, 30) { $0 % 200 == 5 ? 900 : -1000 }
+        XCTAssertEqual(try XCTUnwrap(AreaResult.middleColumn(head, width: 200, row: 20, isCT: true)), 109.5, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(AreaResult.middleColumn(head, width: 200, row: 0, isCT: true)), 109.5, accuracy: 0.01, "na borda da imagem")
+        // RM: o fundo tem um pouco de sinal.
+        let noisy = image(30..<120, 400) { Float($0 % 23) }
+        XCTAssertEqual(try XCTUnwrap(AreaResult.middleColumn(noisy, width: 200, row: 20, isCT: false)), 74.5, accuracy: 0.01)
+        XCTAssertNil(AreaResult.middleColumn(image(0..<0, 0) { _ in -1000 }, width: 200, row: 20, isCT: true))
+        XCTAssertNil(AreaResult.middleColumn([], width: 0, row: 0, isCT: true))
+    }
+
+    func testAnAreaOnTheMidlineHasNoOtherSide() {
+        func gap(_ a: Double, _ b: Double) -> Double? { AreaResult.mirrorGap(Vec3(x: a, y: 0, z: 0), Vec3(x: b, y: 5, z: 0), middle: 0) }
+        for (a, b) in [(0.0, 35.0), (1, 16), (-10, 50), (20, 60)] { XCTAssertNil(gap(a, b), "\(a) e \(b)") }
+        for (a, b) in [(-20.0, 24.0), (-8, 10), (60, -45)] { XCTAssertNotNil(gap(a, b), "\(a) e \(b)") }
+    }
+
     // MARK: pela tecla G
 
     func testDensityOfAnArea() throws {
@@ -63,6 +85,23 @@ final class AreaTests: XCTestCase {
         press(h, "g", viewer)
         XCTAssertEqual(h.presenter.copied.last, "densidade média de 62 UH (35 UH no lado contralateral)")
         XCTAssertEqual(viewer.stubROIs.map(\.name), ["Área medida", "Lado contralateral"])
+        }
+    }
+
+    /// A cabeça fora do centro da imagem: vale o meio dela. Uma área na linha média não tem lado contralateral.
+    func testHeadOffTheCentreOfTheImage() throws {
+        try onMain { h in
+        let viewer = h.addViewer(), side = viewer.stubGeometry.columns
+        let samples: [Float] = (0..<side * side).map { (60..<360).contains($0 % side) ? 30 : -1000 }
+        viewer.stubSlices = Array(repeating: (viewer.stubGeometry, .float32(try IsiXPixelBuffer(width: side, height: side, samples: samples))), count: 40)
+        h.addArea(viewer, 120, 200, 132, 212, mean: 62)
+        h.addArea(viewer, 287, 200, 299, 212, mean: 35, selected: true)
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "densidade média de 62 UH (35 UH no lado contralateral)")
+        for index in viewer.stubROIs.indices { viewer.stubROIs[index].isSelected = false }
+        h.addArea(viewer, 204, 240, 216, 252, mean: 48, selected: true)
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "densidade média de 48 UH", "na linha média")
         }
     }
 

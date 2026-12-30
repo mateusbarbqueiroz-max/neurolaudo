@@ -199,7 +199,22 @@ jobs:
           outros "NeuroLaudo: autoteste"
           sleep 8
           registro 2m | grep "autoteste" || echo "sem linhas de autoteste no registro"
-          conferir "autoteste das medidas" anotado 2m "autoteste: 8 de 8"
+          conferir "autoteste das medidas" anotado 2m "autoteste: 10 de 10"
+          # Duas áreas desenhadas com o mouse (tecla E), uma de cada lado, no meio do exame.
+          rato clique 0.53,0.53
+          for i in $(seq 1 32); do rato tecla 124; done
+          sleep 2
+          teclar e
+          sleep 1
+          rato linha 0.485,0.60,0.495,0.61 0.605,0.60,0.615,0.61 || true
+          sleep 1
+          printf "" | pbcopy
+          teclar g
+          sleep 2
+          screencapture -x "$SAIDA/3a-area.png" || echo "captura falhou"
+          pbpaste | tee "$SAIDA/area.txt"; echo
+          conferir "densidade de uma área e do outro lado" copiado "^densidade média de [0-9]* UH ([0-9]* UH no lado contralateral)"
+          menu "ROI" "Excluir todos os ROIs desta série|Delete All ROIs in this Series"
 
       - name: Volume de hematoma em duas janelas (axial e coronal)
         run: |
@@ -265,6 +280,26 @@ jobs:
           screencapture -x "$SAIDA/3f2-mpr-angulo.png" || echo "captura falhou"
           pbpaste | tee "$SAIDA/angulo-mpr.txt"; echo
           conferir "ângulo caloso no MPR" copiado "ngulo caloso de .*reduzido, abaixo de 90"
+          # As tonsilas no sagital: volta aos três planos e amplia o de cima, à esquerda.
+          teclar w
+          rato duplo 0.87,0.93
+          sleep 2
+          rato duplo 0.078,0.5
+          sleep 2
+          teclar l
+          sleep 1
+          rato linha 0.47,0.704,0.53,0.711 || true
+          sleep 1
+          teclar p
+          sleep 1
+          rato clique 0.5,0.74 || true
+          sleep 1
+          printf "" | pbcopy
+          teclar g "control down, option down"
+          sleep 2
+          screencapture -x "$SAIDA/3f3-mpr-tonsilas.png" || echo "captura falhou"
+          pbpaste | tee "$SAIDA/tonsilas-mpr.txt"; echo
+          conferir "tonsilas no MPR" copiado "onsilas cerebelares .* mm abaixo da linha de McRae"
           # Ao fechar, o IsiX guarda as linhas em uma série do exame ("OsiriX ROI SR"): não é um exame chegando.
           fechar_tudo
           sleep 20
