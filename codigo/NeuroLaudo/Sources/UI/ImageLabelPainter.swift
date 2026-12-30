@@ -37,8 +37,12 @@ import IsiXPluginKit
             var box = CGRect(x: 0, y: 0, width: size.width + 2 * margin, height: height)
             switch label.place {
             case .top:
-                // Abaixo da letra de orientação do IsiX.
+                // Abaixo da letra de orientação do IsiX e, no MPR, ao lado da linha do eixo.
                 box.origin = CGPoint(x: area.midX - box.width / 2, y: area.maxY - 34 * scale - box.height)
+                if let line = label.axes.map({ point($0).x }), line > box.minX - 6 * scale, line < box.maxX + 6 * scale {
+                    let right = line + 10 * scale
+                    box.origin.x = right + box.width < area.maxX ? right : line - 10 * scale - box.width
+                }
             case .beside(let disc, let place):
                 let disc = point(disc), place = point(place), step = place.x - disc.x
                 guard area.contains(disc) else { continue }
@@ -50,7 +54,7 @@ import IsiXPluginKit
             }
             NSColor(white: 0, alpha: 0.6).setFill()
             NSBezierPath(roundedRect: box, xRadius: 5 * scale, yRadius: 5 * scale).fill()
-            text.draw(at: CGPoint(x: box.minX + margin, y: box.midY - size.height / 2))
+            text.draw(with: CGRect(x: box.minX, y: box.midY - size.height / 2, width: box.width, height: size.height), options: .usesLineFragmentOrigin)
         }
     }
 
@@ -74,7 +78,9 @@ import IsiXPluginKit
         case .disc: (font, color) = (.systemFont(ofSize: 12 * scale, weight: .semibold), discColor)
         case .hint: (font, color) = (.systemFont(ofSize: 13 * scale, weight: .medium), .white)
         }
-        return NSAttributedString(string: label.text, attributes: [.font: font, .foregroundColor: color])
+        let centered = NSMutableParagraphStyle()
+        centered.alignment = .center
+        return NSAttributedString(string: label.text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: centered])
     }
 }
 #endif

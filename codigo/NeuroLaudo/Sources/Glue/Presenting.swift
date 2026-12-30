@@ -85,6 +85,8 @@ struct ImageLabel: Equatable, Sendable {
     var place: Place
     /// Com um ponto no próprio disco, enquanto se marca.
     var showsDot = false
+    /// Onde os eixos do MPR se cruzam: eles são desenhados por cima, e o texto do alto fica ao lado deles.
+    var axes: IsiXPixelPoint?
 }
 
 /// O que o complemento mostra ao usuário.

@@ -247,10 +247,10 @@ import IsiXPluginKit
     private func hint(in place: Place) -> String {
         let index = marking?.place == place ? marking?.current : nil
         let levels = (index.map { spines[$0] } ?? spines.first { $0.place == place })?.levels ?? SpineLevels(first: place.start)
-        if levels.isEmpty { return "Clique no disco \(levels.first.name). ↑ ↓ trocam o nível." }
-        if marking?.refused == true { return "Abaixo de S1-S2 não há disco: ↑ corrige." }
-        if let missing = levels.missing { return "Parece faltar um disco entre \(missing.above.name) e \(missing.below.name)." }
-        return "Agora os outros. ⌫ desfaz, Enter termina."
+        if levels.isEmpty { return "Clique no disco \(levels.first.name)\n↑ ↓ trocam o nível" }
+        if marking?.refused == true { return "Abaixo de S1-S2 não há disco\n↑ corrige os nomes" }
+        if let missing = levels.missing { return "Parece faltar um disco\nentre \(missing.above.name) e \(missing.below.name)" }
+        return "Clique nos outros discos\n⌫ desfaz, Enter termina"
     }
 
     /// Uma janela abriu ou trocou de série.
@@ -321,9 +321,13 @@ import IsiXPluginKit
 
     private func cover(_ window: IsiXMPRWindow, in place: Place) {
         reconstructions[window.id] = Reconstruction(window: window, place: place, overlays: Self.planes.compactMap { index in
-            try? window.addOverlay(on: index) { [weak self] plane, canvas in
+            try? window.addOverlay(on: index) { [weak self, weak window] plane, canvas in
                 guard let self else { return }
-                self.write(self.labels(in: place, plane.geometry), on: canvas, pointSize: nil)
+                var labels = self.labels(in: place, plane.geometry)
+                if labels.contains(where: { $0.place == .top }), let cross = (try? window?.snapshot())?.cross {
+                    for index in labels.indices where labels[index].place == .top { labels[index].axes = plane.geometry.pixelPoint(of: cross) }
+                }
+                self.write(labels, on: canvas, pointSize: nil)
             }
         })
     }
