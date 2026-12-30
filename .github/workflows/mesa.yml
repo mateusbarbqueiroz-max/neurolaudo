@@ -38,7 +38,9 @@ jobs:
           NOME="$(gh api "repos/$REPO/releases/latest" --jq "[.assets[].name | select(test(\"$CHIP\"; \"i\")) | select(endswith(\".zip\")) | select(test(\"dsym|sdk|symbols\"; \"i\") | not)] | first")"
           echo "IsiX: $NOME"
           mkdir -p "$RUNNER_TEMP/isix"
-          gh release download --repo "$REPO" --pattern "$NOME" --dir "$RUNNER_TEMP/isix"
+          # Uma vez o arquivo parou de chegar e o teste ficou esperando: abaixo de 100 KB/s por 20 s, começa de novo.
+          curl -fsSL --retry 5 --retry-all-errors --speed-limit 100000 --speed-time 20 \
+            -o "$RUNNER_TEMP/isix/$NOME" "https://github.com/$REPO/releases/latest/download/$NOME"
           ditto -x -k "$RUNNER_TEMP/isix/$NOME" "$RUNNER_TEMP/isix/aberto"
           APP="$(find "$RUNNER_TEMP/isix/aberto" -maxdepth 3 -name '*.app' | head -1)"
           echo "APP=$APP" >> "$GITHUB_ENV"

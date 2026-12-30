@@ -159,6 +159,24 @@ final class SpineLevelTests: XCTestCase {
         XCTAssertTrue(levels.sideLabels(origin: Vec3(x: 0, y: 0, z: 38), normal: Vec3(x: 0, y: 0, z: 1)).isEmpty, "no axial, não")
     }
 
+    /// O axial de uma lombar de verdade: blocos de quatro cortes, cada bloco no plano do disco dele (a mesma coluna do exame sintético
+    /// `rm-lombar-curva`).
+    func testBlocksOfSlicesAlongEachDisc() {
+        let discs: [(y: Double, z: Double, degrees: Double)] = [(26.8, -77.9, 31.7), (9.4, -44.0, 22.8), (-2.6, -7.7, 13.8), (-8.8, 29.9, 4.9), (-9.0, 68.0, -4.0)]
+        let levels = marked(discs.map { Vec3(x: 0, y: $0.y, z: $0.z) })
+        var seen: [String?] = []
+        for disc in discs {
+            let angle = disc.degrees * .pi / 180, normal = Vec3(x: 0, y: -sin(angle), z: cos(angle)), behind = Vec3(x: 0, y: cos(angle), z: sin(angle))
+            for step in [-7.5, -2.5, 2.5, 7.5] {
+                // O meio da imagem cai no canal, atrás do disco.
+                let center = Vec3(x: 0, y: disc.y, z: disc.z) + normal * step + behind * 25
+                seen.append(levels.label(origin: center + behind * -100 + Vec3(x: -100, y: 0, z: 0), normal: normal, center: center))
+            }
+        }
+        XCTAssertEqual(seen, ["S1", "L5-S1", "L5-S1", "L5", "L5", "L4-L5", "L4-L5", "L4", "L4", "L3-L4", "L3-L4", "L3",
+                              "L3", "L2-L3", "L2-L3", "L2", "L2", "L1-L2", "L1-L2", "L1"])
+    }
+
     // MARK: um disco esquecido
 
     func testMissingDisc() {

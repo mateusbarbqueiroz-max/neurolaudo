@@ -153,6 +153,9 @@ outros() { menu "Plug-ins|Plugins" "Outros|Others" "$1"; }
 fechar_tudo() { menu "Janela|Window" "Fechar todos os visualizadores|Close All Viewers"; }
 lado_a_lado() { menu "Janela|Window" "Janelas do visualizador 2D lado a lado|Tile 2D Viewer Windows"; }
 
+# Onde está a janela de imagem de uma série, em pontos da tela: x y largura altura.
+janela() { rato janelas | awk -F ' [|] ' -v n="$1" 'index($1, n) == 1 && $2 == "camada 0" { gsub(/[,x]/, " ", $3); print $3; exit }'; }
+
 # O painel fixo está à mostra e nenhuma janela de imagem passa por baixo dele (painel encostado à direita)?
 ao_lado() {
   rato janelas | awk -F ' [|] ' '

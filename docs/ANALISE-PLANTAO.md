@@ -30,6 +30,8 @@ se repete em todo exame, depois o que pode levar a erro.
 | Nomes de tabela ("RM - Coluna cervical ou dorsal ou lombar") não dizem qual foi feito | A região vem do nome das séries |
 | O botão do PACS fecha o exame que se lia para abrir o antigo | Os dois ficam lado a lado |
 | O painel fixo cobria parte das imagens | As imagens ficam ao lado dele |
+| Na lombar, com cada bloco do axial no plano do seu disco, o T1 ficava parado quando o T2 passava ao disco seguinte | As séries rolam juntas pela coluna toda |
+| Saber em que nível está um corte axial pedia voltar ao sagital e contar | **N R** escreve o nível no alto de cada corte |
 
 ### Medir
 
@@ -98,4 +100,5 @@ tonsilas** em relação à linha de McRae e a **densidade ou o ADC** de uma áre
 tecla **N R**, o **nível da coluna** escrito em cada corte axial, a partir de um clique em cada disco do sagital (30/12).
 
 Da lista original não falta nenhuma. Uma que nasceu do uso: com **um clique só**, no L5-S1 ou no C2-C3, o NeuroLaudo achar os
-outros discos na imagem, para você conferir. Dá para medir o acerto em exames públicos de coluna antes de oferecer.
+outros discos na imagem, para você conferir. Antes de oferecer isso, é preciso medir quantas vezes ele acerta, em um banco
+público de exames de coluna; nenhum foi baixado ainda.

@@ -50,7 +50,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     contralateral"): a ordem em que o IsiX as lista muda a cada clique. Áreas só copiam o valor; não entram no texto do exame.
   - A tecla R, níveis da coluna: `Core/SpineLevels.swift` (nomes, nível de um corte, disco esquecido), `Glue/LevelMarker.swift` (cliques,
     teclas e textos, na série e no MPR) e `UI/ImageLabelPainter.swift` (escreve por cima da imagem). Não usa marcas do IsiX. Os níveis
-    só valem entre séries com o mesmo referencial (campo 0020,0052).
+    só valem entre séries com o mesmo referencial (campo 0020,0052). O exame sintético `rm-lombar-curva` tem lordose e o axial em
+    blocos inclinados, como os de verdade; `Glue/TiltedSlices.swift` faz T1 e T2 rolarem juntos entre esses blocos.
   - `Glue/PriorSearch.swift` pergunta aos servidores do IsiX pelo exame anterior; quem o traz é o link `Retrieve` sem `then=Open`.
   - Que exame serve de anterior: `PriorStudies` (`Core/HangingProtocol.swift`) e `StudyRegion.canMatch`. O nome TUSS que só lista
     opções ("Coluna cervical ou dorsal ou lombar") é resolvido pelas séries: em Glue, usar `CompareCommand.info`, não `StudyInfo(…)`.
@@ -91,7 +92,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   `mesa.yml`: abre a mesa de leitura (até 170 min; termina após 25 min sem passo; não empurrar o complemento para `main` durante).
   `isix.yml`: complemento dentro do IsiX (cada `conferir` vira uma linha de `conferencias.txt`, e o último passo falha se
   alguma não passou; roda sozinho toda segunda, com o IsiX mais novo; ver a
-  última rodada antes de mexer no complemento); `-f etapa=hematoma` roda só o hematoma. `volumetria.yml -f onde=linux|miniatura|ambos|diagnostico|repeticao`:
+  última rodada antes de mexer no complemento); `-f etapa=hematoma` ou `-f etapa=coluna` roda só essa parte. `volumetria.yml -f onde=linux|miniatura|ambos|diagnostico|repeticao`:
   segmentação de verdade em exames públicos.
 - Ler o resultado: `gh api repos/DONO/REPO/actions/runs/ID/jobs` (passos), `.../actions/jobs/ID/logs`
   (registro) e os arquivos das versões `teste-isix` e `teste-volumetria` (baixar com `curl`).

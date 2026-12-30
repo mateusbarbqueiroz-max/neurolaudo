@@ -40,10 +40,12 @@ def cranio(lesao: float = 1.0) -> np.ndarray:
     return v
 
 
-def coluna() -> np.ndarray:
+def coluna(curva=None) -> np.ndarray:
     Z, Y, X = _grade()
     v = np.full(Z.shape, AR, np.uint8)
     v[(np.abs(X) <= 80) & (np.abs(Y) <= 90)] = GORDURA
+    if curva is not None:                                # daqui em diante, ao longo da coluna e através dela
+        Z, Y = curva(Z, Y)
     corpo = (np.abs(X) <= 20) & (Y >= -30) & (Y <= 2)
     fase = np.mod(Z, 36)
     v[corpo & (fase < 27)] = BRANCA
@@ -53,6 +55,39 @@ def coluna() -> np.ndarray:
     v[(X ** 2 + (Y - 10) ** 2) <= 4.5 ** 2] = CINZENTA
     v[(np.abs(X) <= 22) & (Y > 18) & (Y <= 24)] = OSSO
     return v
+
+
+class Lordose:
+    """A linha da parede posterior de uma coluna lombar: no sacro ela sobe para a frente (35 graus) e em T12, para trás."""
+    s = np.arange(-130, 130, 0.5)                        # mm ao longo da coluna; os discos ficam em -76,5, -40,5, -4,5, 31,5 e 67,5
+    angulo = np.radians(np.interp(s, [-90, 100], [35, -12]))
+    y = -np.cumsum(np.sin(angulo)) * 0.5
+    z = np.cumsum(np.cos(angulo)) * 0.5
+    y, z = y - np.interp(0, s, y) + 10, z - np.interp(0, s, z)
+
+    def __call__(self, Z, Y):
+        """Para cada ponto, o lugar ao longo da coluna e a distância atrás da parede posterior."""
+        z, y = Z[:, :, 0].ravel(), Y[:, :, 0].ravel()
+        perto = ((z[:, None] - self.z) ** 2 + (y[:, None] - self.y) ** 2).argmin(1)
+        a = self.angulo[perto]
+        atras = (y - self.y[perto]) * np.cos(a) + (z - self.z[perto]) * np.sin(a)
+        return tuple(np.broadcast_to(m.reshape(Z.shape[:2])[:, :, None], Z.shape) for m in (self.s[perto], atras))
+
+    def blocos(self, vol):
+        """O axial de uma lombar de verdade: quatro cortes a cada 5 mm em cada disco, no plano dele. De baixo para cima."""
+        meio = (N - 1) / 2
+        for disco in (-76.5, -40.5, -4.5, 31.5, 67.5):
+            a, y, z = (float(np.interp(disco, self.s, m)) for m in (self.angulo, self.y, self.z))
+            atras, acima = np.array([0, np.cos(a), np.sin(a)]), np.array([0, -np.sin(a), np.cos(a)])
+            centro = np.array([0, y, z]) - 14 * atras
+            for passo in (-7.5, -2.5, 2.5, 7.5):
+                canto = centro + passo * acima - meio * SP * (atras + np.array([1, 0, 0]))
+                linha, coluna_ = np.meshgrid(np.arange(N), np.arange(N), indexing="ij")
+                pontos = canto + SP * (linha[..., None] * atras + coluna_[..., None] * np.array([1, 0, 0]))
+                x, yy, zz = (np.rint(pontos[..., k] / SP + meio).astype(int) for k in range(3))
+                fora = (np.minimum(yy, zz) < 0) | (np.maximum(yy, zz) >= N)
+                corte = vol[zz.clip(0, N - 1), yy.clip(0, N - 1), x.clip(0, N - 1)]
+                yield np.where(fora, AR, corte).astype(np.uint8), canto, [1, 0, 0, 0, float(np.cos(a)), float(np.sin(a))]
 
 
 def pescoco() -> np.ndarray:
@@ -78,11 +113,14 @@ CONTRASTES = {
     "adc": [0, 0, 780, 850, 2900, 420, 300, 200], "swi": [5, 20, 600, 640, 700, 150, 120, 500],
     "tof": [5, 60, 200, 180, 40, 260, 1000, 260],
 }
-PLANOS = {"ax": ([1, 0, 0, 0, 1, 0], 0), "cor": ([1, 0, 0, 0, 0, -1], 1), "sag": ([0, 1, 0, 0, 0, -1], 2)}
+PLANOS = {"ax": [1, 0, 0, 0, 1, 0], "cor": [1, 0, 0, 0, 0, -1], "sag": [0, 1, 0, 0, 0, -1]}
 
 
 def _cortes(vol, plano, passo):
-    """Os cortes do volume no plano pedido, com a posição do primeiro pixel de cada um."""
+    """Os cortes do volume no plano pedido, com a posição do primeiro pixel e a orientação de cada um."""
+    if plano == "discos":
+        yield from Lordose().blocos(vol)
+        return
     o = -(N - 1) / 2 * SP
     topo = (N - 1) / 2 * SP
     salto = max(1, round(passo / SP))
@@ -92,11 +130,11 @@ def _cortes(vol, plano, passo):
     for i, d in lugares:
         c = o + d
         if plano == "ax":
-            yield vol[i], [o, o, c]
+            yield vol[i], [o, o, c], PLANOS[plano]
         elif plano == "cor":
-            yield vol[::-1, i], [o, c, topo]
+            yield vol[::-1, i], [o, c, topo], PLANOS[plano]
         else:
-            yield vol[::-1, :, i], [c, o, topo]
+            yield vol[::-1, :, i], [c, o, topo], PLANOS[plano]
 
 
 def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", nascimento="19580301", fabricante="SIEMENS",
@@ -113,7 +151,7 @@ def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", n
         cortes = list(_cortes(vol, plano, passo))
         if extras.get("_um"):
             cortes = cortes[len(cortes) // 2:][:1]
-        for k, (rotulos, posicao) in enumerate(cortes, start=1):
+        for k, (rotulos, posicao, orientacao) in enumerate(cortes, start=1):
             rotulos = rotulos.repeat(escala, 0).repeat(escala, 1)
             classe = CTImageStorage if tc else MRImageStorage
             if extras.get("_captura"):
@@ -130,8 +168,8 @@ def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", n
             ds.StudyDate, ds.StudyTime, ds.StudyDescription = data, hora, exame
             ds.AccessionNumber, ds.InstitutionName, ds.Manufacturer = ident + data[2:] + sufixo, instituicao, fabricante
             ds.Modality, ds.SeriesDescription, ds.SeriesNumber, ds.InstanceNumber = modalidade, descricao, numero, k
-            ds.ImageType = ["ORIGINAL", "PRIMARY", "AXIAL" if plano == "ax" else "MPR"]
-            ds.ImagePositionPatient, ds.ImageOrientationPatient = [round(float(p), 3) for p in posicao], PLANOS[plano][0]
+            ds.ImageType = ["ORIGINAL", "PRIMARY", "AXIAL" if plano in ("ax", "discos") else "MPR"]
+            ds.ImagePositionPatient, ds.ImageOrientationPatient = [round(float(p), 3) for p in posicao], [round(float(p), 6) for p in orientacao]
             ds.PixelSpacing, ds.SliceThickness = [SP / escala, SP / escala], passo
             if campo:
                 ds.MagneticFieldStrength = campo
@@ -187,6 +225,9 @@ EXAMES = {
                                  campo=1.5, fabricante="GE MEDICAL SYSTEMS", series=RM_GE),
     "rm-lombar": dict(vol=coluna, modalidade="MR", nome="RM LOMBAR", ident="PL04", exame="RM COLUNA LOMBAR", data="20261229", campo=1.5,
                       series=COLUNA_SIEMENS),
+    # Com a curva de uma lombar de verdade e o axial em blocos, cada um no plano do disco.
+    "rm-lombar-curva": dict(vol=lambda: coluna(Lordose()), modalidade="MR", nome="RM LOMBAR CURVA", ident="PL13", exame="RM COLUNA LOMBAR",
+                            data="20261229", campo=1.5, series=[(n, c, "discos" if p == "ax" else p, e, x) for n, c, p, e, x in COLUNA_SIEMENS]),
     "rm-cervical": dict(vol=coluna, modalidade="MR", nome="RM CERVICAL", ident="PL05", exame="RESSONANCIA MAGNETICA DA COLUNA CERVICAL", data="20261229",
                         campo=3, fabricante="GE MEDICAL SYSTEMS", series=[
         ("Sag T2 FSE", "t2", "sag", 5, {}), ("Sag T1 FSE", "t1", "sag", 5, {}), ("Sag STIR", "stir", "sag", 5, {}), ("Ax T2 FSE", "t2", "ax", 5, {}),

@@ -352,7 +352,12 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 
 **Séries e exames**
 
-- As séries do mesmo exame rolam juntas pela posição. Entre exames, a trava ("Sincronizar séries (estudos diferentes)")
+- As séries do mesmo exame rolam juntas pela posição, desde que os cortes na tela difiram em menos de 0,1 radiano, uns 6 graus
+  (`PARALLELPLANETOLERANCE-Sync`, que nenhuma janela mostra e é lida a cada corte; nas sincronizadas à mão, 0,78). Em uma lombar
+  com o axial em blocos, um por disco, o T1 parava quando o T2 passava ao disco seguinte: com o complemento ativo valem 0,78,
+  só na memória (`Glue/TiltedSlices.swift`). O corte escolhido é o mais próximo do centro do outro, de preferência paralelo a
+  ele, e a até duas espessuras de distância.
+- Entre exames, a trava ("Sincronizar séries (estudos diferentes)")
   guarda a diferença do momento em que é ligada, e vale nos dois sentidos.
 - ⌘→ e ⌘← trocam a série de todas as janelas de uma vez e misturam os dois exames; com o par da tecla U na tela, o
   complemento assume essas teclas.

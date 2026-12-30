@@ -129,6 +129,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         if presenter == nil { presenter = PresenterFactory.make() }
         if desk == nil { desk = PresenterFactory.makeDesk() }
         QuickWindows.stopSliding()
+        TiltedSlices.follow()
         let store = settings ?? DefaultsStore()
         settingsInUse = store
         router.plainDigits = store.bool(forKey: Self.digitsKey) ?? true
@@ -172,6 +173,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
 
     public func deactivate() {
         QuickWindows.resumeSliding()
+        TiltedSlices.restore()
         desk?.watchTransfers(nil)
         desk?.captureGlobalKeys(nil)
         _ = desk?.makeRoom(beside: nil)

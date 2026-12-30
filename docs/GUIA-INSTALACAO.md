@@ -229,7 +229,8 @@ imagem e escolha **Visualizador 2D > Área da tela > Dois terços à esquerda** 
 todos os exames seguintes. **Tela inteira** volta ao normal.
 
 Com os dois à vista, dite no Laudite e passe os cortes com a **roda do mouse**, com o ponteiro sobre a imagem e sem clicar: as
-séries rolam juntas e o cursor continua no texto.
+séries rolam juntas e o cursor continua no texto. Na coluna, T1 e T2 seguem juntos também de um disco para o outro, embora cada
+bloco do axial tenha a sua inclinação; sozinho, o IsiX deixa um deles parado no disco anterior.
 
 ### Exames do dia já no Mac, sem esperar (do próprio IsiX)
 

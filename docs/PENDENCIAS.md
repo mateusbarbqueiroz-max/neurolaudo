@@ -79,9 +79,15 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
   corte axial do exame mostra no alto o nível em que está (disco ou vértebra). Vale no 2D e no MPR, com ↑ ↓ para trocar o nível
   (vértebra de transição). Se parece faltar um disco, um aviso diz onde, e os níveis que dependem dele saem com "?". Quem conta os
   discos é o médico: o programa só dá os nomes.
-  Conferido em Linux (439 testes do complemento) e à mão no IsiX 6.2.2 em português, com o mouse e as teclas, em exames sintéticos
-  de coluna lombar e cervical, no 2D, e de TC lombar, no MPR (30/12, Mac Intel do GitHub). Falta o uso em exame real: o fantoma tem
-  a coluna reta, e o axial inclinado no disco só foi conferido nas contas.
+  Conferido em Linux e à mão no IsiX 6.2.2 em português, com o mouse e as teclas, em exames sintéticos de coluna lombar e cervical,
+  no 2D, e de TC lombar, no MPR (30/12, Mac Intel do GitHub). Em uma lombar sintética com lordose e o axial em blocos, cada um no
+  plano do seu disco (até 32 graus), o nível saiu certo nos 20 cortes, e também no axial do MPR girado no disco. Falta o uso em
+  exame real.
+- T1 e T2 axiais da coluna rolam juntos também de um disco para o outro (30/12/2026). O IsiX só faz uma série acompanhar a outra com
+  menos de 6 graus de diferença entre os cortes: na lombar com o axial em blocos, um por disco, o T1 parava no disco anterior. Com o
+  complemento ativo, o limite passa a 45 graus, o que o IsiX já usa nas séries sincronizadas à mão; nada fica gravado. Vale para
+  qualquer exame: um FLAIR e um SWI com inclinações diferentes também passam a rolar juntos. Conferido no IsiX antes e depois da
+  mudança, corte a corte e com salto de uma ponta à outra. Falta o uso em exame real.
 - Tonsilas cerebelares e média de uma área pela tecla G (30/12/2026), a segunda e a terceira das ideias da análise do plantão:
   - tonsilas: a linha de McRae e um ponto na ponta da tonsila (ou uma segunda linha, em T), no sagital da série ou do MPR. A frase vai
     para o texto do exame; a referência (Aboulezz et al., 1985) só aparece na tela;
