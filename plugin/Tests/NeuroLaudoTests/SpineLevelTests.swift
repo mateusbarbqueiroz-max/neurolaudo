@@ -72,6 +72,8 @@ final class SpineLevelTests: XCTestCase {
         XCTAssertTrue(levels.mark(Vec3(x: 0, y: 8, z: 33)))
         XCTAssertEqual(levels.discs.map(\.point), [Vec3(x: 0, y: 8, z: 33), lumbar[5]])
         levels.undo()
+        XCTAssertEqual(levels.discs.map(\.point), [lumbar[4], lumbar[5]])
+        levels.undo()
         XCTAssertEqual(names(levels), ["L5-S1"])
         levels.undo()
         levels.undo()

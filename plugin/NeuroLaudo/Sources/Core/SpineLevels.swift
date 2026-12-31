@@ -50,7 +50,9 @@ struct SpineLevels: Equatable, Sendable {
 
     /// Os cliques, na ordem em que foram dados.
     private(set) var clicks: [Vec3] = []
-    /// O nível do primeiro clique.
+    /// Como estavam antes de cada um, para desfazer.
+    private var past: [[Vec3]] = []
+    /// O nível do primeiro clique, como foi dito: ver `top`.
     private(set) var first: DiscLevel
 
     /// Do centro de um disco, a parte da distância até o vizinho que ainda é disco (cerca de 6 mm na lombar e 3 mm na cervical).
@@ -62,10 +64,15 @@ struct SpineLevels: Equatable, Sendable {
 
     var isEmpty: Bool { clicks.isEmpty }
 
+    /// Quantos discos marcados estão acima do primeiro clique.
+    private var place: Int { clicks.first.map { anchor in clicks.filter { $0.z > anchor.z }.count } ?? 0 }
+
+    /// O nível do disco mais alto. Acima de C2-C3 não há disco: um clique ali diz que o primeiro era outro, enquanto esse clique existir.
+    private var top: Int { max(0, first.index - place) }
+
     /// De cima para baixo.
     var discs: [Disc] {
-        guard let anchor = clicks.first else { return [] }
-        let place = clicks.filter { $0.z > anchor.z }.count, top = first.index - place
+        let place = self.place, top = self.top
         var discs = clicks.sorted { $0.z > $1.z }.enumerated().map { Disc(level: DiscLevel(index: top + $0.offset), point: $0.element) }
         for gap in Self.gaps(discs) {
             for index in discs.indices where gap < place ? index <= gap : index > gap { discs[index].isDoubtful = true }
@@ -94,13 +101,10 @@ struct SpineLevels: Equatable, Sendable {
     /// Marca um disco; na altura de um já marcado, o acerta. Falso se não há disco ali: abaixo de S1-S2.
     @discardableResult
     mutating func mark(_ point: Vec3) -> Bool {
-        if let index = index(near: point) {
-            clicks[index] = point
-            return true
-        }
         var next = self
-        next.clicks.append(point)
-        guard next.settle() else { return false }
+        if let index = index(near: point) { next.clicks[index] = point } else { next.clicks.append(point) }
+        guard next.fits else { return false }
+        next.past.append(clicks)
         self = next
         return true
     }
@@ -109,39 +113,27 @@ struct SpineLevels: Equatable, Sendable {
         guard clicks.indices.contains(index) else { return }
         var next = self
         next.clicks[index] = point
-        if next.settle() { self = next }
+        if next.fits { self = next }
     }
 
-    /// Tira o último clique.
-    mutating func undo() { _ = clicks.popLast() }
+    /// Volta a como estava antes do último clique.
+    mutating func undo() { clicks = past.popLast() ?? [] }
 
     /// Troca o nome de todos por um nível acima (-1) ou abaixo (1), enquanto houver nomes.
     mutating func shift(_ step: Int) {
-        var next = self
-        next.first.index += step
-        let names = next.range
-        if names.lowerBound >= 0, names.upperBound < DiscLevel.all.count { self = next }
+        let top = self.top + step
+        if top >= 0, top + max(clicks.count, 1) <= DiscLevel.all.count { first.index = top + place }
     }
 
     /// Diz que disco foi o primeiro clique, para contar em outra parte da coluna.
     mutating func start(at level: DiscLevel) {
         var next = self
         next.first = level
-        if next.settle() { self = next }
+        if next.fits { self = next }
     }
 
-    /// Do primeiro ao último nome em uso.
-    private var range: ClosedRange<Int> {
-        guard let anchor = clicks.first else { return first.index...first.index }
-        let top = first.index - clicks.filter { $0.z > anchor.z }.count
-        return top...(top + clicks.count - 1)
-    }
-
-    /// Acima de C2-C3 não há disco: um clique ali diz que o primeiro era outro. Falso se os nomes não cabem.
-    private mutating func settle() -> Bool {
-        if range.lowerBound < 0 { first.index -= range.lowerBound }
-        return range.upperBound < DiscLevel.all.count
-    }
+    /// Falso se faltam nomes embaixo.
+    private var fits: Bool { top + clicks.count <= DiscLevel.all.count }
 
     // MARK: o nível de um corte
 
