@@ -8,6 +8,7 @@ enum HelpText {
           G   medir: reconhece a medida pelas linhas desenhadas e copia o resultado
           F   copiar todas as frases do exame, para colar no laudo
           K   abrir as séries que faltam, na ordem do protocolo da região
+              coluna com o axial em partes: passa para a próxima parte, nas mesmas janelas
           U   exame anterior ao lado, no mesmo nível, rolando junto (U de novo: volta)
               se ele não está neste Mac, U o traz do PACS
           J   fechar as janelas de outros pacientes

@@ -80,7 +80,7 @@ jobs:
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/rm"
           python engine/scripts/make_phantom.py --t1 "$RUNNER_TEMP/t1"
           python engine/scripts/make_phantom.py --flair "$RUNNER_TEMP/flair"
-          python engine/scripts/make_worklist.py "$RUNNER_TEMP/coluna" rm-lombar-curva rm-lombar-curva-anterior
+          python engine/scripts/make_worklist.py "$RUNNER_TEMP/coluna" rm-lombar-curva rm-lombar-curva-anterior rm-coluna-partes
           # Um exame de RM que só o PACS de teste tem: é ele que o link do botão do PACS vai buscar.
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/pacs"
           echo "PACS_ESTUDO=$(python -c "import glob, pydicom; print(pydicom.dcmread(sorted(glob.glob('$RUNNER_TEMP/pacs/atual/01/*.dcm'))[0]).StudyInstanceUID)")" >> "$GITHUB_ENV"
@@ -431,6 +431,24 @@ jobs:
           voltou() { [ -n "$(janela t2_tse_tra)" ] && [ -n "$(janela t1_tse_tra)" ] && [ -n "$(janela t2_tse_sag)" ]; }
           conferir "as janelas voltam depois da comparação" voltou
           screencapture -x "$SAIDA/5j-janelas-de-volta.png" || echo "captura falhou"
+          # Uma coluna com o axial em duas partes: abre na de cima, e K passa para a de baixo nas mesmas janelas, e volta.
+          fechar_tudo
+          sleep 3
+          open -a "$APP" "$RUNNER_TEMP/coluna/rm-coluna-partes" || echo "open falhou"
+          sleep 15
+          clicar_isix "Copy Links"
+          sleep 25
+          parte() { [ -n "$(janela "Ax T2 $1")" ] && [ -n "$(janela "Ax T1 $1")" ] && [ -z "$(janela "Ax T2 $2")" ] && [ -z "$(janela "Ax T1 $2")" ]; }
+          conferir "coluna em partes: abre só a de cima" parte UPPER LOWER
+          screencapture -x "$SAIDA/5k-coluna-parte-1.png" || echo "captura falhou"
+          teclar k "control down, option down"
+          sleep 10
+          screencapture -x "$SAIDA/5l-coluna-parte-2.png" || echo "captura falhou"
+          conferir "K passa para a parte de baixo" parte LOWER UPPER
+          conferir "K troca as séries nas mesmas janelas" anotado 1m 'parte 2 de 2, 2 janela(s) trocada(s), 0 aberta(s), 0 fechada(s)'
+          teclar k "control down, option down"
+          sleep 10
+          conferir "K de novo volta à parte de cima" parte UPPER LOWER
 
       - name: Volumetria dentro do IsiX (fantoma de T1 volumétrico)
         if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'

@@ -176,6 +176,8 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
 1. **Abra o exame** (botão do PACS ou dois cliques na lista). As séries abrem lado a lado, na ordem do
    protocolo da região: encéfalo, coluna, sela, angio, órbitas, face, ouvidos ou pescoço, em RM ou TC. A
    mesma sequência fica sempre no mesmo lugar. Se houver exame anterior, neste Mac ou no PACS, um aviso dá a data.
+   Na coluna com o axial em partes (cervical e torácica, metade de cima e metade de baixo), só a primeira parte abre, com o
+   sagital e o T1 dela, e o aviso diz quantas são. **K** passa para a parte seguinte nas mesmas janelas.
 2. **N T** copia a linha da técnica e a do exame anterior. Cole no Laudite.
 3. **U** põe o exame anterior ao lado, na mesma sequência e no mesmo corte, com as duas rolando juntas.
    **⌘→** e **⌘←** passam os dois para a sequência seguinte ou a anterior. **U** de novo volta.
