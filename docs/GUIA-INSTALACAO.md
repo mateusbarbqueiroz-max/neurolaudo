@@ -185,8 +185,10 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
    porque o paciente nunca deita no mesmo lugar. Com o axial em partes, entra a parte do anterior que cobre o seu corte. Os dois
    seguem juntos de um disco para o outro, mesmo que cada exame tenha os blocos com a sua inclinação. Leia o aviso: **"em nível
    aproximado: confira"** quer dizer que há dúvida, comum na torácica (as vértebras se parecem) e nas séries finas, como as dos
-   ouvidos; ele também diz quando o anterior não tem corte naquele nível. Se os dois não estiverem no mesmo lugar, clique em **Sincronizar** (o cadeado da barra do
-   IsiX) para soltar, role um deles até o corte certo e clique de novo: daí em diante vale a sua posição.
+   ouvidos; ele também diz quando o anterior não tem corte naquele nível. No crânio, se o gantry ou a cabeça estava em outra
+   inclinação, o nível é o do meio da imagem, e o aviso diz de quantos graus é a diferença: na frente e atrás os cortes não são os
+   mesmos. Se os dois não estiverem no mesmo lugar, clique em **Sincronizar** (o cadeado da barra do IsiX) para soltar, role um
+   deles até o corte certo e clique de novo: daí em diante vale a sua posição.
    Se o anterior só está no PACS, **U** o traz: siga lendo, e ele entra ao lado quando terminar de chegar.
    Só conta como anterior o exame da mesma parte do corpo: a cervical não é comparada com a lombar, nem a angio
    arterial com a venosa. Dois exames com menos de uma hora entre eles são da mesma sessão, e nenhum é o anterior.

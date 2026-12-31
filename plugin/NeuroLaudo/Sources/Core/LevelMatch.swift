@@ -13,6 +13,8 @@ struct SliceImage: Sendable {
     var height: Int
     var columnSpacing: Double
     var rowSpacing: Double
+    /// Onde a primeira linha está, no sentido das linhas, em mm. Com o gantry inclinado, ela anda de um corte para o outro.
+    var top = 0.0
     var pixels: [Float]
 }
 
@@ -21,6 +23,7 @@ struct SliceSketch: Equatable, Sendable {
     var position: Double
     var columns: Int
     var rows: Int
+    var top = 0.0
     var cells: [Float]
 }
 
@@ -33,8 +36,31 @@ struct LevelStack: Sendable {
     /// As mesmas miniaturas como vieram, com `LevelMatch.reach` células a mais de cada lado, e onde há imagem (1) ou não (0).
     var wide: [[Float]]
     var seen: [[Float]]
+    /// Quanto cada corte anda no plano, no sentido das linhas, para cada milímetro de posição: só com o gantry inclinado não é zero.
+    var shear = 0.0
 
     var contentPositions: [Double] { zip(positions, thumbs).filter { !$0.1.isEmpty }.map(\.0) }
+
+    /// Um corte sim, um não.
+    var everyOther: LevelStack {
+        func half<T>(_ all: [T]) -> [T] { stride(from: 0, to: all.count, by: 2).map { all[$0] } }
+        return LevelStack(positions: half(positions), thumbs: half(thumbs), wide: half(wide), seen: half(seen), shear: shear)
+    }
+}
+
+/// Onde a cabeça do exame atual está no anterior.
+struct LevelFit: Equatable, Sendable {
+    /// Quanto somar à posição de um corte atual para achar a do mesmo nível, no meio da imagem.
+    var offsetMM: Double
+    var score: Double
+    var isCertain: Bool
+    /// Graus entre os cortes dos dois exames, com a cabeça mais ou menos fletida ou o gantry inclinado.
+    var tilt = 0.0
+    /// Com os cortes inclinados, `offsetMM` vale na posição `middle` e muda `stretch` a cada milímetro.
+    var middle = 0.0
+    var stretch = 0.0
+
+    func offset(at position: Double) -> Double { offsetMM + (position - middle) * stretch }
 }
 
 enum LevelMatch {
@@ -43,6 +69,9 @@ enum LevelMatch {
     static let side = 32
     /// Abaixo disto a sobreposição não é confiável.
     static let minimumScore = 0.4
+    /// Entre a de cima e esta, o nível é só provável. Nos pares reais do mesmo paciente, a menor foi 0,59; em uma cabeça comparada com um
+    /// abdome, 0,41.
+    static let certainScore = 0.5
     /// Uma série com menos que isto de altura, em mm, é um bloco: poucos cortes, e a cabeça procurada também no plano.
     static let slabMM = 70.0
     /// Até onde a cabeça é procurada no plano, em células (18 mm).
@@ -58,7 +87,7 @@ enum LevelMatch {
         let rows = max(1, Int((Double(image.height) * image.rowSpacing / cellMM).rounded(.down)))
         var cells = [Float](repeating: 0, count: columns * rows)
         guard image.pixels.count == image.width * image.height, image.width > 0, image.height > 0 else {
-            return SliceSketch(position: image.position, columns: columns, rows: rows, cells: cells)
+            return SliceSketch(position: image.position, columns: columns, rows: rows, top: image.top, cells: cells)
         }
         let stepX = cellMM / image.columnSpacing, stepY = cellMM / image.rowSpacing
         image.pixels.withUnsafeBufferPointer { pixels in
@@ -77,7 +106,7 @@ enum LevelMatch {
                 }
             }
         }
-        return SliceSketch(position: image.position, columns: columns, rows: rows, cells: cells)
+        return SliceSketch(position: image.position, columns: columns, rows: rows, top: image.top, cells: cells)
     }
 
     /// Centra as miniaturas no conteúdo da série e as normaliza. `nil` se não há conteúdo.
@@ -99,7 +128,7 @@ enum LevelMatch {
         guard count > 0 else { return nil }
         let left = Int((sumX / count).rounded()) - side / 2, top = Int((sumY / count).rounded()) - side / 2
         let minimumCells = max(8, side * side / 60)
-        var stack = LevelStack(positions: sorted.map(\.position), thumbs: [], wide: [], seen: [])
+        var stack = LevelStack(positions: sorted.map(\.position), thumbs: [], wide: [], seen: [], shear: shear(sorted))
         for sketch in sorted {
             var thumb = [Float](repeating: low, count: side * side)
             var wide = [Float](repeating: low, count: edge * edge), seen = [Float](repeating: 0, count: edge * edge)
@@ -124,6 +153,18 @@ enum LevelMatch {
         return stack
     }
 
+    /// A reta que melhor diz onde cada corte começa, pela posição dele.
+    private static func shear(_ sketches: [SliceSketch]) -> Double {
+        let count = Double(sketches.count)
+        let position = sketches.reduce(0) { $0 + $1.position } / count, top = sketches.reduce(0) { $0 + $1.top } / count
+        var both = 0.0, own = 0.0
+        for sketch in sketches {
+            both += (sketch.position - position) * (sketch.top - top)
+            own += (sketch.position - position) * (sketch.position - position)
+        }
+        return own > 0 ? both / own : 0
+    }
+
     /// Lado de `LevelStack.wide`, em células.
     private static let edge = side + 2 * reach
 
@@ -140,7 +181,7 @@ enum LevelMatch {
     /// `near`: só entre estes valores, quando já se sabe mais ou menos onde ele está. `isSameTarget`: quem fez os exames centrou os dois
     /// blocos no mesmo alvo (os ouvidos, a sela); na dúvida, vale a diferença entre os meios deles.
     static func offset(from current: LevelStack, to prior: LevelStack, near: ClosedRange<Double>? = nil,
-                       isSameTarget: Bool = false) -> (offsetMM: Double, score: Double, isCertain: Bool)? {
+                       isSameTarget: Bool = false) -> LevelFit? {
         guard let c0 = current.contentPositions.first, let c1 = current.contentPositions.last,
               let p0 = prior.contentPositions.first, let p1 = prior.contentPositions.last else { return nil }
         let low = max(p0 - c1, near?.lowerBound ?? -.infinity), high = min(p1 - c0, near?.upperBound ?? .infinity)
@@ -158,9 +199,52 @@ enum LevelMatch {
             }
         }
         tryOffsets(low, high, step: 3)
-        let center = best.offset
-        tryOffsets(center - 3, center + 3, step: 0.5)
-        return best.score >= minimumScore ? (best.offset, best.score, true) : nil
+        return tilted(from: current, to: prior, around: best.offset, within: low...max(low, high))
+    }
+
+    // MARK: cabeça em outra inclinação
+
+    /// A cabeça mais ou menos fletida, ou o gantry inclinado, em um dos exames: em torno de `start`, as duas pilhas são comparadas também
+    /// inclinadas uma em relação à outra. Medido em tomografias reais (docs/ANALISE-PLANTAO.md).
+    private static func tilted(from current: LevelStack, to prior: LevelStack, around start: Double,
+                               within limits: ClosedRange<Double>) -> LevelFit? {
+        var best = Trial()
+        func attempt(_ own: LevelStack, _ offset: Double, _ tilt: Double, _ shifts: [Shift], step: Int = 1) {
+            guard limits.contains(offset) else { return }
+            let overlap = Overlap(own, prior, offset: offset, tilt: tilt, step: step)
+            for shift in shifts {
+                let value = overlap.score(shift)
+                if value > best.score { best = Trial(offset: offset, tilt: tilt, shift: shift, score: value) }
+            }
+        }
+        // Para achar a inclinação, bastam metade dos cortes e um quarto das células; quem decide entre as três melhores são todos.
+        let sparse = current.contentPositions.count >= 24 ? current.everyOther : current
+        let shifts = [-2, 0, 2].map { Shift(x: 0, y: $0) }
+        var found: [Trial] = []
+        for tilt in stride(from: -30.0, through: 30, by: 10) {
+            best = Trial()
+            for move in -9...9 { attempt(sparse, start + Double(move) * 4, tilt, shifts, step: 2) }
+            found.append(best)
+        }
+        best = Trial()
+        for trial in found.sorted(by: { $0.score > $1.score }).prefix(3) where trial.score > 0 {
+            attempt(current, trial.offset, trial.tilt, [trial.shift])
+        }
+        for (millimeters, degrees) in [(2.0, 5.0), (1.0, 2.5), (0.5, 1.25)] {
+            var last: Double
+            repeat {
+                last = best.score
+                let center = best
+                attempt(current, center.offset, center.tilt, center.shift.neighbors)
+                for move in [-millimeters, millimeters] { attempt(current, center.offset + move, center.tilt, [center.shift]) }
+                for turn in [-degrees, degrees] { attempt(current, center.offset, center.tilt + turn, [center.shift]) }
+            } while best.score > last + 1e-4
+        }
+        guard best.score >= minimumScore else { return nil }
+        let cosine = cos(best.tilt * .pi / 180), sine = sin(best.tilt * .pi / 180)
+        // Deslocar a imagem inclinada também muda a altura.
+        return LevelFit(offsetMM: best.offset + Double(best.shift.y) * cellMM * sine, score: best.score,
+                        isCertain: best.score >= certainScore, tilt: best.tilt, middle: Overlap.middle(of: current), stretch: current.shear * sine + cosine - 1)
     }
 
     // MARK: blocos finos
@@ -168,7 +252,7 @@ enum LevelMatch {
     /// Com poucos cortes, a cabeça fora do lugar no campo pesa mais que a anatomia: cada posição é tentada também com a cabeça
     /// deslocada no plano, e só conta o que os dois campos mostram. Medido em pares reais (docs/ANALISE-PLANTAO.md).
     private static func slabOffset(from current: LevelStack, to prior: LevelStack, low: Double, high: Double,
-                                   middle: Double?) -> (offsetMM: Double, score: Double, isCertain: Bool)? {
+                                   middle: Double?) -> LevelFit? {
         func doubt(_ offset: Double) -> Double { middle.map { 0.04 * min(pow((offset - $0) / 12, 2), 1.5) } ?? 0 }
         var tried: [(offset: Double, shift: Shift, score: Double)] = []
         var offset = low
@@ -183,9 +267,7 @@ enum LevelMatch {
             var center: Shift
             repeat {
                 center = best.shift
-                for y in max(-reach, center.y - 1)...min(reach, center.y + 1) {
-                    for x in max(-reach, center.x - 1)...min(reach, center.x + 1) where Shift(x: x, y: y) != center { tryShift(Shift(x: x, y: y)) }
-                }
+                center.neighbors.forEach(tryShift)
             } while best.shift != center
             tried.append((offset, best.shift, best.score))
             offset += 3
@@ -200,40 +282,82 @@ enum LevelMatch {
         guard best.score >= minimumScore else { return nil }
         let rival = tried.filter { abs($0.offset - best.offset) > 8 }.map { $0.score - doubt($0.offset) }.max() ?? -1
         let isCentered = middle.map { abs(best.offset - $0) <= 8 } ?? true
-        return (best.offset, best.score, isCentered && best.score - doubt(best.offset) - rival >= certainMargin)
+        return LevelFit(offsetMM: best.offset, score: best.score,
+                        isCertain: isCentered && best.score - doubt(best.offset) - rival >= certainMargin)
+    }
+
+    /// Uma posição, uma inclinação e um deslocamento no plano já experimentados.
+    private struct Trial {
+        var offset = 0.0
+        var tilt = 0.0
+        var shift = Shift(x: 0, y: 0)
+        var score = -1.0
     }
 
     /// Deslocamento da cabeça no plano, em células.
     private struct Shift: Equatable {
         var x: Int
         var y: Int
+
+        /// Os oito em volta, até onde a cabeça é procurada.
+        var neighbors: [Shift] {
+            var all: [Shift] = []
+            for row in max(-reach, y - 1)...min(reach, y + 1) {
+                for column in max(-reach, x - 1)...min(reach, x + 1) where row != y || column != x { all.append(Shift(x: column, y: row)) }
+            }
+            return all
+        }
     }
 
-    /// Os cortes do exame atual com o que o anterior mostra na mesma altura, para uma diferença de posição.
+    /// Os cortes do exame atual com o que o anterior mostra no mesmo lugar, para uma diferença de posição e de inclinação (`tilt`, em graus).
     private struct Overlap {
         private var pairs: [(own: [Float], ownSeen: [Float], other: [Float], otherSeen: [Float])] = []
         private var count = 0.0
         /// Com menos células que isto em comum, a semelhança não quer dizer nada.
         private var enough: Float = 0
+        /// De quantas em quantas linhas e colunas se compara; com 2, os deslocamentos no plano têm de ser pares.
+        private let step: Int
 
-        init(_ current: LevelStack, _ prior: LevelStack, offset: Double) {
-            let gap = max(medianGap(prior.positions) * 1.6, 0.1)
+        /// Em torno de onde os cortes giram: o meio do que o exame atual mostra.
+        static func middle(of stack: LevelStack) -> Double {
+            let content = stack.contentPositions
+            return ((content.first ?? 0) + (content.last ?? 0)) / 2
+        }
+
+        /// Sem `tilt`, corte a corte, cada um centrado como veio.
+        init(_ current: LevelStack, _ prior: LevelStack, offset: Double, tilt: Double? = nil, step: Int = 1) {
+            self.step = step
+            let gap = max(medianGap(prior.positions) * 1.6, 0.1), middle = Overlap.middle(of: current), center = Double(edge - 1) / 2
+            let turn = (tilt ?? 0) * .pi / 180, cosine = cos(turn), sine = sin(turn)
+            let ownShear = tilt == nil ? 0 : current.shear, otherShear = tilt == nil ? 0 : prior.shear
             var compared = 0, j = 0
             for k in current.positions.indices {
-                let wanted = current.positions[k] + offset
-                while j + 1 < prior.positions.count, prior.positions[j + 1] <= wanted { j += 1 }
-                guard prior.positions[j] <= wanted + 1e-6 else { continue }
-                let next = min(j + 1, prior.positions.count - 1), distance = prior.positions[next] - prior.positions[j]
-                guard wanted <= prior.positions[next] + (next == j ? 0.5 : 0), distance <= gap else { continue }
-                if current.thumbs[k].isEmpty, prior.thumbs[j].isEmpty, prior.thumbs[next].isEmpty { continue }
-                compared += 1
-                let weight = distance > 1e-6 ? Float((wanted - prior.positions[j]) / distance) : 0
-                let a = prior.wide[j], b = prior.wide[next], seenA = prior.seen[j], seenB = prior.seen[next]
-                var other = a, seen = seenA
-                for i in a.indices {
-                    other[i] = a[i] * (1 - weight) + b[i] * weight
-                    seen[i] = seenA[i] * seenB[i]
+                let height = current.positions[k] - middle
+                var other = [Float](repeating: 0, count: edge * edge), seen = other
+                var rows = 0, isEmpty = current.thumbs[k].isEmpty
+                for row in stride(from: 0, to: edge, by: step) {
+                    let depth = (Double(row) - center) * cellMM + ownShear * height
+                    let rise = depth * sine + height * (cosine - 1), wanted = current.positions[k] + offset + rise
+                    let across = depth * cosine - height * sine - otherShear * (height + rise)
+                    let source = Int((across / cellMM + center).rounded())
+                    guard source >= 0, source < edge else { continue }
+                    while j > 0, prior.positions[j] > wanted { j -= 1 }
+                    while j + 1 < prior.positions.count, prior.positions[j + 1] <= wanted { j += 1 }
+                    guard prior.positions[j] <= wanted + 1e-6 else { continue }
+                    let next = min(j + 1, prior.positions.count - 1), distance = prior.positions[next] - prior.positions[j]
+                    guard wanted <= prior.positions[next] + (next == j ? 0.5 : 0), distance <= gap else { continue }
+                    if row >= reach, row < reach + side { rows += step }
+                    if !prior.thumbs[j].isEmpty || !prior.thumbs[next].isEmpty { isEmpty = false }
+                    let weight = distance > 1e-6 ? Float((wanted - prior.positions[j]) / distance) : 0
+                    let to = row * edge, from = source * edge
+                    let below = prior.wide[j], above = prior.wide[next], seenBelow = prior.seen[j], seenAbove = prior.seen[next]
+                    for i in stride(from: 0, to: edge, by: step) {
+                        other[to + i] = below[from + i] * (1 - weight) + above[from + i] * weight
+                        seen[to + i] = seenBelow[from + i] * seenAbove[from + i]
+                    }
                 }
+                guard rows > side / 2, !isEmpty else { continue }
+                compared += 1
                 pairs.append((current.wide[k], current.seen[k], other, seen))
             }
             // Uma sobreposição pequena não pode ganhar por acaso.
@@ -255,17 +379,18 @@ enum LevelMatch {
             var n: Float = 0, a: Float = 0, b: Float = 0, aa: Float = 0, bb: Float = 0, ab: Float = 0
             pair.own.withUnsafeBufferPointer { own in pair.ownSeen.withUnsafeBufferPointer { ownSeen in
             pair.other.withUnsafeBufferPointer { other in pair.otherSeen.withUnsafeBufferPointer { otherSeen in
-                for row in reach..<(reach + side) {
-                    var i = row * edge + reach, j = (row + shift.y) * edge + reach + shift.x
-                    for _ in 0..<side {
+                let first = reach + reach % step
+                for row in stride(from: first, to: reach + side, by: step) {
+                    var i = row * edge + first, j = (row + shift.y) * edge + first + shift.x
+                    for _ in stride(from: first, to: reach + side, by: step) {
                         let m = ownSeen[i] * otherSeen[j], x = own[i] * m, y = other[j] * m
                         n += m; a += x; b += y
                         aa += x * x; bb += y * y; ab += x * y
-                        i += 1; j += 1
+                        i += step; j += step
                     }
                 }
             } } } }
-            guard n > enough, n > 0 else { return 0 }
+            guard n * Float(step * step) > enough, n > 0 else { return 0 }
             let varianceA = aa - a * a / n, varianceB = bb - b * b / n
             guard varianceA > 1e-6 * aa, varianceB > 1e-6 * bb else { return 0 }
             return (ab - a * b / n) / (varianceA * varianceB).squareRoot()

@@ -86,6 +86,8 @@ exame e as séries se contradizem, a lacuna fica no contraste ("…, ___ injeç�
     reais). Agora o nível vem dos sagitais, com aviso quando há dúvida;
   - tecla **U** com séries finas (ouvidos, sela): podia ficar 1 a 2 cm fora e dizer "no mesmo nível". Agora a cabeça é procurada
     também no plano da imagem, e a dúvida é dita;
+  - tecla **U** na TC de crânio com o gantry inclinado, ou com a cabeça mais fletida, em um dos exames: podia ficar até 27 mm fora.
+    Agora a inclinação é procurada também, e o aviso a diz (medido em controles simulados de 17 TC reais);
   - técnica: podia dizer "sem contraste" em exame que teve. Agora lê também a via, o ingrediente e a dose, e os nomes de todas as
     séries; se o nome do exame contradiz, fica "___" com um aviso;
   - ADC: em um corte com muito fundo, o valor podia sair dez vezes maior. A unidade passou a ser a da série inteira;

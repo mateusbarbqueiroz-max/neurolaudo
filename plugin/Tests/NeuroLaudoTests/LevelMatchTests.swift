@@ -3,9 +3,12 @@ import XCTest
 
 final class LevelMatchTests: XCTestCase {
     /// Uma cabeça de mentira: elipsoide com crânio, ventrículos e uma marca de um lado, cortada em axial.
-    /// `head`: altura do centro da cabeça na coordenada da mesa.
+    /// `center`: altura do centro da cabeça na coordenada da mesa. `hasFace`: testa alta, occipital baixo, órbitas, seios e cerebelo.
+    /// `pitch`: graus entre os cortes e a cabeça; com `isGantry`, foi o gantry que inclinou, e os cortes seguem a mesa.
     private func head(center: Double, x: Double = 0, y: Double = 0, positions: [Double], spacing: Double = 1.6, size: Int = 128,
-                      gain: Float = 1, noise: Float = 0, offset: Float = 0) -> [SliceImage] {
+                      gain: Float = 1, noise: Float = 0, offset: Float = 0, pitch: Double = 0, isGantry: Bool = false,
+                      hasFace: Bool = false) -> [SliceImage] {
+        let turn = pitch * .pi / 180, cosine = cos(turn), sine = sin(turn)
         var seed: UInt64 = 7
         func random() -> Float {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
@@ -13,23 +16,36 @@ final class LevelMatchTests: XCTestCase {
         }
         return positions.map { z in
             var pixels = [Float](repeating: 0, count: size * size)
+            let along = z - center, slide = isGantry ? -along * tan(turn) : 0
             for row in 0..<size {
                 for column in 0..<size {
                     let px: Double = Double(column - size / 2) * spacing - x
-                    let py: Double = Double(row - size / 2) * spacing - y
-                    let pz = z - center
+                    let across: Double = Double(row - size / 2) * spacing - y + slide
+                    let py: Double = across * cosine + along * sine
+                    let pz: Double = along * cosine - across * sine
                     let rx = px / 70, ry = py / 90, rz = pz / 75
-                    let r: Double = rx * rx + ry * ry + rz * rz
+                    var r: Double = rx * rx + ry * ry + rz * rz
+                    if hasFace {
+                        let front: Double = rx * rx + pow((py + 25) / 62, 2) + pow((pz - 20) / 70, 2)
+                        let back: Double = rx * rx + pow((py - 30) / 60, 2) + pow((pz + 20) / 58, 2)
+                        r = min(front, back)
+                    }
                     var value: Float = 0
                     if r < 1 { value = r > 0.88 ? 200 : 100 }
                     // Ventrículos só na metade de cima; base do crânio só embaixo.
                     if r < 0.88, abs(abs(px) - 12) < 6, abs(py) < 30, (0..<30).contains(pz) { value = 20 }
                     if r < 0.88, abs(px) < 45, abs(py) < 12, (-50 ..< -30).contains(pz) { value = 190 }
+                    if hasFace, r < 0.88 {
+                        if abs(abs(px) - 30) < 16, py < -45, (-45 ..< -18).contains(pz) { value = 60 }
+                        if abs(px) < 12, py < -50, (-60 ..< 5).contains(pz) { value = 0 }
+                        if abs(px) < 45, py > 25, (-60 ..< -15).contains(pz) { value = 125 }
+                    }
                     let grain: Float = noise * random()
                     pixels[row * size + column] = value * gain + offset + grain
                 }
             }
-            return SliceImage(position: z, width: size, height: size, columnSpacing: spacing, rowSpacing: spacing, pixels: pixels)
+            return SliceImage(position: z, width: size, height: size, columnSpacing: spacing, rowSpacing: spacing,
+                              top: slide - Double(size / 2) * spacing, pixels: pixels)
         }
     }
 
@@ -56,6 +72,39 @@ final class LevelMatchTests: XCTestCase {
                                     gain: 3.1, noise: 60, offset: 15))
         let found = try XCTUnwrap(LevelMatch.offset(from: now, to: before))
         XCTAssertEqual(found.offsetMM, 37, accuracy: 2)
+    }
+
+    /// A cabeça mais ou menos fletida que no outro exame: vale o nível do meio da imagem, e o programa sabe que há inclinação.
+    func testTheHeadIsTiltedInTheOtherExam() throws {
+        let now = try stack(head(center: 0, positions: every(5, from: -45, count: 26), hasFace: true))
+        for (pitch, shift) in [(-24.0, 24.0), (-18.0, -31.0), (0.0, 12.0), (14.0, 8.0), (18.0, -12.0)] {
+            let before = try stack(head(center: shift, positions: every(5, from: shift - 35, count: 24), noise: 10, pitch: pitch, hasFace: true))
+            let found = try XCTUnwrap(LevelMatch.offset(from: now, to: before))
+            XCTAssertEqual(found.offset(at: 0), shift, accuracy: 5, "cabeça a \(pitch) graus")
+            XCTAssertEqual(abs(found.tilt), abs(pitch), accuracy: 5, "cabeça a \(pitch) graus")
+        }
+    }
+
+    /// Um exame com o gantry inclinado, em que cada corte também anda no plano da imagem, e o outro em axial reto.
+    func testTheGantryIsTiltedInOneExam() throws {
+        for pitch in [-20.0, 16.0, 24.0] {
+            let cosine = cos(pitch * .pi / 180)
+            let now = try stack(head(center: 0, positions: every(5, from: -55, count: 25), pitch: pitch, isGantry: true, hasFace: true))
+            let before = try stack(head(center: 60, positions: every(5, from: -10, count: 28), noise: 10, hasFace: true))
+            let found = try XCTUnwrap(LevelMatch.offset(from: now, to: before)), back = try XCTUnwrap(LevelMatch.offset(from: before, to: now))
+            // O meio da imagem segue a mesa: a cada milímetro entre os cortes, 1 / cosseno na mesa.
+            for position in [-40.0, 0, 50] {
+                XCTAssertEqual(position + found.offset(at: position), 60 + position / cosine, accuracy: 5, "gantry a \(pitch) graus, corte em \(position)")
+            }
+            XCTAssertEqual(60 + back.offset(at: 60), 0, accuracy: 5, "gantry a \(pitch) graus, no anterior")
+            XCTAssertEqual(abs(found.tilt), abs(pitch), accuracy: 5)
+        }
+        // Os dois com o mesmo gantry: nada a inclinar.
+        let now = try stack(head(center: 0, positions: every(5, from: -55, count: 25), pitch: 20, isGantry: true, hasFace: true))
+        let before = try stack(head(center: -30, positions: every(5, from: -88, count: 26), noise: 10, pitch: 20, isGantry: true, hasFace: true))
+        let found = try XCTUnwrap(LevelMatch.offset(from: now, to: before))
+        XCTAssertEqual(found.offset(at: 0), -30, accuracy: 2)
+        XCTAssertEqual(found.tilt, 0, accuracy: 3)
     }
 
     /// O exame anterior só cobre parte da cabeça.

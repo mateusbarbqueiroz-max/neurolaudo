@@ -148,6 +148,8 @@ import IsiXPluginKit
         var text = "«\(plan.priorSeries.description)»\(dateText(plan.priorStudy.date))"
         switch level {
         case .matched: text += ", no mesmo nível."
+        case .tilted(let degrees):
+            text += ", no mesmo nível no meio da imagem. Os cortes têm inclinações diferentes (cerca de \(degrees)°)."
         case .approximate: text += ", em nível aproximado: confira."
         case .outside: text += ". Ele não tem corte neste nível: este é o mais próximo."
         case .unavailable: text += ". Os planos não coincidem: role cada uma."
@@ -160,6 +162,8 @@ import IsiXPluginKit
 
     enum Level: Equatable {
         case matched, approximate
+        /// O mesmo nível só no meio da imagem: a cabeça mais ou menos fletida, ou o gantry inclinado, em um dos exames.
+        case tilted(degrees: Int)
         /// O outro exame não chega a esta altura.
         case outside
         case unavailable
@@ -185,12 +189,16 @@ import IsiXPluginKit
             guard let image = try? viewer.image(slice: slice), let pixels = image.scalarPixels else { continue }
             sketches.append(LevelMatch.sketch(SliceImage(position: positions[slice], width: pixels.width, height: pixels.height,
                                                          columnSpacing: image.geometry.columnSpacing, rowSpacing: image.geometry.rowSpacing,
+                                                         top: Vec3(image.geometry.imagePosition).dot(Vec3(image.geometry.columnDirection)),
                                                          pixels: pixels.samples), isCT: isCT))
             // A tela continua respondendo enquanto os cortes são lidos.
             await Task.yield()
         }
         return LevelMatch.stack(sketches)
     }
+
+    /// A partir desta inclinação entre os cortes, em graus, o aviso a diz: a 8 cm do meio, 10 graus são 14 mm.
+    private static let tellTilt = 10.0
 
     /// Mais longe que isto, em mm, o corte mais próximo é de outro nível.
     private static let sameLevelMM = 12.0
@@ -199,7 +207,7 @@ import IsiXPluginKit
     /// quando os dois exames são feitos em blocos, um por disco, ou quando o anterior só cobre uma parte do atual.
     static func align(_ prior: IsiXViewer, to current: IsiXViewer, spine: SpineShift.Answer = .notSpine) async -> (level: Level, twins: BlockTwins?) {
         guard let own = SlicePlanes(of: current), let other = SlicePlanes(of: prior), let direction = own.direction, let across = other.direction,
-              abs(direction.dot(across)) >= 0.9 else { return (.unavailable, nil) }
+              abs(direction.dot(across)) >= (spine == .notSpine ? 0.85 : 0.9) else { return (.unavailable, nil) }
         let here = own.positions(along: direction), there = other.positions(along: direction)
         let isCT = (try? current.series().modality)?.uppercased() == "CT"
         /// A mesma imagem nos dois exames, pelo conteúdo dos cortes. `near`: só até `sameLevelMM` desta diferença.
@@ -207,9 +215,11 @@ import IsiXPluginKit
             guard let a = await stack(of: current, positions: here, isCT: isCT), let b = await stack(of: prior, positions: there, isCT: isCT),
                   let slice = try? current.currentPosition().slice, here.indices.contains(slice) else { return nil }
             if let found = LevelMatch.offset(from: a, to: b, near: near.map { $0 - sameLevelMM...$0 + sameLevelMM }, isSameTarget: isSameTarget) {
-                let level = found.isCertain ? "mesmo nível" : "nível provável"
-                PluginLog.note("comparação: \(level) a \(Int(found.offsetMM.rounded())) mm, semelhança \(Fmt.number(found.score, decimals: 2))")
-                return (found.offsetMM, found.isCertain ? .matched : .approximate)
+                let level = found.isCertain ? "mesmo nível" : "nível provável", offset = found.offset(at: here[slice])
+                PluginLog.note("comparação: \(level) a \(Int(offset.rounded())) mm, semelhança \(Fmt.number(found.score, decimals: 2)), "
+                               + "inclinação \(Int(found.tilt.rounded())) graus")
+                guard found.isCertain else { return (offset, .approximate) }
+                return (offset, abs(found.tilt) < tellTilt ? .matched : .tilted(degrees: Int((abs(found.tilt) / 5).rounded()) * 5))
             }
             guard near == nil, let fraction = LevelMatch.proportional(here[slice], from: a, to: b) else { return nil }
             PluginLog.note("comparação: nível pela altura relativa")

@@ -40,6 +40,25 @@ def cranio(lesao: float = 1.0) -> np.ndarray:
     return v
 
 
+def cabeca() -> np.ndarray:
+    """Um crânio com frente e trás diferentes, como o de verdade: testa alta, occipital baixo, seios, órbitas, cerebelo e ventrículos."""
+    Z, Y, X = _grade()
+    v = np.full(Z.shape, AR, np.uint8)
+    frente = (X / 70) ** 2 + ((Y + 25) / 62) ** 2 + ((Z - 16) / 70) ** 2
+    tras = (X / 70) ** 2 + ((Y - 30) / 60) ** 2 + ((Z + 20) / 58) ** 2
+    dentro, lado = np.minimum(frente, tras), np.abs(X)
+    v[dentro <= 1.08] = GORDURA
+    v[dentro <= 1] = OSSO
+    miolo = dentro <= 0.86
+    v[miolo] = BRANCA
+    v[miolo & (dentro > 0.7)] = CINZENTA
+    v[miolo & (lado < 45) & (Y > 25) & (Z > -60) & (Z < -15)] = CINZENTA         # cerebelo
+    v[miolo & (np.abs(lado - 12) < 6) & (np.abs(Y) < 30) & (Z > 0) & (Z < 30)] = LIQUOR
+    v[(dentro <= 0.97) & (np.abs(lado - 30) < 16) & (Y < -45) & (Z > -45) & (Z < -18)] = GORDURA                # órbitas
+    v[(dentro <= 0.97) & (lado < 12) & (Y < -50) & (Z > -60) & (Z < 5)] = AR
+    return v
+
+
 def coluna(curva=None) -> np.ndarray:
     Z, Y, X = _grade()
     v = np.full(Z.shape, AR, np.uint8)
@@ -80,20 +99,13 @@ class Lordose:
     def blocos(self, vol, desvios=(0, 0, 0, 0, 0), adiante=0):
         """O axial de uma lombar de verdade: quatro cortes a cada 5 mm em cada disco, no plano dele. De baixo para cima.
         `desvios`: quantos graus cada bloco saiu do plano do disco; `adiante`: quanto o meio da imagem está à frente do meio do disco."""
-        meio = (N - 1) / 2
         for disco, desvio in zip((-76.5, -40.5, -4.5, 31.5, 67.5), desvios):
             a, y, z = (float(np.interp(disco, self.s, m)) for m in (self.angulo, self.y, self.z))
             centro = np.array([0, y, z]) - 14 * np.array([0, np.cos(a), np.sin(a)])
             a += np.radians(desvio)
             atras, acima = np.array([0, np.cos(a), np.sin(a)]), np.array([0, -np.sin(a), np.cos(a)])
             for passo in (-7.5, -2.5, 2.5, 7.5):
-                canto = centro + passo * acima - adiante * atras - meio * SP * (atras + np.array([1, 0, 0]))
-                linha, coluna_ = np.meshgrid(np.arange(N), np.arange(N), indexing="ij")
-                pontos = canto + SP * (linha[..., None] * atras + coluna_[..., None] * np.array([1, 0, 0]))
-                x, yy, zz = (np.rint(pontos[..., k] / SP + meio).astype(int) for k in range(3))
-                fora = (np.minimum(yy, zz) < 0) | (np.maximum(yy, zz) >= N)
-                corte = vol[zz.clip(0, N - 1), yy.clip(0, N - 1), x.clip(0, N - 1)]
-                yield np.where(fora, AR, corte).astype(np.uint8), canto, [1, 0, 0, 0, float(np.cos(a)), float(np.sin(a))]
+                yield _inclinado(vol, centro + passo * acima - adiante * atras, a)
 
 
 def pescoco() -> np.ndarray:
@@ -124,10 +136,29 @@ PLANOS = {"ax": [1, 0, 0, 0, 1, 0], "cor": [1, 0, 0, 0, 0, -1], "sag": [0, 1, 0,
 BLOCOS = {"discos": {}, "discos-antes": dict(desvios=(-6, -4, 0, 3, 5), adiante=8)}
 
 
+GANTRY = 20                                              # graus: os cortes do plano "gantry" são inclinados e seguem a mesa
+
+
+def _inclinado(vol, centro, a):
+    """Um corte axial inclinado `a` radianos, com o meio da imagem em `centro`; a posição do primeiro pixel e a orientação."""
+    meio, atras = (N - 1) / 2, np.array([0, np.cos(a), np.sin(a)])
+    canto = centro - meio * SP * (atras + np.array([1, 0, 0]))
+    linha, coluna_ = np.meshgrid(np.arange(N), np.arange(N), indexing="ij")
+    pontos = canto + SP * (linha[..., None] * atras + coluna_[..., None] * np.array([1, 0, 0]))
+    x, yy, zz = (np.rint(pontos[..., k] / SP + meio).astype(int) for k in range(3))
+    fora = (np.minimum(yy, zz) < 0) | (np.maximum(yy, zz) >= N)
+    corte = vol[zz.clip(0, N - 1), yy.clip(0, N - 1), x.clip(0, N - 1)]
+    return np.where(fora, AR, corte).astype(np.uint8), canto, [1, 0, 0, 0, float(np.cos(a)), float(np.sin(a))]
+
+
 def _cortes(vol, plano, passo):
     """Os cortes do volume no plano pedido, com a posição do primeiro pixel e a orientação de cada um."""
     if plano in BLOCOS:
         yield from Lordose().blocos(vol, **BLOCOS[plano])
+        return
+    if plano == "gantry":
+        for z in np.arange(-60, 80, passo):
+            yield _inclinado(vol, np.array([0, 0, z]), np.radians(GANTRY))
         return
     o = -(N - 1) / 2 * SP
     topo = (N - 1) / 2 * SP
@@ -179,7 +210,7 @@ def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", n
             ds.StudyDate, ds.StudyTime, ds.StudyDescription = data, hora, exame
             ds.AccessionNumber, ds.InstitutionName, ds.Manufacturer = ident + data[2:] + sufixo, instituicao, fabricante
             ds.Modality, ds.SeriesDescription, ds.SeriesNumber, ds.InstanceNumber = modalidade, descricao, numero, k
-            ds.ImageType = ["ORIGINAL", "PRIMARY", "AXIAL" if plano == "ax" or plano in BLOCOS else "MPR"]
+            ds.ImageType = ["ORIGINAL", "PRIMARY", "AXIAL" if plano in ("ax", "gantry") or plano in BLOCOS else "MPR"]
             ds.ImagePositionPatient, ds.ImageOrientationPatient = [round(float(p + m), 3) for p, m in zip(posicao, mesa)], [round(float(p), 6) for p in orientacao]
             ds.PixelSpacing, ds.SliceThickness = [SP / escala, SP / escala], passo
             if campo:
@@ -227,6 +258,11 @@ EXAMES = {
         ("Cor 3.0", "tc", "cor", 3.2, {}), ("Sag 3.0", "tc", "sag", 3.2, {}), ("Patient Protocol", "tc", "ax", 5, {"_um": True, "_captura": True})]),
     "tc-cranio-anterior": dict(vol=lambda: cranio(0.7), modalidade="CT", nome="TC CRANIO", ident="PL01", exame="TC CRANIO", data="20261110", series=[
         ("Cranio 5.0 H31s", "tc", "ax", 5, {}), ("Osso 1.0 H60s", "tc", "ax", 1.6, {})]),
+    # O mesmo paciente com o gantry inclinado hoje e reto antes, com a mesa 45 mm mais baixa.
+    "tc-gantry": dict(vol=cabeca, modalidade="CT", nome="TC GANTRY", ident="PL15", exame="TC CRANIO", data="20261229", series=[
+        ("Cranio 5.0 inclinado", "tc", "gantry", 5, {"GantryDetectorTilt": GANTRY})]),
+    "tc-gantry-anterior": dict(vol=cabeca, modalidade="CT", nome="TC GANTRY", ident="PL15", exame="TC CRANIO", data="20261110", mesa=(0, 0, -45), series=[
+        ("Cranio 5.0 reto", "tc", "ax", 5, {})]),
     "tc-avc": dict(vol=pescoco, modalidade="CT", nome="AVC", ident="PL02", exame="ANGIO TC ARTERIAL CERVICAL E INTRACRANIANA", data="20261229",
                    fabricante="GE MEDICAL SYSTEMS", series=[
         ("SCOUT", "tc", "cor", 5, {"_um": True}), ("AX CRANIO SEM CONTRASTE", "tc", "ax", 5, {}), ("ANGIO 0.6", "tc+", "ax", 1.6, IODO),

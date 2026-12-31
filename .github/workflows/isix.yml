@@ -81,7 +81,7 @@ jobs:
           python engine/scripts/make_phantom.py --t1 "$RUNNER_TEMP/t1"
           python engine/scripts/make_phantom.py --flair "$RUNNER_TEMP/flair"
           python engine/scripts/make_worklist.py "$RUNNER_TEMP/coluna" rm-lombar-curva rm-lombar-curva-anterior \
-            rm-coluna-partes rm-coluna-partes-anterior
+            rm-coluna-partes rm-coluna-partes-anterior tc-gantry tc-gantry-anterior
           # Um exame de RM que só o PACS de teste tem: é ele que o link do botão do PACS vai buscar.
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/pacs"
           echo "PACS_ESTUDO=$(python -c "import glob, pydicom; print(pydicom.dcmread(sorted(glob.glob('$RUNNER_TEMP/pacs/atual/01/*.dcm'))[0]).StudyInstanceUID)")" >> "$GITHUB_ENV"
@@ -473,6 +473,24 @@ jobs:
           sleep 8
           screencapture -x "$SAIDA/5n-bloco-anterior-2.png" || echo "captura falhou"
           conferir "U na parte de baixo abre o outro bloco" par "Ax T2 LOWER" "Ax T2 L3-S1" "Ax T2 T12-L3"
+
+      - name: TC de crânio com o gantry inclinado hoje e reto no exame anterior (tecla U)
+        if: inputs.etapa != 'hematoma'
+        run: |
+          source mac/teste/ui.sh
+          for e in tc-gantry-anterior tc-gantry; do
+            fechar_tudo
+            sleep 3
+            open -a "$APP" "$RUNNER_TEMP/coluna/$e" || echo "open falhou"
+            sleep 12
+            clicar_isix "Copy Links"
+            sleep 15
+          done
+          teclar u "control down, option down"
+          sleep 8
+          screencapture -x "$SAIDA/5o-gantry.png" || echo "captura falhou"
+          # A mesa está 45 mm mais baixa: ao longo da normal dos cortes inclinados, 42.
+          conferir "U com o gantry inclinado em um dos exames" anotado 1m 'comparação: mesmo nível a -[45][0-9] mm, .*, inclinação [12][0-9] graus$'
 
       - name: Volumetria dentro do IsiX (fantoma de T1 volumétrico)
         if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
