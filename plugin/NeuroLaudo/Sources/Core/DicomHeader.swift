@@ -36,12 +36,21 @@ struct DicomHeader: Equatable, Sendable {
     var sliceThicknessMM: Double?
     var repetitionTimeMS: Double?
     var echoTimeMS: Double?
+    /// Eco-planar (0018,0020 com EP): difusão, perfusão, funcional.
+    var isEchoPlanar = false
     var inversionTimeMS: Double?
     var magneticFieldT: Double?
     /// O filtro de reconstrução da tomografia; se houver dois, o primeiro.
     var kernel: String?
     /// Os seis cossenos da orientação da imagem, ou vazio.
     var orientation: [Double] = []
+    /// O centro do primeiro pixel, em mm, nas coordenadas do paciente.
+    var position: Vec3?
+    var rows = 0
+    var columns = 0
+    /// A distância entre as linhas e a distância entre as colunas, em mm.
+    var rowSpacingMM: Double?
+    var columnSpacingMM: Double?
 
     init() {}
 
@@ -50,6 +59,14 @@ struct DicomHeader: Equatable, Sendable {
         guard orientation.count == 6 else { return nil }
         return ImagePlane.of(row: Vec3(x: orientation[0], y: orientation[1], z: orientation[2]),
                              column: Vec3(x: orientation[3], y: orientation[4], z: orientation[5]))
+    }
+
+    /// Em que altura do corpo está a imagem, em mm (para cima é a cabeça): o centro e a faixa que ela ocupa.
+    var heights: (center: Double, range: ClosedRange<Double>)? {
+        guard let position, orientation.count == 6, rows > 0, columns > 0, let rowSpacingMM, let columnSpacingMM else { return nil }
+        let across = orientation[2] * columnSpacingMM * Double(columns - 1), down = orientation[5] * rowSpacingMM * Double(rows - 1)
+        let center = position.z + (across + down) / 2, half = (abs(across) + abs(down)) / 2
+        return center.isFinite && half.isFinite ? (center, (center - half)...(center + half)) : nil
     }
 }
 
@@ -74,9 +91,15 @@ extension DicomHeader {
         guard !syntax.isEmpty, syntax != bigEndian, syntax != deflated else { return nil }
         reader.implicit = syntax == "1.2.840.10008.1.2"
         self.init()
-        // Os campos vêm em ordem crescente: depois do referencial não há mais o que procurar.
-        while let element = reader.next(), element.tag <= 0x0020_0052 {
-            store(reader.text(element), tag: element.tag)
+        // Os campos vêm em ordem crescente: depois do tamanho do pixel não há mais o que procurar.
+        while let element = reader.next(), element.tag <= 0x0028_0030 {
+            switch element.tag {
+            case 0x0028_0010: rows = reader.u16(element.value.lowerBound) ?? 0
+            case 0x0028_0011: columns = reader.u16(element.value.lowerBound) ?? 0
+            // Os campos particulares dos fabricantes, às vezes enormes, só atrasariam.
+            case let tag where tag >> 16 & 1 == 0: store(reader.text(element), tag: tag)
+            default: break
+            }
         }
     }
 
@@ -89,16 +112,23 @@ extension DicomHeader {
         case 0x0008_0070: manufacturer = first
         case 0x0018_0010: contrastAgent = first
         case 0x0018_0015: bodyPart = first
+        case 0x0018_0020: isEchoPlanar = parts.contains("EP")
         case 0x0018_0050: sliceThicknessMM = number
         case 0x0018_0080: repetitionTimeMS = number
         case 0x0018_0081: echoTimeMS = number
         case 0x0018_0082: inversionTimeMS = number
         case 0x0018_0087: magneticFieldT = number
         case 0x0018_1210: kernel = first
+        case 0x0020_0032:
+            let values = parts.compactMap(Double.init).filter(\.isFinite)
+            position = values.count == 3 ? Vec3(x: values[0], y: values[1], z: values[2]) : nil
         case 0x0020_0037:
             let values = parts.compactMap(Double.init).filter(\.isFinite)
             orientation = values.count == 6 ? values : []
         case 0x0020_0052: frameOfReference = first
+        case 0x0028_0030:
+            let values = parts.compactMap(Double.init).filter { $0.isFinite && $0 > 0 }
+            if values.count == 2 { (rowSpacingMM, columnSpacingMM) = (values[0], values[1]) }
         default: break
         }
     }

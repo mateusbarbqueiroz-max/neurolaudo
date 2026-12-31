@@ -86,6 +86,8 @@ enum AutomaticFetch {
     var didArrange: ((_ study: String, _ exam: ArrangedExam?) -> Void)?
     /// Troca a série de uma janela; o localizador dá lugar à primeira série do protocolo.
     var swap: ((SeriesPlace, String) -> Bool)?
+    /// Passa a janela de uma série já vista a outra do exame ou, com `nil`, fecha a janela. Devolve se conseguiu.
+    var turn: ((SeriesPlace, String?) -> Bool)?
     /// Pergunta, antes de arrumar um exame, se ele já foi posto na tela de outro jeito (ao lado do que se lia).
     var takeOver: ((_ study: String) -> Bool)?
     /// Um exame que não está na tela terminou de chegar.

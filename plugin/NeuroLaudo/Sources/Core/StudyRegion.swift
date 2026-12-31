@@ -22,13 +22,13 @@ enum StudyRegion: String, CaseIterable, Sendable {
     /// Palavras (já sem acento e em maiúsculas) que bastam para reconhecer cada região, na ordem de conferência.
     private static let words: [(region: StudyRegion, words: Set<String>)] = [
         (.sella, ["SELA", "SELLA", "SELLAR", "TURCICA", "TURCA", "HIPOFISE", "HIPOFISARIA", "PITUITARY"]),
-        (.ears, ["MASTOIDE", "MASTOIDES", "MASTOID", "OUVIDO", "OUVIDOS", "ORELHA", "ORELHAS", "EAR", "EARS", "IAC", "IAM", "CAI"]),
+        (.ears, ["MASTOIDE", "MASTOIDES", "MASTOID", "OUVIDO", "OUVIDOS", "ORELHA", "ORELHAS", "EAR", "EARS", "IAC", "IACS", "IAM", "IAMS", "CAI"]),
         (.orbits, ["ORBITA", "ORBITAS", "ORBIT", "ORBITS"]),
         (.face, ["FACE", "FACIAL", "SEIOS", "PARANASAIS", "PARANASAL", "SINUS", "SINUSES", "MANDIBULA", "MAXILA", "ATM", "ATMS", "TMJ",
                  "TEMPOROMANDIBULAR", "TEMPOROMANDIBULARES", "DENTAL", "DENTASCAN"]),
-        (.neck, ["PESCOCO", "NECK", "LARINGE", "TIREOIDE"]),
+        (.neck, ["PESCOCO", "NECK", "HEADNECK", "LARINGE", "TIREOIDE"]),
         (.spine, ["COLUNA", "COLUNAS", "SPINE", "CSPINE", "TSPINE", "LSPINE", "SSPINE", "CERVICAL", "TORACICA", "DORSAL", "LOMBAR", "LUMBAR",
-                  "THORACIC", "LOMBOSSACRA", "LOMBOSACRA", "LOMBO", "SACRO", "SACRA", "COCCIX", "MEDULA",
+                  "THORACIC", "LOMBOSSACRA", "LOMBOSACRA", "LOMBO", "SACRO", "SACRA", "COCCIX", "MEDULA", "SPINAL",
                   "CRANIOCERVICAL", "CRANIOVERTEBRAL"]),
         (.brain, ["CRANIO", "ENCEFALO", "CEREBRO", "CEREBRAL", "CRANIOENCEFALICA", "CRANIOENCEFALICO", "BRAIN", "HEAD", "SKULL", "CABECA", "AVC", "STROKE",
                   "ESPECTROSCOPIA", "TRATOGRAFIA", "LIQUORICO", "CORTICAL"]),
@@ -37,14 +37,16 @@ enum StudyRegion: String, CaseIterable, Sendable {
     private static let angioWords: Set<String> = ["MRA", "CTA", "MRV", "CTV", "ARM", "ATC", "VENOGRAFIA"]
     private static let boneWords: Set<String> = ["OSSO", "OSSOS", "BONE", "BONES"]
     private static let temporalWords: Set<String> = ["TEMPORAL", "TEMPORAIS"]
-    private static let spineNouns: Set<String> = ["COLUNA", "COLUNAS", "SPINE", "CSPINE", "TSPINE", "LSPINE", "SSPINE", "MEDULA"]
+    private static let spineNouns: Set<String> = ["COLUNA", "COLUNAS", "SPINE", "CSPINE", "TSPINE", "LSPINE", "SSPINE", "MEDULA", "SPINAL"]
+    /// O PET-CT vai da base do crânio à coxa.
+    private static let thighStems = ["THIGH", "MIDTHIGH", "COXA"]
 
     /// O resto do corpo, pelo começo da palavra ou, nas curtas, pela palavra inteira: «PE» não é perfusão.
     private static let bodyStems = ["TORAX", "THORAX", "CHEST", "PULM", "LUNG", "HEART", "MEDIASTIN", "ESTERN", "COSTEL", "ABDOM", "PELV", "BACIA", "FIGADO",
                                     "HEPAT", "LIVER", "BILIAR", "COLANGIO", "PANCREA", "RENA", "KIDNEY", "URO", "URIN", "ADRENA", "SUPRARRENA", "ENTERO",
                                     "INTESTIN", "PROSTAT", "UTERO", "OVARI", "ESCROT", "BEXIGA", "FETAL", "MAMA", "BREAST", "CORACAO", "CARDIAC", "CORONARI",
                                     "AORTA", "MEMBRO", "EXTREMI", "JOELHO", "KNEE", "OMBRO", "SHOULDER", "COTOVELO", "ELBOW", "PUNHO", "WRIST", "TORNOZELO",
-                                    "ANKLE", "PERNA", "COXA", "FEMUR", "TIBIA", "BRACO", "ANTEBRACO", "UMERO", "ESCAPUL", "CLAVICUL", "SACROILIAC", "CALCAN",
+                                    "ANKLE", "PERNA", "COXA", "FEMUR", "TIBIA", "THIGH", "BRACO", "ANTEBRACO", "UMERO", "ESCAPUL", "CLAVICUL", "SACROILIAC", "CALCAN",
                                     "PLEXO", "PAREDE", "ARTICULA"]
     private static let bodyWords: Set<String> = ["PE", "PES", "MAO", "MAOS", "QUADRIL", "QUADRIS", "HIP", "HIPS", "RIM", "RINS", "RETO", "ANAL", "PERIANAL",
                                                  "DEDO", "DEDOS", "FOOT", "HAND", "LEG", "TEP", "ABD"]
@@ -68,7 +70,7 @@ enum StudyRegion: String, CaseIterable, Sendable {
     /// As regiões ditas no nome de um exame ou de uma série, na ordem em que aparecem.
     static func found(in text: String) -> [StudyRegion] {
         // Separa os exames somados: "TC de crânio + angio-TC de crânio e pescoço". A tabela TUSS diz o que o exame não inclui.
-        var marked = text.uppercased().replacingOccurrences(of: "N[ÃA]O INCLUI[^)]*", with: " ", options: .regularExpression)
+        var marked = apart(text).uppercased().replacingOccurrences(of: "N[ÃA]O INCLUI[^)]*", with: " ", options: .regularExpression)
             .replacingOccurrences(of: "NEURO[ -]?EIXO", with: "ENCEFALO E COLUNA", options: .regularExpression)
         for separator in ["+", "/", ",", ";", " OU "] { marked = marked.replacingOccurrences(of: separator, with: " E ") }
         let clauses = SeriesClassifier.tokens(SeriesClassifier.normalize(marked)).split(separator: "E").map(Array.init)
@@ -85,14 +87,35 @@ enum StudyRegion: String, CaseIterable, Sendable {
             } else if clause.contains(where: temporalWords.contains), clause.contains(where: boneWords.contains) {
                 region = .ears
             } else if let known = words.first(where: { entry in clause.contains(where: entry.words.contains) })?.region {
+                let saysSpine = clause.contains(where: spineNouns.contains)
+                switch known {
                 // «Parede torácica» e «aorta torácica» não são de coluna.
-                region = known == .spine && !clause.contains(where: spineNouns.contains) && !body(in: clause).isEmpty ? nil : known
+                case .spine: region = !saysSpine && !body(in: clause).isEmpty ? nil : known
+                // «Neck spine» é a coluna cervical.
+                case .neck: region = clause.contains("SPINE") ? .spine : known
+                case .brain: region = clause.contains { word in thighStems.contains(where: word.hasPrefix) } ? nil : known
+                default: region = known
+                }
+            } else if clause.contains(where: { $0.hasSuffix("SPINE") }) {
+                // Escrito junto: "LUMBARSPINE", "LSSPINE".
+                region = .spine
             } else {
                 region = nil
             }
             if let region, !found.contains(region) { found.append(region) }
         }
         return found
+    }
+
+    /// "BrainTumor" e "RoutineHead" são duas palavras.
+    private static func apart(_ text: String) -> String {
+        var out = "", last: Character?
+        for letter in text {
+            if let last, last.isLowercase, letter.isUppercase { out.append(" ") }
+            out.append(letter)
+            last = letter
+        }
+        return out
     }
 
     /// A região escrita no cabeçalho (BodyPartExamined), que é uma palavra só, às vezes colada.

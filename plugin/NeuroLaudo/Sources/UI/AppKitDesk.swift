@@ -517,6 +517,10 @@ import AppKit
         }
     }
 
+    func close(_ place: SeriesPlace) {
+        for item in shown where item.place == place { item.window.close() }
+    }
+
     func nextInList(after study: String, where isWaiting: (String) -> Bool) -> String? {
         guard let list = Self.examList else { return nil }
         for row in ListOrder.rows(after: Self.row(of: study, in: list), count: list.numberOfRows) {

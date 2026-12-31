@@ -581,6 +581,7 @@ public struct IsiXDatabaseImage: Hashable, Sendable {
     public var modality: String?
     public var columns: Int
     public var rows: Int
+    public var sliceLocation: Double?
 
     public init(stubSOP: String, series: String, study: String, modality: String? = nil) {
         sopInstanceUID = stubSOP
@@ -1013,8 +1014,12 @@ public struct IsiXStudyQuery: Hashable, Sendable {
         set { stubImageStore = newValue }
     }
 
+    /// As séries cujas imagens foram pedidas, na ordem (só do stub).
+    public private(set) var stubImageRequests: [String] = []
+
     public func images(inSeries seriesInstanceUID: String) throws -> [IsiXDatabaseImage] {
-        stubImageStore[seriesInstanceUID] ?? []
+        stubImageRequests.append(seriesInstanceUID)
+        return stubImageStore[seriesInstanceUID] ?? []
     }
 
     public func series(withInstanceUID uid: String) throws -> IsiXSeries? {

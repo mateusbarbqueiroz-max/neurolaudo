@@ -34,11 +34,16 @@ struct ArrangedExam: Sendable {
     var text: String?
     /// A série cuja janela deve ficar ativa.
     var focus: String?
+    /// Em quantas partes o exame se divide (a coluna, em blocos de cortes axiais). Só uma delas está na tela.
+    var parts = 1
 
     var outcome: MeasureOutcome {
-        let said = [text ?? "Séries abertas: " + opened.joined(separator: "; ") + ".", missingText].filter { !$0.isEmpty }
+        let said = [text ?? "Séries abertas: " + opened.joined(separator: "; ") + ".", missingText, text == nil ? partsText : ""].filter { !$0.isEmpty }
         return MeasureOutcome(title: title, text: said.joined(separator: " "), copyText: "")
     }
+
+    /// O que as janelas não mostram: que o exame continua.
+    var partsText: String { parts > 1 ? "Exame em \(parts) partes: K passa para a \(parts == 2 ? "outra" : "próxima")." : "" }
 
     /// O que falta na tela, por não existir no exame ou por não ter aberto.
     var missingText: String {
@@ -103,26 +108,32 @@ struct ArrangedExam: Sendable {
     static let extraSeriesAtOnce = 4
 
     /// Abre as séries de um exame, na ordem do protocolo da região dele. Chamado de novo com tudo aberto, passa à
-    /// próxima região do exame e, depois, às séries que nenhum protocolo pediu.
+    /// próxima parte do exame (outro bloco de cortes axiais da coluna), à próxima região e, depois, às séries que nenhum protocolo pediu.
     ///
     /// `onlyRecognized`: lança em vez de abrir séries que nenhum protocolo de neuro pediu.
     /// `seen`: séries que já passaram pela tela; fora do protocolo, essas não abrem de novo.
     /// `store`: onde está a arrumação que o usuário guardou.
     /// `swap`: troca a série de uma janela. O IsiX abre um exame pela primeira série, que em geral é o localizador: a
     /// janela dele recebe a primeira série do protocolo, em vez de ocupar um lugar na tela.
+    /// `turn`: passa a janela de uma série já vista à da outra parte do exame ou, sem equivalente, a fecha.
     static func apply(context: IsiXPluginContext, studyUID: String, onlyRecognized: Bool = false,
-                      seen: Set<String> = [], store: SettingsStore? = nil,
-                      swap: ((SeriesPlace, String) -> Bool)? = nil) throws -> ArrangedExam {
-        let database = try context.database()
-        let series = try HeaderReader.series(inStudy: studyUID, database: database)
-        let description = try database.study(withInstanceUID: studyUID)?.studyDescription
-        let protocols = NeuroProtocols.protocolsFor(study: description, series: series)
+                      seen: Set<String> = [], store: SettingsStore? = nil, swap: ((SeriesPlace, String) -> Bool)? = nil,
+                      turn: ((SeriesPlace, String?) -> Bool)? = nil) throws -> ArrangedExam {
+        let database = try context.database(), (series, protocols) = try protocols(of: studyUID, database: database)
         if protocols.isEmpty, onlyRecognized {
             throw PluginFailure("Não reconheci este exame como um dos de neuro.")
         }
         let alreadyOpen = openSeriesUIDs(context)
-        for proto in protocols {
-            let selection = NeuroProtocols.select(proto, from: series).arranged(by: store?.arrangement(of: proto))
+        // A série pela qual o IsiX abriu o exame não diz em que parte dele se quer começar.
+        let chosen = !onlyRecognized ? alreadyOpen : alreadyOpen.filter { uid in !series.contains { $0.uid == uid && isFirst($0, of: series) } }
+        let exam = protocols.map { proto in
+            (proto: proto, parts: NeuroProtocols.parts(proto, from: series).map { $0.arranged(by: store?.arrangement(of: proto)) })
+        }
+        for (proto, parts) in exam {
+            let here = current(parts, open: chosen)
+            guard let index = next(parts, after: here, open: alreadyOpen, seen: seen) else { continue }
+            if let here, here != index { return try turnPage(to: index, of: parts, proto, study: studyUID, open: alreadyOpen, database, turn) }
+            let selection = parts[index]
             let toOpen = selection.series.filter { !alreadyOpen.contains($0.uid) }
             guard let first = toOpen.first else { continue }
             let giver = series.first { one in
@@ -140,19 +151,78 @@ struct ArrangedExam: Sendable {
             let started = onlyRecognized && !isSwapped ? series.first { alreadyOpen.contains($0.uid) } : nil
             let focus = started.map { isFirst($0, of: series) ? selection.series[0].uid : $0.uid } ?? first.uid
             return ArrangedExam(title: proto.title, opened: opened.map(\.description), missing: selection.missing,
-                                unopened: unopened.map(\.description), focus: focus)
+                                unopened: unopened.map(\.description), focus: focus, parts: parts.count)
         }
         if onlyRecognized { throw PluginFailure("As séries do protocolo já estão abertas.") }
         // Nada do protocolo por abrir (ou exame de outra região): as séries que faltam ver.
         let rest = unopened(series, open: alreadyOpen.union(seen))
         let title = protocols.first?.title ?? "Séries do exame"
-        guard !rest.isEmpty else { return ArrangedExam(title: title, text: "Todas as séries deste exame já foram abertas.") }
+        guard !rest.isEmpty else {
+            // Tudo já foi visto: um exame em partes volta à primeira.
+            for (proto, parts) in exam where parts.count > 1 {
+                guard let here = current(parts, open: alreadyOpen) else { continue }
+                return try turnPage(to: (here + 1) % parts.count, of: parts, proto, study: studyUID, open: alreadyOpen, database, turn)
+            }
+            return ArrangedExam(title: title, text: "Todas as séries deste exame já foram abertas.")
+        }
         let next = Array(rest.prefix(extraSeriesAtOnce))
         let unopened = try open(next[...], database), opened = next.filter { item in !unopened.contains { $0.uid == item.uid } }
         PluginLog.note("protocolo: \(opened.count) série(s) fora do protocolo aberta(s), \(rest.count - next.count) por abrir")
         let more = rest.count > next.count ? " Repita o comando para as \(rest.count - next.count) restantes." : ""
         return ArrangedExam(title: title, opened: opened.map(\.description), unopened: unopened.map(\.description),
                             text: "Outras séries abertas: " + opened.map(\.description).joined(separator: "; ") + "." + more, focus: opened.first?.uid)
+    }
+
+    // MARK: exame em partes
+
+    /// As séries que só esta parte do exame tem.
+    private static func own(_ parts: [ProtocolSelection], _ index: Int) -> Set<String> {
+        Set(parts[index].series.map(\.uid)).subtracting(parts.indices.filter { $0 != index }.flatMap { parts[$0].series.map(\.uid) })
+    }
+
+    /// A parte que está na tela: a que tem mais séries só dela abertas; `nil` se nenhuma tem.
+    private static func current(_ parts: [ProtocolSelection], open: Set<String>) -> Int? {
+        let counts = parts.indices.map { own(parts, $0).intersection(open).count }
+        return counts.max().flatMap { $0 > 0 ? counts.firstIndex(of: $0) : nil }
+    }
+
+    /// A parte a abrir: a que está na tela, se lhe falta uma série nunca vista; senão, a próxima ainda não vista. `nil` se todas já foram.
+    private static func next(_ parts: [ProtocolSelection], after here: Int?, open: Set<String>, seen: Set<String>) -> Int? {
+        guard parts.count > 1 else { return parts[0].series.contains { !open.contains($0.uid) } ? 0 : nil }
+        let known = open.union(seen)
+        guard let here else { return parts.firstIndex { !$0.series.allSatisfy { known.contains($0.uid) } } ?? 0 }
+        if !parts[here].series.allSatisfy({ known.contains($0.uid) }) { return here }
+        return (1..<parts.count).map { (here + $0) % parts.count }.first { !own(parts, $0).isSubset(of: known) }
+    }
+
+    /// Passa a tela a outra parte do exame: cada janela troca a série dela pela do outro trecho e, se não há equivalente, fecha.
+    private static func turnPage(to index: Int, of parts: [ProtocolSelection], _ proto: NeuroProtocol, study: String, open alreadyOpen: Set<String>,
+                                 _ database: IsiXDatabase, _ turn: ((SeriesPlace, String?) -> Bool)?) throws -> ArrangedExam {
+        let target = parts[index], wanted = Set(target.series.map(\.uid))
+        var leaving: [(label: String, series: String)] = []
+        for (label, one) in parts.flatMap({ zip($0.labels, $0.series) })
+        where alreadyOpen.contains(one.uid) && !wanted.contains(one.uid) && !leaving.contains(where: { $0.series == one.uid }) {
+            leaving.append((label, one.uid))
+        }
+        let new = zip(target.labels, target.series).filter { !alreadyOpen.contains($0.1.uid) }
+        var toOpen: [SeriesInfo] = []
+        for (label, one) in new {
+            if let place = leaving.firstIndex(where: { $0.label == label }),
+               turn?(SeriesPlace(study: study, series: leaving[place].series), one.uid) == true {
+                leaving.remove(at: place)
+            } else {
+                toOpen.append(one)
+            }
+        }
+        let unopened = try open(toOpen[...], database, isFirstOpen: toOpen.count < new.count)
+        for old in leaving { _ = turn?(SeriesPlace(study: study, series: old.series), nil) }
+        let opened = new.map(\.1).filter { item in !unopened.contains { $0.uid == item.uid } }
+        let mine = own(parts, index), shown = opened.isEmpty ? target.series.filter { mine.contains($0.uid) } : opened
+        PluginLog.note("protocolo \(proto.id): parte \(index + 1) de \(parts.count), \(new.count - toOpen.count) janela(s) trocada(s), "
+            + "\(toOpen.count - unopened.count) aberta(s), \(leaving.count) fechada(s)")
+        return ArrangedExam(title: proto.title, opened: opened.map(\.description), unopened: unopened.map(\.description),
+                            text: "Parte \(index + 1) de \(parts.count): " + shown.map(\.description).joined(separator: "; ") + ".",
+                            focus: (shown.first ?? target.series[0]).uid, parts: parts.count)
     }
 
     /// Abre estas séries e devolve as que o IsiX não abriu: uma série com defeito não impede as outras. Se nenhuma abre, e
@@ -184,9 +254,13 @@ struct ArrangedExam: Sendable {
         let (series, protocols) = try protocols(of: study, database: database)
         var order: [String] = []
         for proto in protocols {
-            let factory = NeuroProtocols.select(proto, from: series)
-            for selection in [factory.arranged(by: store?.arrangement(of: proto)), factory] {
-                order += selection.series.map(\.uid).filter { !order.contains($0) }
+            let factory = NeuroProtocols.parts(proto, from: series)
+            for parts in [factory.map { $0.arranged(by: store?.arrangement(of: proto)) }, factory] {
+                // As da mesma posição ficam juntas: de uma parte do exame para outra, cada sequência continua no lugar dela.
+                var labels = parts.max { $0.labels.count < $1.labels.count }?.labels ?? []
+                for label in parts.flatMap(\.labels) where !labels.contains(label) { labels.append(label) }
+                for uid in labels.flatMap({ label in parts.compactMap { part in part.labels.firstIndex(of: label).map { part.series[$0].uid } } })
+                where !order.contains(uid) { order.append(uid) }
             }
         }
         order += unopened(series, open: Set(order)).map(\.uid)
@@ -195,8 +269,8 @@ struct ArrangedExam: Sendable {
 
     private static func protocols(of study: String, database: IsiXDatabase) throws -> ([SeriesInfo], [NeuroProtocol]) {
         let series = try HeaderReader.series(inStudy: study, database: database)
-        let description = try database.study(withInstanceUID: study)?.studyDescription
-        return (series, NeuroProtocols.protocolsFor(study: description, series: series))
+        let protocols = NeuroProtocols.protocolsFor(study: try database.study(withInstanceUID: study)?.studyDescription, series: series)
+        return (protocols.contains { $0.region == .spine } ? HeaderReader.measured(series, database: database) : series, protocols)
     }
 
     /// Guarda quais séries do exame estão na tela (`onScreen`, na ordem de leitura das janelas) para os próximos exames do mesmo
@@ -204,7 +278,7 @@ struct ArrangedExam: Sendable {
     static func saveArrangement(of study: String, onScreen: [String], database: IsiXDatabase, store: SettingsStore) throws -> MeasureOutcome {
         let (series, protocols) = try protocols(of: study, database: database)
         for proto in protocols {
-            let factory = NeuroProtocols.select(proto, from: series)
+            let parts = NeuroProtocols.parts(proto, from: series), factory = parts[current(parts, open: Set(onScreen)) ?? 0]
             var labels: [String] = []
             for uid in onScreen {
                 var label = factory.series.firstIndex { $0.uid == uid }.map { factory.labels[$0] }

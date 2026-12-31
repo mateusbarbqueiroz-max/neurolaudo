@@ -23,6 +23,10 @@ import IsiXPluginKit
             guard let context = self?.context else { return }
             for viewer in context.stubViewers where studies.contains(viewer.stubSeries.studyInstanceUID ?? "") { context.stubClose(viewer) }
         }
+        desk.onCloseWindow = { [weak self] place in
+            guard let context = self?.context else { return }
+            for viewer in context.stubViewers where viewer.stubSeries.seriesInstanceUID == place.series { context.stubClose(viewer) }
+        }
         try plugin.activate(with: context)
     }
 

@@ -247,6 +247,8 @@ struct Transfer: Equatable, Sendable {
     func makeRoom(beside panel: CGRect?) -> Bool
     /// Fecha as janelas destes exames.
     func close(studies: Set<String>)
+    /// Fecha a janela que mostra `place`.
+    func close(_ place: SeriesPlace)
     /// Antes de abrir séries: para o IsiX, as teclas do atalho deixam de estar apertadas.
     func releaseKeys()
     /// Pede ao IsiX que traga um exame do servidor `server`, sem abri-lo.
@@ -278,7 +280,7 @@ extension DeskManaging {
 }
 
 @MainActor final class SilentDesk: DeskManaging {
-    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), swap(SeriesPlace, String), lock, close(Set<String>), select(String), previousApp, retrieve(String, String) }
+    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
     var requests: [Request] = []
     var takenKeys: Set<String> = []
     /// Chamado ao fechar exames, para o teste tirar as janelas.
@@ -325,6 +327,9 @@ extension DeskManaging {
         return room != panel
     }
     func close(studies: Set<String>) { requests.append(.close(studies)); onClose?(studies) }
+    /// Chamado ao fechar uma janela.
+    var onCloseWindow: ((SeriesPlace) -> Void)?
+    func close(_ place: SeriesPlace) { requests.append(.closeWindow(place)); onCloseWindow?(place) }
     /// O usuário ainda está com as teclas do atalho apertadas.
     var holdsKeys = false
     func releaseKeys() { holdsKeys = false }

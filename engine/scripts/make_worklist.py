@@ -148,7 +148,7 @@ def _cortes(vol, plano, passo):
 def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", nascimento="19580301", fabricante="SIEMENS",
           campo=None, instituicao="CLINICA FANTOMA", hora="080000", sufixo="", escala=1, mesa=(0, 0, 0)):
     """Grava um exame. Cada série: (descrição, contraste, plano, passo em mm, extras do cabeçalho). `escala` multiplica a matriz;
-    `mesa`: quanto a mesa deslocou o paciente, em mm."""
+    `mesa`: quanto a mesa deslocou o paciente, em mm. `_faixa` nos extras: as alturas, em mm, entre as quais ficam os cortes axiais."""
     estudo, quadro = generate_uid(), generate_uid()
     rng = np.random.default_rng(3)
     for numero, (descricao, contraste, plano, passo, extras) in enumerate(series, start=1):
@@ -160,6 +160,8 @@ def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", n
         cortes = list(_cortes(vol, plano, passo))
         if extras.get("_um"):
             cortes = cortes[len(cortes) // 2:][:1]
+        if "_faixa" in extras:
+            cortes = [c for c in cortes if extras["_faixa"][0] <= c[1][2] <= extras["_faixa"][1]]
         for k, (rotulos, posicao, orientacao) in enumerate(cortes, start=1):
             rotulos = rotulos.repeat(escala, 0).repeat(escala, 1)
             classe = CTImageStorage if tc else MRImageStorage
@@ -240,6 +242,12 @@ EXAMES = {
     "rm-lombar-curva-anterior": dict(vol=lambda: coluna(Lordose()), modalidade="MR", nome="RM LOMBAR CURVA", ident="PL13", exame="RM COLUNA LOMBAR",
                                      data="20260310", campo=1.5, mesa=(4, 6, -30),
                                      series=[(n, c, "discos-antes" if p == "ax" else p, e, x) for n, c, p, e, x in COLUNA_SIEMENS]),
+    # O axial em dois blocos, o de baixo feito primeiro, como em tantos exames de verdade: a tecla K passa de um para o outro.
+    "rm-coluna-partes": dict(vol=lambda: coluna(Lordose()), modalidade="MR", nome="RM COLUNA PARTES", ident="PL14", exame="RM COLUNA LOMBAR",
+                             data="20261229", campo=1.5, fabricante="GE MEDICAL SYSTEMS", series=[
+        ("3-pl Loc", "t1", "sag", 30, {}), ("Sag T2 FSE", "t2", "sag", 5, {}), ("Sag T1 FSE", "t1", "sag", 5, {}), ("Sag STIR", "stir", "sag", 5, {}),
+        ("Ax T2 LOWER", "t2", "ax", 5, {"_faixa": (-115, 10)}), ("Ax T2 UPPER", "t2", "ax", 5, {"_faixa": (0, 115)}),
+        ("Ax T1 LOWER", "t1", "ax", 5, {"_faixa": (-115, 10)}), ("Ax T1 UPPER", "t1", "ax", 5, {"_faixa": (0, 115)})]),
     "rm-cervical": dict(vol=coluna, modalidade="MR", nome="RM CERVICAL", ident="PL05", exame="RESSONANCIA MAGNETICA DA COLUNA CERVICAL", data="20261229",
                         campo=3, fabricante="GE MEDICAL SYSTEMS", series=[
         ("Sag T2 FSE", "t2", "sag", 5, {}), ("Sag T1 FSE", "t1", "sag", 5, {}), ("Sag STIR", "stir", "sag", 5, {}), ("Ax T2 FSE", "t2", "ax", 5, {}),

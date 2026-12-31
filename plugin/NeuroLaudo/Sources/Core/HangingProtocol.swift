@@ -70,14 +70,15 @@ enum NeuroProtocols {
     static let mrSpine = NeuroProtocol(
         id: "protocolo-rm-coluna", title: "Protocolo: RM de coluna", modality: "MR", region: .spine,
         slots: [
-            slot("T2 sagital", [.t2], .sagittal),
-            slot("T1 sagital", [.t1], .sagittal),
-            slot("STIR sagital", [.stir], .sagittal),
-            slot("T2 axial", [.t2, .stir], .axial),
-            slot("T2* axial", [.t2Star], .axial, optional: true),
-            slot("T1 axial", [.t1], .axial, optional: true),
-            slot("T1 sagital pós-contraste", [.t1Contrast], .sagittal, optional: true),
-            slot("T1 axial pós-contraste", [.t1Contrast], .axial, optional: true),
+            slot("T2 sagital", [.t2], .sagittal, thick: true),
+            slot("T1 sagital", [.t1], .sagittal, thick: true),
+            slot("STIR sagital", [.stir], .sagittal, thick: true),
+            // Na cervical, às vezes só há o axial em gradiente ou em sequência balanceada.
+            slot("T2 axial", [.t2, .stir, .t2Star, .cisternography], .axial, thick: true),
+            slot("T2* axial", [.t2Star], .axial, optional: true, thick: true),
+            slot("T1 axial", [.t1], .axial, optional: true, thick: true),
+            slot("T1 sagital pós-contraste", [.t1Contrast], .sagittal, optional: true, thick: true),
+            slot("T1 axial pós-contraste", [.t1Contrast], .axial, optional: true, thick: true),
         ])
 
     static let mrSella = NeuroProtocol(
@@ -186,7 +187,7 @@ enum NeuroProtocols {
     static let ctNeck = NeuroProtocol(
         id: "protocolo-tc-pescoco", title: "Protocolo: TC de pescoço", modality: "CT", region: .neck,
         slots: [
-            slot("partes moles axial", [.ctContrast, .ctBrain], .axial, thick: true),
+            slot("partes moles axial", [.ctContrast, .ctBrain, .cta], .axial, thick: true),
             slot("partes moles coronal", [.ctContrast, .ctBrain], .coronal, optional: true),
             slot("partes moles sagital", [.ctContrast, .ctBrain], .sagittal, optional: true),
             slot("osso", [.ctBone], optional: true),
@@ -223,52 +224,6 @@ enum NeuroProtocols {
 
     static let all: [NeuroProtocol] = [mrBrain, mrSpine, mrSella, mrVessels, mrOrbits, mrFace, mrNeck, mrEars,
                                        ctHead, ctSpine, ctFace, ctEars, ctNeck, ctOrbits, ctSella, ctVessels]
-
-    /// Pontuação de uma série para ocupar uma posição: maior é melhor.
-    private static func rank(_ s: SeriesInfo, kindIndex: Int, slot: ProtocolSlot) -> [Int] {
-        let plane = s.plane
-        // 1º o plano pedido (ou o axial, se a posição não pede plano); 2º o tipo preferido; 3º a espessura de
-        // leitura, onde importa; 4º mais imagens; 5º número de série menor.
-        let rightPlane = plane == (slot.plane ?? .axial) ? 1 : 0
-        let thick = slot.prefersThick && isThick(s) ? 1 : 0
-        let order = slot.plane == nil ? [-kindIndex, rightPlane] : [rightPlane, -kindIndex]
-        return order + [thick, min(s.imageCount, 10_000), -(s.seriesNumber ?? 0)]
-    }
-
-    /// Corte grosso, de leitura. Sem a espessura no cabeçalho, julga pelo número de imagens.
-    private static func isThick(_ s: SeriesInfo) -> Bool {
-        s.header?.sliceThicknessMM.map { $0 >= 2.5 } ?? (s.imageCount <= 80)
-    }
-
-    /// Para cada posição do protocolo, a melhor série ainda não usada.
-    static func select(_ proto: NeuroProtocol, from series: [SeriesInfo]) -> ProtocolSelection {
-        var remaining = series.filter { $0.modality.uppercased() == proto.modality && $0.imageCount > 0 && !belongsElsewhere($0, proto) }
-        var chosen: [SeriesInfo] = []
-        var labels: [String] = []
-        var missing: [String] = []
-        for slot in proto.slots {
-            var best: (index: Int, rank: [Int])?
-            for (i, s) in remaining.enumerated() {
-                guard let kindIndex = slot.kindIndex(of: s) else { continue }
-                let r = rank(s, kindIndex: kindIndex, slot: slot)
-                if best == nil || best!.rank.lexicographicallyPrecedes(r) { best = (i, r) }
-            }
-            if let best {
-                chosen.append(remaining.remove(at: best.index))
-                labels.append(slot.label)
-            } else if !slot.isOptional {
-                missing.append(slot.label)
-            }
-        }
-        return ProtocolSelection(series: chosen, missing: missing, labels: labels)
-    }
-
-    /// Num exame de duas regiões, a série que se diz de outra delas.
-    private static func belongsElsewhere(_ s: SeriesInfo, _ proto: NeuroProtocol) -> Bool {
-        guard !proto.otherRegions.isEmpty else { return false }
-        let hint = StudyRegion.found(in: s.description).first ?? StudyRegion.bodyPart(s.header?.bodyPart)
-        return hint.map { $0 != proto.region && proto.otherRegions.contains($0) } ?? false
-    }
 
     /// Os protocolos de um exame, um por região reconhecida, na ordem do nome do exame.
     static func protocolsFor(study: String?, series: [SeriesInfo]) -> [NeuroProtocol] {

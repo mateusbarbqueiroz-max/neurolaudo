@@ -301,7 +301,7 @@ extension NeuroLaudoPlugin {
         autoOpen.leaveAlone(study)
         let exam = try autoOpen.quietly {
             try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study),
-                                       store: settingsInUse, swap: autoOpen.swap)
+                                       store: settingsInUse, swap: autoOpen.swap, turn: autoOpen.turn)
         }
         var outcome = exam.outcome
         tile(study, focus: exam.focus)
@@ -364,7 +364,7 @@ extension NeuroLaudoPlugin {
         guard let (study, exam) = lastArranged else { return }
         var notes = [comparisonNote(study)]
         if let exam {
-            notes += [exam.missingText, otherPatients(than: study).isEmpty ? "" : "Há outro paciente na tela: J fecha."]
+            notes += [exam.missingText, exam.partsText, otherPatients(than: study).isEmpty ? "" : "Há outro paciente na tela: J fecha."]
         } else {
             let left = missedSeries(of: study).count
             notes.insert(left == 0 ? "" : "Chegaram todas as séries; \(left) por abrir. K abre.", at: 0)

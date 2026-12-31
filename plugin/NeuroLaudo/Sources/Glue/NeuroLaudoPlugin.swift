@@ -144,6 +144,14 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             self.tracker.forget(series: place.series, study: place.study)
             return true
         }
+        arranger.turn = { [weak self] place, series in
+            guard let desk = self?.desk else { return false }
+            guard let series else {
+                desk.close(place)
+                return true
+            }
+            return desk.swap(place, to: series)
+        }
         arranger.takeOver = { [weak self] in self?.joinReplaced($0) ?? false }
         arranger.releaseKeys = { [weak self] in self?.desk?.releaseKeys() }
         arranger.transfer = { [weak self] in self?.desk?.transfer(of: $0) }

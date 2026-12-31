@@ -70,6 +70,32 @@ final class DicomHeaderTests: XCTestCase {
         return file
     }
 
+    /// A posição, o tamanho e a inclinação dizem que faixa do corpo a imagem mostra.
+    func testWhereTheImageIs() throws {
+        func image(_ position: String, _ orientation: String) throws -> DicomHeader {
+            var file = DicomBytes()
+            file.add(0x0008, 0x0008, "CS", "ORIGINAL\\PRIMARY")
+            file.add(0x0020, 0x0032, "DS", position)
+            file.add(0x0020, 0x0037, "DS", orientation)
+            file.add(0x0020, 0x0052, "UI", "1.2.826.0.1")
+            file.addNestedSequence(0x0021, 0x1001)
+            file.add(0x0028, 0x0010, "US", raw: DicomBytes.u16(301))
+            file.add(0x0028, 0x0011, "US", raw: DicomBytes.u16(201))
+            file.add(0x0028, 0x0030, "DS", "0.5\\0.75")
+            return try XCTUnwrap(DicomHeader(bytes: file.bytes))
+        }
+        let sagittal = try image("-12\\-90\\110", "0\\1\\0\\0\\0\\-1")
+        XCTAssertEqual(sagittal.heights?.range, -40...110)
+        XCTAssertEqual(sagittal.heights?.center, 35)
+        // Um axial inclinado: a altura dele é a do centro, e não a do canto.
+        let axial = try XCTUnwrap(image("-75\\-60\\50", "1\\0\\0\\0\\0.8\\-0.6").heights)
+        XCTAssertEqual(axial.center, 5, accuracy: 1e-9)
+        XCTAssertEqual(axial.range.lowerBound, -40, accuracy: 1e-9)
+        var without = sagittal
+        without.position = nil
+        XCTAssertNil(without.heights)
+    }
+
     private func check(_ header: DicomHeader?, line: UInt = #line) {
         XCTAssertEqual(header?.magneticFieldT, 3, line: line)
         XCTAssertEqual(header?.contrastAgent, "GADOLINIO", line: line)
