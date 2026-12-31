@@ -270,7 +270,8 @@ extension NeuroLaudoPlugin {
         guard let lines = try techniqueLines(of: study, database: database) else {
             throw PluginFailure("Este exame não é de ressonância nem de tomografia.")
         }
-        presenter?.show(MeasureOutcome(title: "Técnica e exame anterior", text: lines.block(for: clinic) + "\n\n" + priorNote(study),
+        presenter?.show(MeasureOutcome(title: "Técnica e exame anterior",
+                                       text: [lines.block(for: clinic), lines.doubt, priorNote(study)].compactMap { $0 }.joined(separator: "\n\n"),
                                        copyText: lines.block(for: clinic)), in: window)
     }
 
@@ -541,8 +542,8 @@ extension NeuroLaudoPlugin {
         guard let context, let autoOpen, let place = place(of: front) else { return }
         let database = try context.database(), onScreen = studiesOnScreen(), left = memory.gone(sides.current.uid)
         let plan = sides.current.uid == place.study
-            ? try CompareCommand.plan(for: place, inPrior: sides.prior.uid, database: database)
-            : try CompareCommand.plan(prior: place, inCurrent: sides.current.uid, reading: left?.focus, isAsked: isAsked,
+            ? try CompareCommand.plan(for: place, at: CompareCommand.height(shownIn: front), inPrior: sides.prior.uid, database: database)
+            : try CompareCommand.plan(prior: place, at: CompareCommand.height(shownIn: front), inCurrent: sides.current.uid, reading: left?.focus, isAsked: isAsked,
                                       isArriving: autoOpen.isArriving(sides.prior.uid), database: database)
         // O exame que se lia e que saiu da tela para o antigo entrar: volta agora em uma janela e, depois do par, inteiro.
         let returned = left.flatMap { memory.replaced(by: place.study).contains($0.study) && !onScreen.contains($0.study) ? $0 : nil }
@@ -615,7 +616,12 @@ extension NeuroLaudoPlugin {
             await self?.pairLoaded(plan)
             guard let self, let context = self.context, let pair = self.pairShown, let current = try? context.viewer(withID: pair.viewer),
                   let prior = try? context.viewer(withID: pair.priorViewer) else { return }
-            let (level, twins) = await CompareCommand.align(prior, to: current)
+            var spine = SpineShift.Answer.notSpine
+            if let database = try? context.database() {
+                spine = await CompareCommand.spine(plan.current, at: CompareCommand.height(shownIn: current), inPrior: plan.prior.study, database: database)
+            }
+            guard !Task.isCancelled, self.pairShown?.prior == plan.prior else { return }
+            let (level, twins) = await CompareCommand.align(prior, to: current, spine: spine)
             guard !Task.isCancelled, self.pairShown?.prior == plan.prior else { return }
             if level != .unavailable { self.desk?.lockSeries() }
             self.pairShown?.twins = twins
@@ -745,7 +751,8 @@ extension NeuroLaudoPlugin {
         do {
             let database = try context.database()
             guard id == pair.viewer else { return level(try CompareCommand.plan(for: pair.current, with: pair.prior, database: database), nil) }
-            try show(try CompareCommand.plan(for: pair.current, inPrior: pair.prior.study, database: database))
+            let height = (try? context.viewer(withID: pair.viewer)).flatMap(CompareCommand.height)
+            try show(try CompareCommand.plan(for: pair.current, at: height, inPrior: pair.prior.study, database: database))
         } catch {
             presenter?.show(.problem("Exame anterior", Self.describe(error) + " À direita continua a série de antes."), in: nil)
         }
@@ -1168,7 +1175,7 @@ extension NeuroLaudoPlugin {
         state.patient = found?.patientName ?? ""
         state.exam = ReportCommands.examLabel(study, database: database) ?? ""
         if let lines = (try? techniqueLines(of: study, database: database)) ?? nil {
-            state.lines.append(PanelLine(id: Self.techniqueLine, label: "Técnica", text: lines.technique[clinic] ?? ""))
+            state.lines.append(PanelLine(id: Self.techniqueLine, label: "Técnica", text: lines.technique[clinic] ?? "", warning: lines.doubt))
             state.lines.append(PanelLine(id: Self.priorLine, label: "Exame anterior", text: lines.prior[clinic] ?? "",
                                          warning: remotePrior(of: study).map { remote in
                                              let date = CompareCommand.dateText(remote.info.date)
@@ -1208,6 +1215,8 @@ extension NeuroLaudoPlugin {
 struct TechniqueLines: Sendable {
     var technique: [ClinicStyle: String]
     var prior: [ClinicStyle: String]
+    /// O que conferir na técnica antes de assinar.
+    var doubt: String?
 
     /// `nil` se o exame não é de RM nem de TC.
     @MainActor init?(study uid: String, database: IsiXDatabase) throws {
@@ -1215,7 +1224,7 @@ struct TechniqueLines: Sendable {
               let facts = Technique.facts(study: study.studyDescription, series: try HeaderReader.series(inStudy: uid, database: database)) else {
             return nil
         }
-        technique = facts.styled
+        (technique, doubt) = (facts.styled, facts.doubt)
         prior = PriorStudies.line(PriorStudies.mentioned(for: CompareCommand.info(study, database: database),
                                                          among: try CompareCommand.studies(ofPatient: study, database: database)))
     }

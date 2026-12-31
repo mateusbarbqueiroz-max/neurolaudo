@@ -53,8 +53,17 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     só valem entre séries com o mesmo referencial (campo 0020,0052). O exame sintético `rm-lombar-curva` tem lordose e o axial em
     blocos inclinados, como os de verdade; `Glue/TiltedSlices.swift` faz T1 e T2 rolarem juntos entre esses blocos, e
     `Glue/PlaceKeeper.swift`, a série que entra em uma janela abrir onde se estava naquele plano (o lugar da própria janela, o das
-    outras do exame, o último visto). `rm-lombar-curva-anterior` é o mesmo paciente meses antes, com outras inclinações: a tecla U
+    outras do exame, o último visto). `rm-coluna-partes` e o anterior dele têm o axial em dois blocos, com nomes e limites diferentes.
+    `rm-lombar-curva-anterior` é o mesmo paciente meses antes, com outras inclinações: a tecla U
     acerta o bloco e o corte por `Core/SlicePlanes.swift` (`twins`), e `followBlocks` os mantém ao rolar.
+  - Tecla U, nível no exame anterior. Encéfalo: `Core/LevelMatch.swift` (conteúdo dos cortes; série com menos de 7 cm de altura também
+    procura a cabeça no plano). Coluna: `Glue/SpineShift.swift` e `Core/SagittalMatch.swift` (os sagitais dos dois exames, lidos dos
+    arquivos por `Core/DicomReader.swift` e `Core/PlacedSlice.swift`, sem compressão). Com dúvida, o aviso diz "aproximado".
+  - Coluna com o axial em partes: `Core/SeriesChoice.swift` (as partes, e a tecla K que passa de uma à outra).
+  - Contraste na técnica: `Core/Technique.swift` e `SeriesClassifier` (nomes, agente, via, dose). Se se contradizem, "___" e um aviso.
+  - Lado contralateral: `Core/HeadAxis.swift` (eixo de simetria do corte); a unidade do ADC vem da série inteira (`quantity`).
+  - Essas contas foram acertadas em exames reais públicos (Imaging Data Commons: índice no pacote `idc-index-data` do PyPI, arquivos no S3 pelo
+    `series_aws_url` dele). Mudá-las exige medir de novo; os números e os limites estão em `docs/ANALISE-PLANTAO.md`.
   - `Glue/PriorSearch.swift` pergunta aos servidores do IsiX pelo exame anterior; quem o traz é o link `Retrieve` sem `then=Open`.
   - Que exame serve de anterior: `PriorStudies` (`Core/HangingProtocol.swift`) e `StudyRegion.canMatch`. O nome TUSS que só lista
     opções ("Coluna cervical ou dorsal ou lombar") é resolvido pelas séries: em Glue, usar `CompareCommand.info`, não `StudyInfo(…)`.
@@ -107,6 +116,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   `https://github.com/swiftwasm/swift/releases/download/swift-wasm-5.10.0-RELEASE/swift-wasm-5.10.0-RELEASE-ubuntu22.04_x86_64.tar.gz`
   (descompactar e pôr `usr/bin` no PATH).
 - `switch` sobre um enum do kit (`IsiXViewerInput.Kind`, `IsiXMPREvent`, `IsiXEvent`) precisa de `default`: o Linux aceita sem, o Mac não.
+- O Swift trava ("unable to type-check") em conta longa numa linha só ou em lista de tuplas com contas: separar, com o tipo escrito.
 - XCTest em Linux aborta com classe de teste `@MainActor`. Usar
   `MainActor.assumeIsolated`, como em `plugin/Tests/NeuroLaudoTests/GlueTests.swift`.
 - Membros com "stub" no nome só existem na imitação do kit. O código em

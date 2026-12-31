@@ -78,8 +78,7 @@ extension NeuroProtocols {
     /// Num exame de duas regiões, a série que se diz de outra delas.
     private static func belongsElsewhere(_ s: SeriesInfo, _ proto: NeuroProtocol) -> Bool {
         guard !proto.otherRegions.isEmpty else { return false }
-        let hint = StudyRegion.found(in: s.description).first ?? StudyRegion.bodyPart(s.header?.bodyPart)
-        return hint.map { $0 != proto.region && proto.otherRegions.contains($0) } ?? false
+        return StudyRegion.said(by: s).map { $0 != proto.region && proto.otherRegions.contains($0) } ?? false
     }
 
     // MARK: partes

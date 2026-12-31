@@ -181,9 +181,12 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
 2. **N T** copia a linha da técnica e a do exame anterior. Cole no Laudite.
 3. **U** põe o exame anterior ao lado, na mesma sequência e no mesmo corte, com as duas rolando juntas.
    **⌘→** e **⌘←** passam os dois para a sequência seguinte ou a anterior. **U** de novo volta.
-   Na lombar, os dois ficam no mesmo disco e seguem juntos de um disco para o outro, mesmo que cada exame tenha os blocos do
-   axial com a sua inclinação. Se os dois não estiverem no mesmo lugar, clique em **Sincronizar** (o cadeado da barra do IsiX)
-   para soltar, role um deles até o corte certo e clique de novo: daí em diante vale a sua posição.
+   Na coluna, o nível vem do sagital: o NeuroLaudo compara as vértebras dos dois exames e acha a diferença de altura entre eles,
+   porque o paciente nunca deita no mesmo lugar. Com o axial em partes, entra a parte do anterior que cobre o seu corte. Os dois
+   seguem juntos de um disco para o outro, mesmo que cada exame tenha os blocos com a sua inclinação. Leia o aviso: **"em nível
+   aproximado: confira"** quer dizer que há dúvida, comum na torácica (as vértebras se parecem) e nas séries finas, como as dos
+   ouvidos; ele também diz quando o anterior não tem corte naquele nível. Se os dois não estiverem no mesmo lugar, clique em **Sincronizar** (o cadeado da barra do
+   IsiX) para soltar, role um deles até o corte certo e clique de novo: daí em diante vale a sua posição.
    Se o anterior só está no PACS, **U** o traz: siga lendo, e ele entra ao lado quando terminar de chegar.
    Só conta como anterior o exame da mesma parte do corpo: a cervical não é comparada com a lombar, nem a angio
    arterial com a venosa. Dois exames com menos de uma hora entre eles são da mesma sessão, e nenhum é o anterior.
@@ -328,11 +331,11 @@ para ampliar.
 densidade média, em UH; no mapa de ADC, o ADC médio em 10-3 mm²/s. Desenhe outra igual no lado contralateral e aperte **G**: sai
 a comparação ("ADC médio de 0,45 x 10-3 mm²/s (0,80 no lado contralateral; razão de 0,56)"). A primeira desenhada é a da lesão,
 e o NeuroLaudo escreve em cada marca o que ela é: **Área medida** ou **Lado contralateral**. As duas só são comparadas se
-estiverem no mesmo lugar dos dois lados da cabeça; se não, cada uma sai sozinha.
+estiverem no mesmo lugar dos dois lados da cabeça, que pode estar torta; se não, cada uma sai sozinha.
 
 - O valor fica copiado, para colar no meio da frase. Não entra no texto do exame, porque o NeuroLaudo não sabe de que é a área.
 - Nas outras sequências e nos mapas de perfusão, o número sozinho não diz nada: sai só a razão entre os dois lados.
-- Cada aparelho grava o mapa de ADC em uma unidade; o NeuroLaudo a deduz pelo valor típico do encéfalo. Se não a reconhece,
+- Cada aparelho grava o mapa de ADC em uma unidade; o NeuroLaudo a deduz pelos valores da série inteira. Se não a reconhece,
   avisa, e também sai só a razão.
 - No MPR, leia a média na própria marca: ali o IsiX não deixa o complemento ler os pixels.
 
@@ -370,7 +373,8 @@ mesmo tipo. Os avisos aparecem na tela e não vão para o texto. O texto não é
 fecha. Confira sempre cada frase antes de assinar o laudo.
 
 A técnica sai do que o exame informa (aparelho, sequências, contraste); o que ele não informa fica como
-"___". A frase do exame anterior cita só o que está **neste Mac**: sem nenhum, ela diz que as imagens não
+"___". O contraste também fica assim quando o nome do exame diz uma coisa e as séries, outra: o aviso conta o motivo, e você
+completa. A frase do exame anterior cita só o que está **neste Mac**: sem nenhum, ela diz que as imagens não
 estão disponíveis. Se há um mais recente no PACS, o aviso de N T e o painel dão a data dele, e U o traz.
 
 **Exame anterior no PACS.** O NeuroLaudo pergunta aos servidores da lista do IsiX (Passo 2) pelos exames do

@@ -248,6 +248,12 @@ EXAMES = {
         ("3-pl Loc", "t1", "sag", 30, {}), ("Sag T2 FSE", "t2", "sag", 5, {}), ("Sag T1 FSE", "t1", "sag", 5, {}), ("Sag STIR", "stir", "sag", 5, {}),
         ("Ax T2 LOWER", "t2", "ax", 5, {"_faixa": (-115, 10)}), ("Ax T2 UPPER", "t2", "ax", 5, {"_faixa": (0, 115)}),
         ("Ax T1 LOWER", "t1", "ax", 5, {"_faixa": (-115, 10)}), ("Ax T1 UPPER", "t1", "ax", 5, {"_faixa": (0, 115)})]),
+    # O mesmo paciente meses antes, com a mesa em outro lugar e os blocos com outros nomes e outro corte entre eles: a tecla U tem de abrir o
+    # bloco que cobre o nível.
+    "rm-coluna-partes-anterior": dict(vol=lambda: coluna(Lordose()), modalidade="MR", nome="RM COLUNA PARTES", ident="PL14", exame="RM COLUNA LOMBAR",
+                                      data="20260310", campo=1.5, fabricante="GE MEDICAL SYSTEMS", mesa=(4, 6, -30), series=[
+        ("Sag T2 FSE", "t2", "sag", 5, {}), ("Sag T1 FSE", "t1", "sag", 5, {}),
+        ("Ax T2 L3-S1", "t2", "ax", 5, {"_faixa": (-115, 25)}), ("Ax T2 T12-L3", "t2", "ax", 5, {"_faixa": (15, 115)})]),
     "rm-cervical": dict(vol=coluna, modalidade="MR", nome="RM CERVICAL", ident="PL05", exame="RESSONANCIA MAGNETICA DA COLUNA CERVICAL", data="20261229",
                         campo=3, fabricante="GE MEDICAL SYSTEMS", series=[
         ("Sag T2 FSE", "t2", "sag", 5, {}), ("Sag T1 FSE", "t1", "sag", 5, {}), ("Sag STIR", "stir", "sag", 5, {}), ("Ax T2 FSE", "t2", "ax", 5, {}),

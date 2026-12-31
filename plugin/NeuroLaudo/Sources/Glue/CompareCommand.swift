@@ -52,22 +52,23 @@ import IsiXPluginKit
 
     /// A janela da frente é do exame antigo (`prior`): a série do atual é a equivalente à dela, a que se lia (`reading`) ou,
     /// sem nenhuma das duas, a primeira que os dois exames têm. `isAsked` falso: ninguém escolheu a série de `prior`.
-    /// `isArriving`: o antigo ainda está chegando; sem a equivalente à que se lia, ele fica como está até ela chegar.
-    static func plan(prior: SeriesPlace, inCurrent current: String, reading: SeriesPlace?, isAsked: Bool, isArriving: Bool,
+    /// `isArriving`: o antigo ainda está chegando; sem a equivalente à que se lia, ele fica como está até ela chegar. `height`: a
+    /// altura do corte à mostra.
+    static func plan(prior: SeriesPlace, at height: Double? = nil, inCurrent current: String, reading: SeriesPlace?, isAsked: Bool, isArriving: Bool,
                      database: IsiXDatabase) throws -> Plan {
         let old = try HeaderReader.series(inStudy: prior.study, database: database)
         let new = try HeaderReader.series(inStudy: current, database: database), study = try studyInfo(prior.study, database)
         /// A série `uid` de um exame e a equivalente no outro. O localizador não serve para comparar.
-        func match(_ uid: String?, of own: [SeriesInfo], in other: [SeriesInfo]) -> (own: SeriesInfo, other: SeriesInfo)? {
+        func match(_ uid: String?, at height: Double?, of own: [SeriesInfo], in other: [SeriesInfo]) -> (own: SeriesInfo, other: SeriesInfo)? {
             guard let item = own.first(where: { $0.uid == uid }), SeriesClassifier.classify(item) != .localizer else { return nil }
-            return PriorStudies.counterpart(of: item, in: other).map { (item, $0) }
+            return counterpart(of: item, at: height, among: own, in: other, study: study, database: database).map { (item, $0) }
         }
         func plan(_ now: SeriesInfo, _ before: SeriesInfo) -> Plan {
             Plan(current: SeriesPlace(study: current, series: now.uid), prior: SeriesPlace(study: prior.study, series: before.uid),
                  priorStudy: study, priorSeries: before)
         }
-        let chosen = match(prior.series, of: old, in: new).map { plan($0.other, $0.own) }
-        let read = match(reading?.series, of: new, in: old).map { plan($0.own, $0.other) }
+        let chosen = match(prior.series, at: height, of: old, in: new).map { plan($0.other, $0.own) }
+        let read = match(reading?.series, at: nil, of: new, in: old).map { plan($0.own, $0.other) }
         if isArriving, !isAsked, read == nil, let shown = old.first(where: { $0.uid == prior.series }),
            let mine = new.first(where: { $0.uid == reading?.series }) ?? new.filter({ $0.imageCount > 1 && SeriesClassifier.classify($0) != .localizer })
             .min(by: { ($0.seriesNumber ?? .max, $0.uid) < ($1.seriesNumber ?? .max, $1.uid) }) {
@@ -82,13 +83,14 @@ import IsiXPluginKit
         return first
     }
 
-    /// A série de `prior` equivalente à série `current`.
-    static func plan(for current: SeriesPlace, inPrior prior: String, database: IsiXDatabase) throws -> Plan {
+    /// A série de `prior` equivalente à série `current`. `height`: a altura do corte à mostra.
+    static func plan(for current: SeriesPlace, at height: Double? = nil, inPrior prior: String, database: IsiXDatabase) throws -> Plan {
         var info = try database.series(withInstanceUID: current.series).map(SeriesInfo.init)
             ?? SeriesInfo(uid: current.series, description: "", modality: "", imageCount: 0, seriesNumber: nil)
         info.header = HeaderReader.header(ofSeries: current.series, database: database)
         let study = try studyInfo(prior, database)
-        guard let match = PriorStudies.counterpart(of: info, in: try HeaderReader.series(inStudy: prior, database: database)) else {
+        guard let match = counterpart(of: info, at: height, among: try HeaderReader.series(inStudy: current.study, database: database),
+                                      in: try HeaderReader.series(inStudy: prior, database: database), study: study, database: database) else {
             throw PluginFailure("O exame anterior\(dateText(study.date)) não tem série equivalente a «\(info.description)».")
         }
         return Plan(current: current, prior: SeriesPlace(study: prior, series: match.uid), priorStudy: study, priorSeries: match)
@@ -112,15 +114,31 @@ import IsiXPluginKit
     /// As séries que existem nos dois exames, na ordem do atual: cada uma com a equivalente do anterior.
     static func plans(current: String, prior: String, database: IsiXDatabase) throws -> [Plan] {
         let old = try HeaderReader.series(inStudy: prior, database: database), study = try studyInfo(prior, database)
-        return try HeaderReader.series(inStudy: current, database: database)
-            .filter { $0.imageCount > 1 && SeriesClassifier.classify($0) != .localizer }
+        let new = try HeaderReader.series(inStudy: current, database: database)
+        return new.filter { $0.imageCount > 1 && SeriesClassifier.classify($0) != .localizer }
             .sorted { ($0.seriesNumber ?? .max, $0.uid) < ($1.seriesNumber ?? .max, $1.uid) }
             .compactMap { item in
-                PriorStudies.counterpart(of: item, in: old).map {
+                counterpart(of: item, at: nil, among: new, in: old, study: study, database: database).map {
                     Plan(current: SeriesPlace(study: current, series: item.uid), prior: SeriesPlace(study: prior, series: $0.uid),
                          priorStudy: study, priorSeries: $0)
                 }
             }
+    }
+
+    /// A série de `other` equivalente a `item`, do exame com as séries `own`. Uma coluna pode ter o mesmo axial em blocos, com qualquer nome:
+    /// vem o que cobre a altura `height` ou, sem ela, o trecho de `item`.
+    private static func counterpart(of item: SeriesInfo, at height: Double?, among own: [SeriesInfo], in other: [SeriesInfo], study: StudyInfo,
+                                    database: IsiXDatabase) -> SeriesInfo? {
+        let all = PriorStudies.candidates(for: item, in: other)
+        guard all.filter({ $0.plane == item.plane }).count > 1,
+              case .found(let found) = SpineShift.find(item, at: height ?? item.header?.heights?.center, of: study, among: own, in: other, database: database) else {
+            return PriorStudies.counterpart(of: item, in: other)
+        }
+        // No sagital, a altura do corte não diz nada: vale o campo inteiro.
+        let shown = item.plane == .axial ? height.map { $0...$0 } : nil
+        let stretch = (shown ?? HeaderReader.measured([item], database: database).first?.coverage)
+            .map { $0.lowerBound + found.shift.z...$0.upperBound + found.shift.z }
+        return PriorStudies.counterpart(of: item, in: HeaderReader.measured(all, database: database), covering: stretch)
     }
 
     static func dateText(_ date: Date?) -> String { date.map { " de " + Fmt.date($0) } ?? "" }
@@ -131,6 +149,7 @@ import IsiXPluginKit
         switch level {
         case .matched: text += ", no mesmo nível."
         case .approximate: text += ", em nível aproximado: confira."
+        case .outside: text += ". Ele não tem corte neste nível: este é o mais próximo."
         case .unavailable: text += ". Os planos não coincidem: role cada uma."
         }
         if isFirst { text += " ⌘→ passa para a próxima série dos dois exames; U volta a todas as janelas." }
@@ -139,7 +158,12 @@ import IsiXPluginKit
 
     // MARK: mesmo nível
 
-    enum Level: Equatable { case matched, approximate, unavailable }
+    enum Level: Equatable {
+        case matched, approximate
+        /// O outro exame não chega a esta altura.
+        case outside
+        case unavailable
+    }
 
     /// Distância entre os cortes que entram na comparação, em mm: mais perto que isto só gasta tempo.
     static let sampleMM = 4.0
@@ -168,29 +192,68 @@ import IsiXPluginKit
         return LevelMatch.stack(sketches)
     }
 
-    /// Leva `prior` ao nível em que `current` está. `twins`: os pares de cortes, quando os dois exames são feitos em blocos, um por disco.
-    static func align(_ prior: IsiXViewer, to current: IsiXViewer) async -> (level: Level, twins: BlockTwins?) {
+    /// Mais longe que isto, em mm, o corte mais próximo é de outro nível.
+    private static let sameLevelMM = 12.0
+
+    /// Leva `prior` ao nível em que `current` está. `spine`: onde, pelos sagitais, uma coluna está na outra. `twins`: os pares de cortes,
+    /// quando os dois exames são feitos em blocos, um por disco, ou quando o anterior só cobre uma parte do atual.
+    static func align(_ prior: IsiXViewer, to current: IsiXViewer, spine: SpineShift.Answer = .notSpine) async -> (level: Level, twins: BlockTwins?) {
         guard let own = SlicePlanes(of: current), let other = SlicePlanes(of: prior), let direction = own.direction, let across = other.direction,
               abs(direction.dot(across)) >= 0.9 else { return (.unavailable, nil) }
         let here = own.positions(along: direction), there = other.positions(along: direction)
         let isCT = (try? current.series().modality)?.uppercased() == "CT"
-        guard let a = await stack(of: current, positions: here, isCT: isCT), let b = await stack(of: prior, positions: there, isCT: isCT),
-              let slice = try? current.currentPosition().slice, here.indices.contains(slice) else { return (.unavailable, nil) }
-        let position = here[slice]
-        let level: Level, target: Double
-        if let found = LevelMatch.offset(from: a, to: b) {
-            (level, target) = (.matched, position + found.offsetMM)
-            PluginLog.note("comparação: mesmo nível a \(Int(found.offsetMM.rounded())) mm, semelhança \(Fmt.number(found.score, decimals: 2))")
-        } else if let fraction = LevelMatch.proportional(position, from: a, to: b) {
-            (level, target) = (.approximate, fraction)
+        /// A mesma imagem nos dois exames, pelo conteúdo dos cortes. `near`: só até `sameLevelMM` desta diferença.
+        func content(near: Double? = nil, isSameTarget: Bool = false) async -> (offset: Double, level: Level)? {
+            guard let a = await stack(of: current, positions: here, isCT: isCT), let b = await stack(of: prior, positions: there, isCT: isCT),
+                  let slice = try? current.currentPosition().slice, here.indices.contains(slice) else { return nil }
+            if let found = LevelMatch.offset(from: a, to: b, near: near.map { $0 - sameLevelMM...$0 + sameLevelMM }, isSameTarget: isSameTarget) {
+                let level = found.isCertain ? "mesmo nível" : "nível provável"
+                PluginLog.note("comparação: \(level) a \(Int(found.offsetMM.rounded())) mm, semelhança \(Fmt.number(found.score, decimals: 2))")
+                return (found.offsetMM, found.isCertain ? .matched : .approximate)
+            }
+            guard near == nil, let fraction = LevelMatch.proportional(here[slice], from: a, to: b) else { return nil }
             PluginLog.note("comparação: nível pela altura relativa")
-        } else {
-            return (.unavailable, nil)
+            return (fraction - here[slice], .approximate)
         }
-        let offset = target - position, twins = own.twins(in: other, direction: direction, offset: offset)
+        let found: (offset: Double, level: Level)?
+        switch spine {
+        case .notSpine: found = await content(isSameTarget: true)
+        // Vértebras vizinhas se parecem: sem o sagital, o axial pode acertar a do lado.
+        case .unknown: found = await content().map { ($0.offset, .approximate) }
+        case .found(let spine):
+            let offset = spine.shift.dot(direction)
+            if spine.trust == .centers, abs(direction.z) > 0.7, let near = await content(near: offset) {
+                found = (near.offset, .approximate)
+            } else {
+                found = (offset, spine.trust == .certain ? .matched : .approximate)
+            }
+        }
+        guard let (offset, level) = found, let slice = try? current.currentPosition().slice, here.indices.contains(slice) else { return (.unavailable, nil) }
+        let target = here[slice] + offset, twins = own.twins(in: other, direction: direction, offset: offset)
         guard let best = twins[slice] ?? nearest(to: target, in: there, like: slice, of: here),
               (try? prior.setCurrentSlice(best)) != nil else { return (.unavailable, nil) }
-        return (level, twins.isEmpty ? nil : BlockTwins(prior: twins, current: other.twins(in: own, direction: direction, offset: -offset)))
+        let isOutside = twins[slice] == nil && abs(there[best] - target) > sameLevelMM
+        if twins.isEmpty, isOutside {
+            // A trava do IsiX guardaria a distância errada: cada corte passa a ter o seu par, e os que sobram ficam com o da ponta.
+            func pairs(_ from: [Double], _ to: [Double], _ offset: Double) -> [Int: Int] {
+                Dictionary(uniqueKeysWithValues: from.indices.compactMap { index in nearest(to: from[index] + offset, in: to, like: index, of: from).map { (index, $0) } })
+            }
+            return (.outside, BlockTwins(prior: pairs(here, there, offset), current: pairs(there, here, -offset)))
+        }
+        return (isOutside ? .outside : level,
+                twins.isEmpty ? nil : BlockTwins(prior: twins, current: other.twins(in: own, direction: direction, offset: -offset)))
+    }
+
+    /// Onde a série `current`, na altura `height`, está no exame anterior, se for coluna.
+    static func spine(_ current: SeriesPlace, at height: Double?, inPrior prior: String, database: IsiXDatabase) async -> SpineShift.Answer {
+        guard let new = try? HeaderReader.series(inStudy: current.study, database: database), let item = new.first(where: { $0.uid == current.series }),
+              let old = try? HeaderReader.series(inStudy: prior, database: database), let study = try? studyInfo(prior, database) else { return .notSpine }
+        return await SpineShift.search(item, at: height, of: study, among: new, in: old, database: database)
+    }
+
+    /// A altura no paciente do corte à mostra em uma janela.
+    static func height(shownIn viewer: IsiXViewer) -> Double? {
+        (try? viewer.currentPosition().slice).flatMap { PlaceKeeper.Spot(viewer, $0) }?.center.z
     }
 
     /// O corte mais perto de `target`. Se a posição se repete (difusão com vários valores de b), a mesma repetição do atual.

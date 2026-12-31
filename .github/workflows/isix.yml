@@ -80,7 +80,8 @@ jobs:
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/rm"
           python engine/scripts/make_phantom.py --t1 "$RUNNER_TEMP/t1"
           python engine/scripts/make_phantom.py --flair "$RUNNER_TEMP/flair"
-          python engine/scripts/make_worklist.py "$RUNNER_TEMP/coluna" rm-lombar-curva rm-lombar-curva-anterior rm-coluna-partes
+          python engine/scripts/make_worklist.py "$RUNNER_TEMP/coluna" rm-lombar-curva rm-lombar-curva-anterior \
+            rm-coluna-partes rm-coluna-partes-anterior
           # Um exame de RM que só o PACS de teste tem: é ele que o link do botão do PACS vai buscar.
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/pacs"
           echo "PACS_ESTUDO=$(python -c "import glob, pydicom; print(pydicom.dcmread(sorted(glob.glob('$RUNNER_TEMP/pacs/atual/01/*.dcm'))[0]).StudyInstanceUID)")" >> "$GITHUB_ENV"
@@ -413,6 +414,7 @@ jobs:
           # os dois têm de chegar juntos.
           teclar u "control down, option down"
           sleep 8
+          conferir "U na coluna acha o nível pelos sagitais" anotado 1m 'coluna: mesmo nível pelos sagitais a -3[01] mm'
           read X Y L A <<< "$(janela t2_tse_tra)"
           rato clique "@$((X + L / 2)),$((Y + A - 100))" || true
           sleep 1
@@ -432,12 +434,14 @@ jobs:
           conferir "as janelas voltam depois da comparação" voltou
           screencapture -x "$SAIDA/5j-janelas-de-volta.png" || echo "captura falhou"
           # Uma coluna com o axial em duas partes: abre na de cima, e K passa para a de baixo nas mesmas janelas, e volta.
-          fechar_tudo
-          sleep 3
-          open -a "$APP" "$RUNNER_TEMP/coluna/rm-coluna-partes" || echo "open falhou"
-          sleep 15
-          clicar_isix "Copy Links"
-          sleep 25
+          for e in rm-coluna-partes-anterior rm-coluna-partes; do
+            fechar_tudo
+            sleep 3
+            open -a "$APP" "$RUNNER_TEMP/coluna/$e" || echo "open falhou"
+            sleep 15
+            clicar_isix "Copy Links"
+            sleep 25
+          done
           parte() { [ -n "$(janela "Ax T2 $1")" ] && [ -n "$(janela "Ax T1 $1")" ] && [ -z "$(janela "Ax T2 $2")" ] && [ -z "$(janela "Ax T1 $2")" ]; }
           conferir "coluna em partes: abre só a de cima" parte UPPER LOWER
           screencapture -x "$SAIDA/5k-coluna-parte-1.png" || echo "captura falhou"
@@ -449,6 +453,26 @@ jobs:
           teclar k "control down, option down"
           sleep 10
           conferir "K de novo volta à parte de cima" parte UPPER LOWER
+          # O exame de março tem o axial em outros dois blocos, com outros nomes, e o de baixo tem mais cortes. U no corte mais alto
+          # abre o de cima; na parte de baixo, o de baixo.
+          par() { [ -n "$(janela "$1")" ] && [ -n "$(janela "$2")" ] && [ -z "$(janela "$3")" ]; }
+          read X Y L A <<< "$(janela "Ax T2 UPPER")"
+          rato clique "@$((X + L / 2)),$((Y + A - 100))" || true
+          sleep 1
+          rato clique "@$((X + L - 7)),$((Y + 39))" || true
+          sleep 2
+          teclar u "control down, option down"
+          sleep 8
+          screencapture -x "$SAIDA/5m-bloco-anterior-1.png" || echo "captura falhou"
+          conferir "U abre o bloco do exame anterior que cobre o corte" par "Ax T2 UPPER" "Ax T2 T12-L3" "Ax T2 L3-S1"
+          teclar u "control down, option down"
+          sleep 8
+          teclar k "control down, option down"
+          sleep 10
+          teclar u "control down, option down"
+          sleep 8
+          screencapture -x "$SAIDA/5n-bloco-anterior-2.png" || echo "captura falhou"
+          conferir "U na parte de baixo abre o outro bloco" par "Ax T2 LOWER" "Ax T2 L3-S1" "Ax T2 T12-L3"
 
       - name: Volumetria dentro do IsiX (fantoma de T1 volumétrico)
         if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
@@ -729,7 +753,9 @@ jobs:
           fi
           # O GitHub recusa arquivo vazio, e um só recusado derruba a publicação de todos.
           find . -maxdepth 1 -type f -empty -delete
-          gh release upload teste-isix ./* --clobber
+          # O GitHub às vezes responde com erro 500: tentar de novo antes de dar o teste por falho.
+          for vez in 1 2 3 4; do gh release upload teste-isix ./* --clobber && exit 0; sleep $((vez * 10)); done
+          exit 1
 
       # As etapas seguem até o fim mesmo quando uma conferência não passa; é aqui que o teste termina em falha.
       - name: Resultado das conferências

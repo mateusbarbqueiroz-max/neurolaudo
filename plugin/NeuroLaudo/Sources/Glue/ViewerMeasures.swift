@@ -302,8 +302,9 @@ struct Drawing {
     /// área. O nome guarda o papel de cada uma, porque o IsiX põe na frente da lista a marca em que se clica.
     static func area(_ chosen: IsiXROI, among others: [IsiXROI], geometry: IsiXImageGeometry, in viewer: IsiXViewer) throws -> MeasureOutcome {
         var pair = [chosen], best = Double.infinity
+        let axis = others.count > 1 ? headAxis(of: viewer, geometry) : nil
         for other in others where other.id != chosen.id {
-            guard let gap = mirrorGap(chosen, other, geometry, in: viewer), gap < best else { continue }
+            guard let gap = mirrorGap(chosen, other, axis, geometry, in: viewer), gap < best else { continue }
             best = gap
             pair = isMeasured(other, before: chosen, in: others) ? [other, chosen] : [chosen, other]
         }
@@ -324,10 +325,17 @@ struct Drawing {
         let kind = SeriesClassifier.classify(description: series.seriesDescription ?? "", modality: modality)
         if kind == .perfusion { return .map }
         guard kind == .adc else { return modality == "CT" ? .density : .signal }
-        // A mediana dos pixels com sinal, em uma amostra do corte.
-        let samples = (try? viewer.image().scalarPixels?.samples) ?? []
+        // A unidade é a da série: em um corte só, com muito fundo, a mediana engana por dez vezes.
+        let last = max(0, series.sliceCount - 1)
+        let medians = Set([0.3, 0.4, 0.5, 0.6, 0.7].map { Int(Double(last) * $0) }).compactMap { medianSignal(of: viewer, slice: $0) }.sorted()
+        return .adc(scale: medians.isEmpty ? nil : AreaResult.adcScale(median: medians[medians.count / 2]))
+    }
+
+    /// A mediana dos pixels com sinal, em uma amostra do corte.
+    private static func medianSignal(of viewer: IsiXViewer, slice: Int) -> Double? {
+        let samples = (try? viewer.image(slice: slice).scalarPixels?.samples) ?? []
         let values = stride(from: 0, to: samples.count, by: max(1, samples.count / 20_000)).map { samples[$0] }.filter { $0 > 0 }.sorted()
-        return .adc(scale: values.isEmpty ? nil : AreaResult.adcScale(median: Double(values[values.count / 2])))
+        return values.isEmpty ? nil : Double(values[values.count / 2])
     }
 
     /// Das duas, a da lesão é a que já tem esse nome ou, sem nome nosso, a primeira desenhada: a de número menor ("Oval 1") ou a que o
@@ -345,13 +353,25 @@ struct Drawing {
         return one > other
     }
 
-    private static func mirrorGap(_ a: IsiXROI, _ b: IsiXROI, _ geometry: IsiXImageGeometry, in viewer: IsiXViewer) -> Double? {
+    /// O eixo de simetria da cabeça no corte à mostra, se de um lado ao outro da imagem é de um lado ao outro do paciente (não no sagital).
+    private static func headAxis(of viewer: IsiXViewer, _ geometry: IsiXImageGeometry) -> HeadAxis? {
+        guard abs(geometry.rowDirection.x) > 0.8, let pixels = try? viewer.image().scalarPixels else { return nil }
+        let isCT = (try? viewer.series().modality)?.uppercased() == "CT"
+        return HeadAxis.find(pixels.samples, width: pixels.width, columnMM: geometry.columnSpacing, rowMM: geometry.rowSpacing, isCT: isCT)
+    }
+
+    private static func mirrorGap(_ a: IsiXROI, _ b: IsiXROI, _ axis: HeadAxis?, _ geometry: IsiXImageGeometry, in viewer: IsiXViewer) -> Double? {
         func center(_ roi: IsiXROI) -> Vec3? {
             let ends = endpoints(of: roi, geometry: geometry)
             return ends.isEmpty ? nil : ends.reduce(Vec3(x: 0, y: 0, z: 0), +) * (1 / Double(ends.count))
         }
         guard let one = center(a), let other = center(b) else { return nil }
-        // O meio da cabeça na altura das duas; sem achar as bordas dela, o da imagem.
+        func place(_ point: Vec3) -> HeadAxis.Place {
+            let pixel = geometry.pixelPoint(of: IsiXVector3(x: point.x, y: point.y, z: point.z))
+            return (pixel.x * geometry.columnSpacing, pixel.y * geometry.rowSpacing)
+        }
+        if let gap = axis?.gap(place(one), place(other)) { return gap }
+        // Sem o eixo, ou se ele não serve (os ombros cortados pelo campo): o meio da cabeça na altura das duas ou, sem as bordas dela, o da imagem.
         let between = (one + other) * 0.5
         let row = geometry.pixelPoint(of: IsiXVector3(x: between.x, y: between.y, z: between.z)).y
         let pixels = try? viewer.image().scalarPixels, isCT = (try? viewer.series().modality)?.uppercased() == "CT"

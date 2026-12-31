@@ -236,7 +236,13 @@ struct AreaResult: Equatable, Sendable {
     /// `nil` se são lugares diferentes, como quando uma delas está na linha média. A cabeça nunca está de todo reta.
     static func mirrorGap(_ a: Vec3, _ b: Vec3, middle: Double) -> Double? {
         let gap = b - a, width = abs(gap.x), offset = abs((a.x + b.x) / 2 - middle), across = (gap.y * gap.y + gap.z * gap.z).squareRoot()
-        return width >= 15 && offset <= max(6, 0.3 * width) && across <= 30 ? offset + across : nil
+        return isMirrored(width: width, offset: offset, along: across) ? offset + across : nil
+    }
+
+    /// Quem desenha não acerta o espelho exato. `width`: de uma área à outra; `offset`: o quanto o meio entre elas foge do meio da cabeça;
+    /// `along`: o quanto uma está mais à frente que a outra. Em mm.
+    static func isMirrored(width: Double, offset: Double, along: Double) -> Bool {
+        width >= 15 && offset <= max(6, 0.3 * width) && along <= 30
     }
 
     /// A coluna do meio da cabeça na altura de `row`, pelas bordas dela em algumas linhas da imagem; `nil` se não se acham as bordas.

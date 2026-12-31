@@ -166,22 +166,97 @@ enum SeriesClassifier {
     private static let contrastNouns: Set<String> = ["CONTRASTE", "CONTRAST", "CONTRASTADO", "CONTRASTADA", "CONTR", "CONT", "CTE", "GD", "GAD", "GADO",
                                                      "GADOLINIO", "GADOLINIUM"]
     private static let contrastMarks: Set<String> = contrastNouns.union([
-        "POS", "POST", "CE", "WC", "+C", "C+", "+GD", "+GAD", "+GADO", "+CE", "+CONTRASTE", "+CONTRAST", "POSGD", "POSTGD", "POSGAD", "POSTGAD",
+        "CE", "WC", "+C", "C+", "+GD", "+GAD", "+GADO", "+CE", "+CONTRASTE", "+CONTRAST", "POSGD", "POSTGD", "POSGAD", "POSTGAD",
         "POSCONTRASTE", "POSTCONTRAST", "ENHANCED",
     ])
+    /// Fases de depois da injeção, na tomografia, pelo começo da palavra. "ARTERIAL" e "VENOSA" são de angio.
+    private static let contrastPhases = ["VENOUS", "PORTAL", "TARDI", "DELAY", "EQUILIB", "EXCRET", "NEFROGR", "NEPHRO"]
+    /// "PÓS" o quê, quando não é o contraste.
+    private static let otherAfters = ["FOSSA", "OPERAT", "CIRURG", "SURG", "TRATAM", "TREAT", "PROCED"]
     private static let noContrastMarks: Set<String> = ["SEM", "PRE", "WITHOUT", "WO", "NAO", "PRECONTRASTE", "PRECONTRAST", "UNENHANCED", "NONCONTRAST",
                                                        "NONENHANCED"]
 
-    /// Marcas de contraste no nome da série.
-    static func hasContrastMark(_ normalized: String) -> Bool {
+    /// O nome diz que a série é sem contraste, ou a de antes dele: "SEM CONTRASTE", "S/ CONTRASTE", "S/C", "W/O", "PRE".
+    static func deniesContrast(_ normalized: String) -> Bool {
         let t = words(normalized)
-        // "SEM CONTRASTE", "S/ CONTRASTE", "S/C", "W/O" e "PRE" negam a marca. "W/O FS" só nega a supressão de gordura.
         if hasToken(t, Array(noContrastMarks)) || hasPair(t, ["S"], contrastNouns.union(["C"])) || hasPair(t, ["NON", "NO"], contrastNouns.union(["C", "CON"])) {
-            return false
+            return true
         }
-        if let without = zip(t, t.dropFirst()).enumerated().first(where: { $0.element == ("W", "O") })?.offset,
-           t.count <= without + 2 || !["FS", "FAT", "FATSAT"].contains(t[without + 2]) { return false }
-        return hasToken(t, Array(contrastMarks)) || hasPair(t, ["C"], ["C"]) || hasPair(t, ["+"], ["C"]) || t.contains { $0.hasSuffix("POST") }
+        // "W/O FS" só nega a supressão de gordura.
+        guard let without = zip(t, t.dropFirst()).enumerated().first(where: { $0.element == ("W", "O") })?.offset else { return false }
+        return t.count <= without + 2 || !["FS", "FAT", "FATSAT"].contains(t[without + 2])
+    }
+
+    /// O que o nome de uma série diz do contraste.
+    enum ContrastMark: Sendable {
+        /// O contraste ("GD", "CONTRASTE", "CE", "C+") ou, na tomografia, a fase dele ("VENOUS", "TARDIA").
+        case agent
+        /// Só "PÓS" ou "POST", que às vezes quer dizer outra coisa.
+        case after
+    }
+
+    static func contrastMark(_ series: SeriesInfo) -> ContrastMark? {
+        contrastMark(normalize(series.description), isCT: series.modality.uppercased() == "CT")
+    }
+
+    private static func contrastMark(_ normalized: String, isCT: Bool) -> ContrastMark? {
+        guard !deniesContrast(normalized) else { return nil }
+        let t = words(normalized)
+        if hasToken(t, Array(contrastMarks)) || hasPair(t, ["C"], ["C"]) || hasPair(t, ["+"], ["C"]) || hasPair(t, ["COM", "WITH", "W"], ["IV", "EV", "C"]) {
+            return .agent
+        }
+        if isCT, t.contains(where: { word in contrastPhases.contains(where: word.hasPrefix) }) { return .agent }
+        return t.indices.contains { isAfter(t, $0) } ? .after : nil
+    }
+
+    private static func isAfter(_ t: [String], _ index: Int) -> Bool {
+        guard ["POS", "POST"].contains(t[index]) else { return t[index].hasSuffix("POST") }
+        // "FOSSA POST" e "POST FOSSA" são a fossa posterior, e "PÓS-OP", a época do exame.
+        let next = index + 1 < t.count ? t[index + 1] : ""
+        return !(index > 0 && t[index - 1] == "FOSSA") && next != "OP" && !otherAfters.contains(where: next.hasPrefix)
+    }
+
+    /// O que o nome do exame diz do contraste: "COM CONTRASTE", "C/C", "COM E SEM CONTRASTE", "W/WO", "SEM CONTRASTE". `nil` se não diz nada.
+    static func contrast(inStudy name: String?) -> Bool? {
+        guard let name else { return nil }
+        let text = normalize(name), t = words(text)
+        if hasPair(t, ["COM", "WITH", "W", "C"], contrastNouns.union(["C", "DYE", "IV", "EV"]))
+            || hasPair(t, ["COM", "WITH", "W"], ["E", "AND", "W", "WO", "WITHOUT", "SEM"])
+            || (hasPair(t, ["C"], ["E", "S"]) && hasPair(t, ["S"], contrastNouns))
+            || hasToken(t, ["CE", "WWO", "WOW"]) || ["COM", "WITH", "W"].contains(t.last ?? "") {
+            return true
+        }
+        return deniesContrast(text) ? false : (hasToken(t, Array(contrastNouns)) ? true : nil)
+    }
+
+    /// O que o aparelho registrou da injeção.
+    enum InjectionRecord: Sendable {
+        case none
+        /// Só a via, na veia: em alguns aparelhos ela vem preenchida também nas séries de antes.
+        case route
+        /// O contraste usado, ou quanto dele.
+        case injected
+    }
+
+    static func injection(_ header: DicomHeader?) -> InjectionRecord {
+        guard let header else { return .none }
+        let route = Set(tokens(normalize(header.contrastRoute ?? "")))
+        let isIV = route.contains { ["IV", "EV"].contains($0) || $0.hasPrefix("INTRAVEN") || $0.hasPrefix("ENDOVEN") }
+        // O contraste oral da tomografia, ou o do canal, não é uma injeção na veia.
+        if !isIV, !route.isDisjoint(with: ["ORAL", "VO", "PO", "RETAL", "RECTAL", "INTRATECAL", "INTRATHECAL", "ARTICULAR"]) { return .none }
+        // Alguns aparelhos escrevem "NO" ou "NONE" no nome do contraste, e zero no volume.
+        let empty: Set<String> = ["", "NO", "NONE", "N", "NAO", "SEM", "0", "WITHOUT", "SEM CONTRASTE"]
+        let isNamed = [header.contrastAgent, header.contrastIngredient].contains { $0.map { !empty.contains(tokens(normalize($0)).joined(separator: " ")) } ?? false }
+        if isNamed || (header.contrastDose ?? 0) > 0 { return .injected }
+        return isIV ? .route : .none
+    }
+
+    /// O cabeçalho diz que a série é de depois da injeção. O nome da série vale mais que a via, sozinha; e, na TC, em que o registro costuma
+    /// ser do exame todo, vale mais que tudo.
+    static func usesContrast(_ series: SeriesInfo) -> Bool {
+        let record = injection(series.header)
+        guard record != .none, deniesContrast(normalize(series.description)) else { return record != .none }
+        return record == .injected && series.modality.uppercased() == "MR"
     }
 
     // MARK: partes de uma sequência Dixon
@@ -225,7 +300,7 @@ enum SeriesClassifier {
             if contains(text, ["OSSO", "OSSEA", "BONE"]) { return .ctBone }
             if contains(text, ["DOSE", "PROTOCOL", "SCREEN"]) { return .other }
             // Em tomografia, "CHEST WITH" é com contraste.
-            return hasContrastMark(text) || t.contains("WITH") ? .ctContrast : .ctBrain
+            return contrastMark(text, isCT: true) != nil || t.contains("WITH") ? .ctContrast : .ctBrain
         }
 
         guard mod == "MR" else { return .other }
@@ -266,11 +341,11 @@ enum SeriesClassifier {
 
         // "T1 FLAIR" é uma sequência ponderada em T1.
         if hasToken(t, ["FLAIR"]) || contains(text, ["DARK FLUID"]) {
-            return isT1 ? (hasContrastMark(text) ? .t1Contrast : .t1) : .flair
+            return isT1 ? (contrastMark(text, isCT: false) != nil ? .t1Contrast : .t1) : .flair
         }
         if hasToken(t, ["STIR", "TIRM", "TIR", "FSEIR"]) { return .stir }
         if isT1, hasToken(t, ["DIN", "DINAMICO", "DINAMICA", "DYN", "DYNAMIC"]) { return .dynamic }
-        if isT1 { return hasContrastMark(text) ? .t1Contrast : .t1 }
+        if isT1 { return contrastMark(text, isCT: false) != nil ? .t1Contrast : .t1 }
         if hasToken(t, ["T2", "T2W", "T2WI"]) { return hasFatSuppression(t) ? .stir : .t2 }
         // "COUNTING", sem dizer a sequência.
         return hasToken(t, ["COUNTING", "COUNT", "CONTAGEM"]) ? .localizer : .other
@@ -310,12 +385,12 @@ enum SeriesClassifier {
                 if isShort, kind != .other { return .localizer }
             }
             kind = byDixon(kind, header, series.description)
-            return kind == .t1 && (usesContrast(header) || hasContrastMark(normalize(series.description))) ? .t1Contrast : kind
+            return kind == .t1 && (usesContrast(series) || contrastMark(series) != nil) ? .t1Contrast : kind
         case "CT":
             guard byName == .ctBrain || byName == .ctContrast else { return byName }
             if header.imageType.contains("LOCALIZER") { return .localizer }
             if isBoneKernel(header.kernel) { return .ctBone }
-            return usesContrast(header) ? .ctContrast : byName
+            return usesContrast(series) ? .ctContrast : byName
         default:
             return byName
         }
@@ -353,12 +428,6 @@ enum SeriesClassifier {
             if tr >= 250, tr <= 1000, te <= 30 { return .t1 }
         }
         return .other
-    }
-
-    /// O cabeçalho diz que houve contraste. Alguns aparelhos escrevem "NO" ou "NONE" no campo.
-    static func usesContrast(_ header: DicomHeader) -> Bool {
-        guard let agent = header.contrastAgent else { return false }
-        return !["", "NO", "NONE", "N", "NAO", "SEM", "0", "WITHOUT", "SEM CONTRASTE"].contains(normalize(agent))
     }
 
     /// Filtro duro (de osso) da tomografia, pelos nomes de cada fabricante.

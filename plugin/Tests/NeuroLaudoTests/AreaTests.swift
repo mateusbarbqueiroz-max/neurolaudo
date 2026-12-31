@@ -171,6 +171,41 @@ final class AreaTests: XCTestCase {
         }
     }
 
+    /// Com a cabeça torta, duas áreas perto da linha média, na frente, ficam longe do meio das bordas: vale o eixo de simetria.
+    func testOppositeSideInATiltedHead() throws {
+        try onMain { h in
+        let viewer = h.addViewer(spacing: 0.5), angle = 14.0, turn = angle * .pi / 180
+        let samples = HeadAxisTests.head(side: 512, spacing: 0.5, angle: angle, shift: 0, isCT: true)
+        viewer.stubSlices = Array(repeating: (viewer.stubGeometry, .float32(try IsiXPixelBuffer(width: 512, height: 512, samples: samples))), count: 40)
+        // `a` de lado a lado e `b` da frente para trás, em mm na cabeça.
+        @MainActor func area(_ a: Double, _ b: Double, _ mean: Double, selected: Bool = false) {
+            let x = 255.5 + (a * cos(turn) - b * sin(turn)) / 0.5, y = 255.5 + (a * sin(turn) + b * cos(turn)) / 0.5
+            h.addArea(viewer, x - 5, y - 5, x + 5, y + 5, mean: mean, selected: selected)
+        }
+        area(14, -62, 58)
+        area(-14, -62, 33, selected: true)
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "densidade média de 58 UH (33 UH no lado contralateral)")
+        }
+    }
+
+    /// Em um corte com muito fundo, a mediana engana por dez vezes: a unidade é a da série inteira.
+    func testUnitOfTheADCComesFromTheWholeSeries() throws {
+        try onMain { h in
+        let viewer = h.addViewer(modality: "MR", description: "ep2d_diff_ADC")
+        let side = viewer.stubGeometry.columns
+        @MainActor func slice(_ base: Int) throws -> (IsiXImageGeometry, IsiXPixelData) {
+            (viewer.stubGeometry, .float32(try IsiXPixelBuffer(width: side, height: side, samples: (0..<side * side).map { Float(base + $0 % 50) })))
+        }
+        let (noisy, clean) = (try slice(200), try slice(800))
+        let shown = try viewer.series().currentSlice, count = try viewer.series().sliceCount
+        viewer.stubSlices = (0..<count).map { $0 == shown ? noisy : clean }
+        h.addArea(viewer, 60, 100, 72, 112, mean: 452, selected: true)
+        press(h, "g", viewer)
+        XCTAssertEqual(h.presenter.copied.last, "ADC médio de 0,45 x 10-3 mm²/s")
+        }
+    }
+
     func testSignalAsksForTheOtherSide() throws {
         try onMain { h in
         let viewer = h.addViewer(modality: "MR", description: "AX T2")

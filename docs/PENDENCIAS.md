@@ -1,6 +1,6 @@
 # Pendências
 
-Atualizado em 30/12/2026.
+Atualizado em 31/12/2026.
 
 ## Situação do Mac
 
@@ -58,7 +58,9 @@ Scheltens, volumetria e lesões no FLAIR já tinham sido aprovadas; as do ângul
 | Exame anterior no Mac | Ressonância magnética do encéfalo do dia 10/01/2026. | Exame comparativo: Ressonância magnética do encéfalo de 10/01/2026. |
 | Sem exame anterior no Mac | Imagens DICOM de exames anteriores indisponíveis. | Exame comparativo: Não disponível. |
 
-O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fica "___ T" para preencher.
+O contraste e o campo magnético vêm do cabeçalho das imagens e dos nomes; sem o campo, fica "___ T" para preencher. Quando o nome do
+exame e as séries se contradizem, a lacuna fica no contraste ("…, ___ injeção intravenosa de meio de contraste…"; no Sabin,
+"Contraste: ___."), e um aviso na tela diz por quê.
 
 ## Do Claude
 
@@ -71,10 +73,25 @@ O contraste e o campo magnético vêm do cabeçalho das imagens; sem o campo, fi
 | Volumetria: ajustar a página de comparação com o exame anterior (palavras, estruturas, limites) | opinião do usuário e primeiro uso em exame real |
 | Volumetria: medir o limite de repetição em idosos e em 1,5 T, se aparecer um banco público com exames repetidos nessas condições | dados públicos |
 | Lesões no FLAIR: ajustar o que o primeiro uso em exame real mostrar (tempo, memória, qualidade do mapa) | teste do usuário no Mac novo |
+| Tecla U na coluna em exame real: ver no registro (arquivo do Passo 3 do guia) se o PACS do hospital manda as imagens comprimidas ("sagitais sem leitura"). Nesse caso o nível sai sempre "aproximado", e vale a pena ensinar o NeuroLaudo a descomprimi-las | o primeiro uso no Mac novo |
+| Ler o teste completo de segunda-feira, 4 de janeiro (tela de 1024 x 768): é a primeira vez que os itens da coluna rodam nele | a rodada automática |
 | Apagar no GitHub os ramos `mesa` e `mesa-codigo` e a versão `mesa` (saídas dos testes, só exames sintéticos). Não atrapalham: `mesa.yml` os reaproveita | uma sessão com permissão para apagar |
 
 ## Feito
 
+- **Conferência com exames reais de acervo público** (31/12/2026; Imaging Data Commons, anonimizados; nenhum entrou no repositório).
+  Até aqui tudo tinha sido testado com exames sintéticos. Os números e os limites estão em `docs/ANALISE-PLANTAO.md`. O que mudou:
+  - nomes: mais séries reconhecidas, e o exame de coluna em partes abre uma de cada vez (**K** passa para a outra);
+  - tecla **U** na coluna: a versão de 30/12 podia pôr o exame anterior em outra vértebra na torácica (15 de 29 comparações
+    reais). Agora o nível vem dos sagitais, com aviso quando há dúvida;
+  - tecla **U** com séries finas (ouvidos, sela): podia ficar 1 a 2 cm fora e dizer "no mesmo nível". Agora a cabeça é procurada
+    também no plano da imagem, e a dúvida é dita;
+  - técnica: podia dizer "sem contraste" em exame que teve. Agora lê também a via, o ingrediente e a dose, e os nomes de todas as
+    séries; se o nome do exame contradiz, fica "___" com um aviso;
+  - ADC: em um corte com muito fundo, o valor podia sair dez vezes maior. A unidade passou a ser a da série inteira;
+  - lado contralateral: o apoio da cabeça da TC e o ruído do ADC enganavam a linha média, e a segunda área era ignorada. Agora vale
+    o eixo de simetria da imagem.
+  Falta o uso no IsiX com exames reais do hospital.
 - **Versão publicada em 30/12/2026**, com tudo o que está abaixo: 466 testes do complemento em Linux e, dentro do IsiX 6.2.2 (Mac Intel
   do GitHub), o teste completo com 35 de 35 conferências. Na tela pequena do outro servidor (1024 x 768), os itens da coluna só serão
   vistos na rodada de segunda-feira, 4 de janeiro.

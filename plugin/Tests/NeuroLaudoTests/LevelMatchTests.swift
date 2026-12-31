@@ -66,6 +66,86 @@ final class LevelMatchTests: XCTestCase {
         XCTAssertEqual(found.offsetMM, 20, accuracy: 2.5)
     }
 
+    /// Uma base de crânio de mentira, com estruturas dos dois lados que mudam a cada corte: órbitas, rochedos, tronco e quarto ventrículo.
+    /// O campo é `size` x `spacing`, centrado em (x, y) da cabeça.
+    private func base(center: Double, x: Double = 0, y: Double = 0, positions: [Double], spacing: Double, size: Int, gain: Float = 1) -> [SliceImage] {
+        positions.map { z in
+            let h = z - center
+            var pixels = [Float](repeating: 0, count: size * size)
+            // Meia largura e meio comprimento da cabeça crescem de baixo para cima.
+            let wide = 58 + 0.35 * (h + 40), long = 72 + 0.45 * (h + 40)
+            for row in 0..<size {
+                for column in 0..<size {
+                    let px = (Double(column) - Double(size - 1) / 2) * spacing + x, py = (Double(row) - Double(size - 1) / 2) * spacing + y
+                    let r = (px / wide) * (px / wide) + (py / long) * (py / long)
+                    guard r < 1 else { continue }
+                    var value: Float = r > 0.86 ? 220 : 110
+                    let petrous = abs(py - 0.7 * abs(px) + 22) < 9 && abs(px) > 10 && abs(h) < 11
+                    let orbit = (abs(px) - 30) * (abs(px) - 30) + (py + 52) * (py + 52) < 190 && h > -4 && h < 26
+                    let ventricle = abs(px) < 7 && abs(py - 18) < 6 && h > -8 && h < 14
+                    let sinus = abs(px) < 13 && py < -34 && h > -30 && h < 8
+                    if petrous || sinus { value = 12 }
+                    if orbit { value = 170 }
+                    if ventricle { value = 30 }
+                    pixels[row * size + column] = value * gain
+                }
+            }
+            return SliceImage(position: z, width: size, height: size, columnSpacing: spacing, rowSpacing: spacing, pixels: pixels)
+        }
+    }
+
+    /// Blocos finos sobre os ouvidos internos: um deles com campo pequeno e a cabeça em outro lugar do campo.
+    func testThinSlabsWithTheHeadOffCenter() throws {
+        for (x, y) in [(16.0, 10.0), (-14, -12)] {
+            let now = try stack(base(center: 0, positions: every(3, from: -18, count: 12), spacing: 0.8, size: 256))
+            let before = try stack(base(center: 40, x: x, y: y, positions: every(0.7, from: 24, count: 44), spacing: 0.35, size: 256, gain: 2.4))
+            let found = try XCTUnwrap(LevelMatch.offset(from: now, to: before), "\(x), \(y)")
+            XCTAssertEqual(found.offsetMM, 40, accuracy: 3, "\(x), \(y)")
+        }
+    }
+
+    /// Quem fez os exames centrou os dois blocos nos ouvidos: com as duas pistas de acordo, não há dúvida. Se um deles foi feito em
+    /// outra altura, vale a imagem, mas fica a dúvida.
+    func testTwoSlabsOnTheSameTarget() throws {
+        let now = try stack(base(center: 0, positions: every(3, from: -18, count: 12), spacing: 0.8, size: 256))
+        let same = try stack(base(center: 40, x: 8, y: -6, positions: every(3, from: 23, count: 12), spacing: 0.7, size: 256))
+        let found = try XCTUnwrap(LevelMatch.offset(from: now, to: same, isSameTarget: true))
+        XCTAssertEqual(found.offsetMM, 40, accuracy: 3)
+        XCTAssertTrue(found.isCertain)
+        let other = try stack(base(center: 40, x: 8, y: -6, positions: every(3, from: 38, count: 12), spacing: 0.7, size: 256))
+        let doubtful = try XCTUnwrap(LevelMatch.offset(from: now, to: other, isSameTarget: true))
+        XCTAssertEqual(doubtful.offsetMM, 40, accuracy: 4)
+        XCTAssertFalse(doubtful.isCertain)
+    }
+
+    /// Cortes todos iguais não dizem a altura: vale o meio do bloco, com dúvida.
+    func testSlabsWithoutAnyLandmark() throws {
+        func tube(_ positions: [Double]) -> [SliceImage] {
+            positions.map { z in
+                var pixels = [Float](repeating: 0, count: 128 * 128)
+                for i in pixels.indices {
+                    let x: Double = Double(i % 128 - 64) * 1.6, y: Double = Double(i / 128 - 64) * 1.6
+                    let rx: Double = x / 60, ry: Double = y / 80
+                    guard rx * rx + ry * ry < 1 else { continue }
+                    pixels[i] = x > 20 ? 150 : 100
+                }
+                return SliceImage(position: z, width: 128, height: 128, columnSpacing: 1.6, rowSpacing: 1.6, pixels: pixels)
+            }
+        }
+        let now = try stack(tube(every(4, from: 0, count: 9))), before = try stack(tube(every(4, from: 60, count: 11)))
+        let found = try XCTUnwrap(LevelMatch.offset(from: now, to: before, isSameTarget: true))
+        XCTAssertEqual(found.offsetMM, 64, accuracy: 1.5)
+        XCTAssertFalse(found.isCertain)
+    }
+
+    /// Um bloco fino em um exame, a cabeça inteira no outro, em cortes de 5 mm: o erro fica abaixo de um corte.
+    func testThinSlabAgainstTheWholeHead() throws {
+        let slab = try stack(base(center: 0, x: 12, y: -9, positions: every(3, from: -20, count: 13), spacing: 0.5, size: 256))
+        let whole = try stack(base(center: -25, positions: every(5, from: -65, count: 26), spacing: 0.9, size: 256, gain: 0.6))
+        XCTAssertEqual(try XCTUnwrap(LevelMatch.offset(from: slab, to: whole)).offsetMM, -25, accuracy: 4.5)
+        XCTAssertEqual(try XCTUnwrap(LevelMatch.offset(from: whole, to: slab)).offsetMM, 25, accuracy: 4.5)
+    }
+
     func testNothingToAlign() throws {
         let empty = [SliceImage(position: 0, width: 64, height: 64, columnSpacing: 3, rowSpacing: 3, pixels: [Float](repeating: 0, count: 4096))]
         XCTAssertNil(LevelMatch.stack(empty.map { LevelMatch.sketch($0, isCT: false) }))

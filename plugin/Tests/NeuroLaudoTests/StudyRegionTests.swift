@@ -166,6 +166,28 @@ final class HeaderClassificationTests: XCTestCase {
         XCTAssertEqual(kind("t1_mprage_sag") { $0.contrastAgent = "Gadovist" }, .t1Contrast)
         XCTAssertEqual(kind("t1_mprage_sag") { $0.contrastAgent = "NONE" }, .t1)
         XCTAssertEqual(kind("t2_tse_tra") { $0.contrastAgent = "Gadovist" }, .t2)
+        // "PÓS" o quê: o contraste, a menos que o nome diga outra coisa.
+        XCTAssertEqual(kind("AX T1 POST: Processed") { _ in }, .t1Contrast)
+        XCTAssertEqual(kind("AX T1 FOSSA POST") { _ in }, .t1)
+        XCTAssertEqual(kind("AX T1 POS-OP") { _ in }, .t1)
+        // O nome do contraste vazio, e o resto preenchido.
+        XCTAssertEqual(kind("Tsp Sag T1") { $0.contrastIngredient = "GADAVIST" }, .t1Contrast)
+        XCTAssertEqual(kind("Tsp Sag T1") { $0.contrastDose = 5.3 }, .t1Contrast)
+        XCTAssertEqual(kind("Tsp Sag T1") { $0.contrastDose = 0 }, .t1)
+        XCTAssertEqual(kind("Sag T1") { $0.contrastRoute = "Intravenous route" }, .t1Contrast)
+        // A via vem às vezes preenchida em todas as séries: a que se diz de antes continua sendo.
+        XCTAssertEqual(kind("Ax T1 Pre") { $0.contrastRoute = "IV" }, .t1)
+        // O nome copiado da série de antes, com o contraste já injetado.
+        XCTAssertEqual(kind("T1_TRA_STACK PRE") { $0.contrastIngredient = "GADAVIST" }, .t1Contrast)
+    }
+
+    /// A fase no nome da série de tomografia. "ARTERIAL" e "VENOSA" já eram de angio.
+    func testCTPhases() {
+        func name(_ d: String, _ m: String) -> SequenceKind { SeriesClassifier.classify(description: d, modality: m) }
+        XCTAssertEqual(name("Venous Phase 5.0 B20f", "CT"), .ctContrast)
+        XCTAssertEqual(name("PESCOCO TARDIA", "CT"), .ctContrast)
+        XCTAssertEqual(name("FASE ARTERIAL", "CT"), .cta)
+        XCTAssertEqual(name("PRE VENOUS", "CT"), .ctBrain)
     }
 
     func testCTKernels() {

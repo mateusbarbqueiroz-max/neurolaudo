@@ -18,7 +18,7 @@ preferências do IsiX, vale a sua escolha, e o comando continua no N e no ⌃⌥
 | Tecla | O que faz |
 | --- | --- |
 | **N T** | Copia a linha da técnica e a do exame anterior, no formato da clínica. |
-| **U** | Exame anterior ao lado, na mesma sequência, no mesmo corte e no mesmo zoom, rolando junto. ⌘→ e ⌘← trocam a sequência nos dois. U de novo volta às janelas de antes. Se o anterior só está no PACS, U o traz, e ele entra ao lado quando chega; o que vem pelo botão do PACS também entra sozinho. |
+| **U** | Exame anterior ao lado, na mesma sequência, no mesmo corte e no mesmo zoom, rolando junto. ⌘→ e ⌘← trocam a sequência nos dois. U de novo volta às janelas de antes. Na coluna, o nível vem do sagital; com dúvida, o aviso diz "aproximado". Se o anterior só está no PACS, U o traz, e ele entra ao lado quando chega; o que vem pelo botão do PACS também entra sozinho. |
 | **G** | Mede: reconhece a medida pelas linhas, pelo ângulo ou pela área que você desenhou e copia o resultado. As ferramentas são as do IsiX: L comprimento, P ponto, A ângulo, E oval. Com o anterior ao lado e a lesão medida nos dois, escreve a comparação. |
 | **K** | Abre as séries que ainda não passaram pela tela, na ordem do protocolo; repetido, traz as que nenhum protocolo pede. Coluna com o axial em partes (cervical e torácica, alto e baixo): passa para a parte seguinte, nas mesmas janelas. |
 | **F** | Copia todas as frases do exame, na ordem do laudo. |

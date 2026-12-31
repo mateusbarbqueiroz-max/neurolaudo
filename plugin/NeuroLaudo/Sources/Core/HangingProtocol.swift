@@ -319,22 +319,31 @@ enum PriorStudies {
         return [.dfStar: "\(name) do dia \(Fmt.date(date)).", .sabin: "Exame comparativo: \(name) de \(Fmt.date(date))."]
     }
 
-    /// A série do exame anterior que corresponde à série atual: mesmo plano e mesmo tipo e, de
-    /// preferência, mesmo nome.
-    static func counterpart(of current: SeriesInfo, in prior: [SeriesInfo]) -> SeriesInfo? {
-        let kind = SeriesClassifier.classify(current)
-        let name = SeriesClassifier.normalize(current.description)
-        let plane = current.plane
-        let candidates = prior.filter { s in
+    /// As séries do exame anterior que podem corresponder à atual: do mesmo nome ou do mesmo tipo.
+    static func candidates(for current: SeriesInfo, in prior: [SeriesInfo]) -> [SeriesInfo] {
+        let kind = SeriesClassifier.classify(current), name = SeriesClassifier.normalize(current.description)
+        return prior.filter { s in
             guard s.modality.uppercased() == current.modality.uppercased(), s.imageCount > 0 else { return false }
             return SeriesClassifier.normalize(s.description) == name
                 || (kind != .other && kind != .localizer && SeriesClassifier.classify(s) == kind)
         }
+    }
+
+    /// A série do exame anterior que corresponde à série atual: mesmo plano e mesmo tipo e, de
+    /// preferência, mesmo nome. `stretch`: a faixa do corpo procurada, nas coordenadas do anterior; em uma coluna feita em
+    /// blocos, vem o bloco que a cobre, seja qual for o nome dele.
+    static func counterpart(of current: SeriesInfo, in prior: [SeriesInfo], covering stretch: ClosedRange<Double>? = nil) -> SeriesInfo? {
+        let name = SeriesClassifier.normalize(current.description), plane = current.plane
         func rank(_ s: SeriesInfo) -> [Int] {
             // Plano certo > plano desconhecido > outro plano.
             let planeScore = plane == nil || s.plane == plane ? 2 : (s.plane == nil ? 1 : 0)
-            return [planeScore, SeriesClassifier.normalize(s.description) == name ? 1 : 0, min(s.imageCount, 10_000)]
+            let sameName = SeriesClassifier.normalize(s.description) == name ? 1 : 0, images = min(s.imageCount, 10_000)
+            guard let stretch, let own = s.coverage else { return [planeScore, 0, sameName, 0, images] }
+            // Quanto os dois trechos têm em comum ou, com sinal trocado, a que distância um fica do outro.
+            let shared = min(own.upperBound, stretch.upperBound) - max(own.lowerBound, stretch.lowerBound)
+            let half = min(own.upperBound - own.lowerBound, stretch.upperBound - stretch.lowerBound) / 2
+            return [planeScore, shared >= half - 8 ? 1 : 0, sameName, Int((shared / 10).rounded()), images]
         }
-        return candidates.max { rank($0).lexicographicallyPrecedes(rank($1)) }
+        return candidates(for: current, in: prior).max { rank($0).lexicographicallyPrecedes(rank($1)) }
     }
 }

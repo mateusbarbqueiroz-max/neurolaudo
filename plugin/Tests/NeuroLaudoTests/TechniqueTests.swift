@@ -67,6 +67,113 @@ final class TechniqueTests: XCTestCase {
                        "Técnica: Aquisição volumétrica em equipamento de múltiplos detectores, com reconstruções 3D e multiplanares e mapas de perfusão CBF, CBV, MTT e TTD. Contraste: IV não iônico.")
     }
 
+    // MARK: contraste
+
+    /// Muitos aparelhos deixam vazio o nome do contraste e preenchem a via, o ingrediente ou o volume.
+    private func c(_ name: String, _ modality: String = "MR", agent: String? = nil, ingredient: String? = nil, route: String? = nil,
+                   dose: Double? = nil, plane: ImagePlane = .axial) -> SeriesInfo {
+        var made = s(name, modality, field: 1.5, agent: agent)
+        made.header?.contrastIngredient = ingredient
+        made.header?.contrastRoute = route
+        made.header?.contrastDose = dose
+        made.header?.orientation = plane == .axial ? [1, 0, 0, 0, 1, 0] : [1, 0, 0, 0, 0, -1]
+        return made
+    }
+
+    private func contrast(_ study: String, _ series: [SeriesInfo]) -> Technique.Contrast? { Technique.facts(study: study, series: series)?.contrast }
+
+    func testContrastFromTheOtherFieldsOfTheHeader() {
+        let plain = [c("Sag T1"), c("Sag T2")]
+        XCTAssertEqual(contrast("RM COLUNA", plain), .without)
+        XCTAssertEqual(contrast("RM COLUNA", plain + [c("Sag T1", route: "IV")]), .beforeAndAfter)
+        XCTAssertEqual(contrast("RM COLUNA", plain + [c("Sag T1", ingredient: "GADAVIST")]), .beforeAndAfter)
+        XCTAssertEqual(contrast("RM COLUNA", [c("Sag T1", dose: 0), c("Sag T2", dose: 0)]), .without, "zero é o campo preenchido pelo aparelho")
+        XCTAssertEqual(contrast("TC PESCOCO", [c("PARTES MOLES", "CT", route: "IV")]), .after)
+        XCTAssertEqual(contrast("TC PESCOCO", [c("PARTES MOLES", "CT", dose: 95)]), .after)
+        XCTAssertEqual(contrast("TC PESCOCO", [c("PARTES MOLES", "CT", route: "Oral & IV")]), .after)
+        XCTAssertEqual(contrast("TC PESCOCO", [c("PARTES MOLES", "CT", agent: "BARIO", route: "Oral")]), .without, "a frase é da injeção na veia")
+    }
+
+    /// A subtração, a perfusão e o T2* depois do gadolínio também dizem que houve contraste, embora não sejam um T1.
+    func testContrastFromTheNameOfAnySeries() {
+        XCTAssertEqual(contrast("RM ENCEFALO", [c("AX FLAIR"), c("axial t1 mprage post gad SUB")]), .beforeAndAfter)
+        XCTAssertEqual(contrast("RM ENCEFALO", [c("AX FLAIR"), c("Gad Ax GRE EPI")]), .beforeAndAfter)
+        XCTAssertEqual(contrast("RM ENCEFALO", [c("AX FLAIR"), c("ep2d_perf")]), .unknown, "pode ter sido com ou sem injeção")
+        XCTAssertEqual(contrast("RM ENCEFALO COM CONTRASTE", [c("AX FLAIR"), c("ep2d_perf")]), .beforeAndAfter)
+        XCTAssertEqual(contrast("RM ENCEFALO", [c("AX FLAIR"), c("3D ASL"), c("pCASL CBF")]), .without, "o ASL não usa contraste")
+        XCTAssertEqual(contrast("RM ENCEFALO", [c("SAG T1"), c("AX T2 FOSSA POST"), c("AX T2 POS OP")]), .without)
+        XCTAssertEqual(contrast("ANGIO RM CERVICAL", [c("Ax 3D TRICKS")]), .beforeAndAfter, "não existe sem contraste")
+    }
+
+    /// Só um "POST" em uma série que não é T1, contra o nome do exame: a palavra também é usada para outras coisas.
+    func testPostAloneAgainstTheNameOfTheExam() throws {
+        let series = [c("SAG T1"), c("T2Post1"), c("T2Post2")]
+        XCTAssertEqual(contrast("MRI HEAD", series), .beforeAndAfter)
+        let facts = try XCTUnwrap(Technique.facts(study: "MRI HEAD WITHOUT CON", series: series))
+        XCTAssertEqual(facts.contrast, .unknown)
+        XCTAssertEqual(facts.doubt, "Confira o contraste: o nome do exame diz que não houve, e o de uma série diz que houve.")
+        // O contraste decidido na hora: o pedido era sem, e há um T1 de depois ou uma série que cita o gadolínio.
+        XCTAssertEqual(contrast("RM CRANIO SEM CONTRASTE", [c("SAG T1"), c("SAG T1 POS")]), .beforeAndAfter)
+        XCTAssertEqual(contrast("RM CRANIO SEM CONTRASTE", [c("SAG T1"), c("AX FLAIR GD")]), .beforeAndAfter)
+    }
+
+    /// O nome do exame diz que houve contraste, e nada nas séries mostra isso: quem lauda decide.
+    func testDoubtAboutTheContrastLeavesTheBlank() throws {
+        let plain = [c("t1_tse_sag"), c("t2_tse_sag")]
+        let facts = try XCTUnwrap(Technique.facts(study: "RM COLUNA LOMBAR COM CONTRASTE", series: plain))
+        XCTAssertEqual(facts.contrast, .unknown)
+        XCTAssertEqual(facts.styled[.dfStar], "Aquisição em aparelho de ressonância de 1,5 T, ___ injeção intravenosa de meio de contraste paramagnético.")
+        XCTAssertEqual(facts.doubt, "Confira o contraste: o nome do exame diz que houve, e nenhuma série mostra isso.")
+        for name in ["RM CRANIO C/ CONTRASTE", "RM CRANIO COM E SEM CONTRASTE", "RM CRANIO SEM E COM CONTRASTE", "RM CRANIO CONTRASTADA", "RM CRANIO C/C",
+                     "MRI BRAIN W CONTRAST", "MRI BRAIN W/WO", "MR_SPINE_W_WO_CONTRAST", "MRI BRAIN WITH AND WITHOUT CONTRAST", "MRI BRAIN W & W/O",
+                     "MRI Hd wow", "RM CRANIO COM/SEM CONTRASTE", "RM CRANIO C/ E S/ CONTRASTE", "RM CRANIO S/ E C/ CONTRASTE", "MRI BRAIN W/IV CONTRAST",
+                     "MR NECK SOFT TISSUE W", "RM CRANIO CE", "MRI IAMS post Gad"] {
+            XCTAssertEqual(contrast(name, plain), .unknown, name)
+        }
+        for name in ["RM CRANIO", "RM CRANIO SEM CONTRASTE", "RM CRANIO S/ CONTRASTE", "RM CRANIO SEM CONTRASTE COM SEDACAO", "MRI BRAIN WO CONTRAST",
+                     "MRI BRAIN W/O CONTRAST", "MR HEAD WITHOUT CON", "MRI C SPINE W O CON", "RM COLUNA C E T", "RM DE CRANIO COM SEDACAO", "MRI C AND T SPINE"] {
+            XCTAssertEqual(contrast(name, plain), .without, name)
+        }
+        XCTAssertNil(Technique.facts(study: "RM CRANIO", series: plain)?.doubt)
+        XCTAssertEqual(try text("TC PESCOCO COM CONTRASTE", [c("PARTES MOLES", "CT")])[.sabin],
+                       "Técnica: Aquisição volumétrica em equipamento de múltiplos detectores, com reconstruções multiplanares. Contraste: ___.")
+    }
+
+    /// O contrário: só a via está preenchida, e o exame se diz sem contraste. Com o nome do contraste no cabeçalho não há dúvida.
+    func testOnlyTheRouteAgainstTheNameOfTheExam() throws {
+        let facts = try XCTUnwrap(Technique.facts(study: "RM CRANIO SEM CONTRASTE", series: [c("SAG T1", route: "IV"), c("AX FLAIR", route: "IV")]))
+        XCTAssertEqual(facts.contrast, .unknown)
+        XCTAssertEqual(facts.doubt, "Confira o contraste: o nome do exame diz que não houve, e o aparelho registrou injeção na veia.")
+        XCTAssertEqual(contrast("RM CRANIO SEM CONTRASTE", [c("SAG T1"), c("SAG T1", agent: "GADOVIST")]), .beforeAndAfter)
+    }
+
+    /// O MIP de uma TC sem contraste não é uma angio.
+    func testMIPOfAPlainCT() {
+        XCTAssertEqual(contrast("TC PESCOCO E TORAX", [c("PARTES MOLES", "CT"), c("AX MIP 8x5", "CT")]), .without)
+        XCTAssertEqual(contrast("ANGIO TC CRANIO", [c("AX 0.6", "CT"), c("MIP AX", "CT")]), .after, "não há angio-TC sem contraste")
+        XCTAssertEqual(contrast("TC PESCOCO E TORAX", [c("PARTES MOLES", "CT"), c("Body Sag-MIP 3.0 CE", "CT")]), .beforeAndAfter)
+        // No crânio, o MIP é quase sempre de uma angio.
+        let head = Technique.facts(study: "TC CRANIO", series: [c("AX 0.6", "CT"), c("MIP AX", "CT")])
+        XCTAssertEqual(head?.contrast, .unknown)
+        XCTAssertEqual(head?.doubt, "Confira o contraste: há um MIP, e nada diz se houve injeção.")
+        XCTAssertEqual(contrast("TC CRANIO", [c("AX 0.6", "CT"), c("PULMAO", "CT"), c("MIP TORAX", "CT")]), .without)
+    }
+
+    /// A fase no nome da série já diz que houve contraste.
+    func testPhasesOfContrastInCT() {
+        for name in ["Venous Phase 5.0 B20f", "PESCOCO FASE VENOSA", "Renal Delays 5.0", "FASE TARDIA", "PORTAL 1.25MM", "EQUILIBRIO", "Excretor Phase 5.0"] {
+            XCTAssertEqual(contrast("TC PESCOCO", [c(name, "CT")]), .after, name)
+        }
+    }
+
+    /// As reformatações às vezes vêm sem os campos do contraste: só uma série axial conta como a fase de antes.
+    func testReformatsAreNotAPhaseBeforeContrast() {
+        let after = c("PARTES MOLES", "CT", route: "IV")
+        XCTAssertEqual(contrast("TC PESCOCO", [after, c("COR", "CT", plane: .coronal)]), .after)
+        XCTAssertEqual(contrast("TC PESCOCO", [after, c("AX 5.0", "CT")]), .beforeAndAfter)
+        XCTAssertEqual(contrast("TC PESCOCO", [c("A_P_W_IV_5_0", "CT"), c("PESCOCO COM IV", "CT"), c("Renal_Delays", "CT")]), .after)
+    }
+
     func testNothingForOtherModalities() {
         XCTAssertNil(Technique.facts(study: "US CAROTIDAS", series: [s("x", "US")]))
         XCTAssertNil(Technique.facts(study: "RM", series: []))

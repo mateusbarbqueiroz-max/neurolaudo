@@ -87,6 +87,39 @@ lado, menos de 1 s para concluir. Em um Mac Intel virtual, uns quatro vezes mais
 
 Um exame pequeno leva quase o mesmo tempo nesse Mac: o que demora é o IsiX montar cada janela, não ler as imagens.
 
+## Conferência com exames reais (31/12/2026)
+
+O uso acima foi com exames sintéticos. Depois, conferi as contas do NeuroLaudo em exames de verdade, anonimizados, de um acervo
+público (Imaging Data Commons, do instituto de câncer dos EUA). Por isso há muito tumor e pouco AVC, e os aparelhos são de lá.
+Foram as contas do programa, fora do IsiX; nenhuma imagem desses exames está no repositório.
+
+| O que | Exames reais | Antes | Agora |
+| --- | --- | --- | --- |
+| Reconhecer as séries pelo nome | 467 exames de RM e TC de neuro | em 72, a arrumação ao abrir podia ser melhor (série não reconhecida ou trocada) | corrigida; os nomes que mudaram foram revistos um a um |
+| **U**, encéfalo, axial | 43 pares do mesmo paciente | 41 a até 5 mm do corte certo, 2 a até 10 mm | igual |
+| **U**, blocos finos (ouvidos, até 6 cm de altura) | 11 pares do mesmo paciente | 3 ficavam 13 a 23 mm fora, e o aviso dizia "no mesmo nível" | 10 a até 5 mm e 1 "aproximado"; "no mesmo nível" em 9, todos certos |
+| **U**, um bloco fino e a cabeça inteira | 172 blocos recortados de exames reais | 23 % a mais de 10 mm, até 11 cm | 3,5 % a mais de 10 mm, quase todos com o aviso "aproximado" |
+| **U**, coluna, RM | 7 pacientes com mais de um exame, em todas as combinações | na torácica, 15 de 29 comparações a mais de 12 mm, até 12 cm fora; no resto da coluna, 1 de 23 | de 78 comparações, "no mesmo nível" em 44, todas certas; nas outras, "aproximado" |
+| **U**, coluna, TC (reformatada por mim de TC de tórax e abdome) | 17 pares do mesmo paciente | com um bloco de 10 cm, 5 em outra vértebra | altura certa nos 17; "no mesmo nível" em 10, "aproximado" em 7 |
+| Técnica: campo magnético | 360 RM | 318 certos; nos outros 42 o exame não informa | igual |
+| Técnica: contraste | 360 RM e 233 TC | em 33 RM e 38 TC, a frase estava errada ou sem base | corrigida (36) ou "___" com aviso, quando o nome do exame e as séries se contradizem (35) |
+| ADC: unidade do aparelho | 108 mapas, 32 modelos de aparelho | certa no encéfalo; fora dele, 6 de 1.105 cortes sairiam dez vezes maiores | certa em 106 mapas, 2 não reconhecidos, nenhum errado |
+| Lado contralateral, com áreas simuladas a 10, 15 e 20 mm da linha média | 515 cortes de RM, ADC e TC | a segunda área era reconhecida em 77 a 98 % | 95 a 100 % |
+
+Para o nível da coluna, também comparei exames de pacientes diferentes, em que o programa nunca deveria dizer "no mesmo nível": em RM,
+não disse em nenhuma de 465 comparações; em TC, em uma de 272. São poucos pacientes: na torácica, continue conferindo.
+
+Limites que ficaram:
+
+- Na torácica o aviso "aproximado" é comum: as vértebras se parecem. Conte pelo sagital.
+- Se o PACS manda as imagens comprimidas, o NeuroLaudo não lê os sagitais, e o nível sai sempre "aproximado" (em 40 pares reais, até
+  12 mm fora em 33, no máximo 23 mm).
+- Se os dois blocos finos foram feitos em alturas diferentes (um nas órbitas e outro nos ouvidos), o nível pode sair até 2 cm fora,
+  com o aviso "aproximado": role e use **Sincronizar**. Sela e mastoides usam a mesma conta, mas não achei pares públicos para medir.
+- Uma escoliose que mudou entre os exames não se corrige com um deslocamento só: o nível fica certo, e o lado, até 15 mm fora.
+- Com os ombros cortados pelo campo, no fim do pescoço, a segunda área pode não ser reconhecida como contralateral.
+- Se nem o nome nem o cabeçalho falam em contraste, a técnica diz "sem". Confira.
+
 ## O que só dá para conferir no seu Mac
 
 Exames reais, o PACS do hospital, o próprio Laudite, dois monitores e o tempo de um exame grande em Apple Silicon.
@@ -103,5 +136,5 @@ tonsilas** em relação à linha de McRae e a **densidade ou o ADC** de uma áre
 tecla **N R**, o **nível da coluna** escrito em cada corte axial, a partir de um clique em cada disco do sagital (30/12).
 
 Da lista original não falta nenhuma. Uma que nasceu do uso: com **um clique só**, no L5-S1 ou no C2-C3, o NeuroLaudo achar os
-outros discos na imagem, para você conferir. Antes de oferecer isso, é preciso medir quantas vezes ele acerta, em um banco
-público de exames de coluna; nenhum foi baixado ainda.
+outros discos na imagem, para você conferir. Antes de oferecer isso, é preciso medir quantas vezes ele acerta. Os exames públicos de coluna
+que usei para a tecla U são de 7 pacientes, poucos para isso; seria preciso um banco maior.

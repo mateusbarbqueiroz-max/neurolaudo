@@ -118,6 +118,9 @@ enum StudyRegion: String, CaseIterable, Sendable {
         return out
     }
 
+    /// A região que a própria série diz mostrar, pelo nome ou, sem ele, pelo cabeçalho.
+    static func said(by series: SeriesInfo) -> StudyRegion? { found(in: series.description).first ?? bodyPart(series.header?.bodyPart) }
+
     /// A região escrita no cabeçalho (BodyPartExamined), que é uma palavra só, às vezes colada.
     static func bodyPart(_ text: String?) -> StudyRegion? {
         guard let text else { return nil }
