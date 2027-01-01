@@ -233,13 +233,23 @@ import CoreData
     private func settle(_ apply: @escaping @MainActor () -> Void) {
         settling?.cancel()
         apply()
-        settling = Task { @MainActor in
+        keepTurn()
+        settling = Task { @MainActor [weak self] in
             for _ in 0..<8 {
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 guard !Task.isCancelled, NSEvent.pressedMouseButtons == 0 else { return }
                 apply()
+                self?.keepTurn()
             }
         }
+    }
+
+    /// Com outro programa na frente (o Laudite), o IsiX não tem janela ativa e, ao arrumar, passa a vez à última que pôs no lugar: a
+    /// tecla seguinte valeria para outra série. Ali nenhum clique muda a ordem das janelas do IsiX, e a vez volta a quem a tinha.
+    private func keepTurn() {
+        guard !NSApp.isActive, let leading, leading.isVisible,
+              let front = NSApp.orderedWindows.first(where: { $0.isVisible && Self.place(of: $0) != nil }), front !== leading else { return }
+        leading.makeKeyAndOrderFront(nil)
     }
 
     /// As janelas por cima da lista de exames, arrumadas pelo IsiX, com a da série `focus` ativa.
