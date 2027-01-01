@@ -32,8 +32,26 @@ import CoreData
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(appActivated(_:)),
                                                           name: NSWorkspace.didActivateApplicationNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(willQuit(_:)), name: NSApplication.willTerminateNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(provisorio(_:)), name: NSWindow.didBecomeKeyNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged(_:)),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    }
+
+    // PROVISORIO: quem torna ativa cada janela. Não publicar.
+    @objc private func provisorio(_ note: Notification) {
+        let window = note.object as? NSWindow
+        let stack = Thread.callStackSymbols.dropFirst(3).prefix(40).map { line in
+            line.split(separator: " ", omittingEmptySubsequences: true).dropFirst(1).filter { !$0.hasPrefix("0x") }.joined(separator: " ")
+        }
+        let text = "\n### \(Date().timeIntervalSince1970) \(window.map { String(describing: type(of: $0)) } ?? "?") «\(window?.title ?? "?")»\n" + stack.joined(separator: "\n") + "\n"
+        let file = URL(fileURLWithPath: "/tmp/chave.txt")
+        if let handle = try? FileHandle(forWritingTo: file) {
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data(text.utf8))
+            try? handle.close()
+        } else {
+            try? Data(text.utf8).write(to: file)
+        }
     }
 
     @objc private func appActivated(_ note: Notification) {
@@ -432,7 +450,9 @@ import CoreData
     }
 
     private static func isPlaced(_ window: NSWindow, _ frame: NSRect) -> Bool {
-        abs(window.frame.minX - frame.minX) < 5 && abs(window.frame.width - frame.width) < 5
+        let now = window.frame
+        let isWide = abs(now.minX - frame.minX) < 5 && abs(now.maxX - frame.maxX) < 5
+        return isWide && abs(now.minY - frame.minY) < 5 && abs(now.maxY - frame.maxY) < 5
     }
 
     /// O IsiX olha as teclas do último evento para mudar o que uma abertura faz: Option pede um intervalo de cortes, Control
