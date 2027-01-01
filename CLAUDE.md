@@ -195,5 +195,5 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
 - O bash do macOS é o 3.2: `$nome` colado a uma letra com acento dá "unbound variable"; escrever `${nome}`.
 - Botão do PACS sem hospital: `engine/scripts/fake_pacs.py` é um PACS de teste (C-FIND com número
   de imagens, C-MOVE); `isix.yml` o usa com um link no formato do hospital.
-- O matplotlib desta sessão usa a fonte Inter por configuração local; as páginas fixam DejaVu Sans
-  para saírem iguais em qualquer máquina.
+- O matplotlib desta sessão tem configuração própria (fonte Inter, letras sem ajuste à grade de pontos): as páginas fixam as duas coisas
+  para saírem iguais em qualquer máquina, e os testes usam a configuração de fábrica. Depois de empurrar, ler também o `testes.yml`.

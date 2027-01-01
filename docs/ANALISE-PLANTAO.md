@@ -116,7 +116,10 @@ Em um servidor com chip da Apple (M1 virtual, 3 núcleos, 7 GB; 01/01/2027):
 | O mesmo, com o exame já no Mac | 5 s | 9 s |
 
 Depois da primeira imagem, o tempo é o do IsiX criando uma janela por série, uns 0,8 s cada. Procurei um ajuste que o encurtasse: com menos
-botões na barra de ferramentas, sem o do NeuroLaudo, com a barra dentro de cada janela, o tempo foi o mesmo.
+botões na barra de ferramentas, sem o do NeuroLaudo ou com a barra dentro de cada janela, o tempo foi o mesmo; com a barra escondida,
+cerca de 1 s a menos em 10. Em uma tela Retina, este Mac virtual leva o dobro: 10 a 13 s para as 7 janelas. No seu, só medindo lá. O que
+pesa é do próprio IsiX, e só o autor dele pode mudar: a barra que cada janela monta e a lista de séries, que é refeita em todas as janelas a
+cada uma que abre (`docs/FATOS-ISIX.md`).
 
 ## Conferência com exames reais (31/12/2026)
 
@@ -200,8 +203,9 @@ configurações. A comparação com dois monitores passou a fazer parte do teste
 
 ## Em tela Retina, como a do MacBook (01/01/2027)
 
-Todas as telas do teste eram comuns. Liguei uma Retina virtual, do tamanho da de um MacBook Pro de 14 polegadas, e refiz nela a abertura
-do exame, os níveis da coluna, o MPR, a comparação e o painel. Saiu tudo no lugar e no tamanho certos, menos duas coisas, já corrigidas:
+Todas as telas do teste eram comuns. Liguei uma Retina virtual, do tamanho da de um MacBook Pro de 14 polegadas, também como a única tela do
+Mac, e refiz nela a abertura do exame, os níveis da coluna (com os cliques na série e no MPR), a medida com duas linhas, a comparação e o
+painel. Saiu tudo no lugar, no tamanho e com o valor certos, menos duas coisas, já corrigidas:
 
 - no MPR, **com o Laudite na frente**, os nomes dos discos encolhiam à metade assim que você rolava a imagem;
 - **U** com um exame em uma tela comum e o outro em uma Retina: um saía com o dobro do tamanho do outro.

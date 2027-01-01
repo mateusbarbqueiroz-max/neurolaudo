@@ -438,6 +438,13 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
   com uma angio-TC de 598 cortes e a anterior. Medido em 01/01/2027 no M1 virtual: 0,8 s por janela, e mais da metade é o painel da barra
   (`ToolbarPanelController`) que cada janela cria. 4, 9, 14 ou 17 botões, sem o do NeuroLaudo ou com a barra dentro da janela
   (`USEALWAYSTOOLBARPANEL2 NO`) dão 6 a 6,7 s para 7 janelas.
+- O mesmo em tela Retina (1512 x 982, a única do M1 virtual), 7 janelas: 10 a 13 s; com a barra escondida (**Janela > Mostrar barra de
+  ferramentas do viewer 2D**), 8,5 a 11 s. Para onde vai esse tempo (`sudo sample`, IsiX 6.2.2): 38 % no painel da barra, quase todo em
+  `NSWindow.setToolbar`; outros 38 % em refazer a lista e o menu de séries (`SeriesListPresenter.build`). O IsiX os refaz em **todas** as
+  janelas do exame cada vez que uma passa a ser a principal (`windowDidBecomeMain`, `activeWindowChanged`), e `openViewer(forSeries:)` torna
+  principal a que abriu: com 7 séries, são dezenas de vezes. Mais da metade disso é perguntar ao macOS, a cada série do menu, se as janelas
+  estão na mesa visível (`severalViewersAreOnScreen`, `isOnActiveSpace`). O kit só abre uma série por vez e não há preferência que evite
+  isso: só o autor do IsiX pode mudar.
 - **Tela Retina** (01/01/2027): o desenho e o `scaleValue` são em pixels da tela, e não em pontos: o mesmo zoom em uma Retina dá metade do
   tamanho. Na série o kit diz quanto vale um ponto (`pointSize`); no MPR, não (`addOverlay` só entrega o plano e o desenho), e
   `NSApp.mainWindow` é nula com outro programa na frente: vale a escala da janela de MPR (`AppKitDesk.reconstructionScale`).

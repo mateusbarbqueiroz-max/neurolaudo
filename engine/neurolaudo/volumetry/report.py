@@ -26,6 +26,8 @@ from neurolaudo.volumetry.norms import Assessment, StructureResult, asymmetry_pe
 
 # A fonte que acompanha o matplotlib: a página sai igual em Linux e no Mac, sem depender das fontes instaladas.
 plt.rcParams["font.family"] = ["DejaVu Sans"]
+# Letras sem o ajuste à grade de pontos: ele as alarga conforme o tamanho, e a linha medida na tela não era a que saía no PDF.
+plt.rcParams["text.hinting"] = "no_hinting"
 
 DISCLAIMER = "Uso em pesquisa. Não validado para diagnóstico."
 
@@ -204,8 +206,8 @@ def write_line(fig, x: float, y: float, parts, right: float, size: float, color:
     def over() -> float:
         return text.get_window_extent(renderer).width / (fig.bbox.width * (right - x))
 
-    if over() > 1:
-        text.set_fontsize(max(smallest, 0.99 * size / over()))
+    while over() > 1 and text.get_fontsize() > smallest:
+        text.set_fontsize(max(smallest, 0.99 * text.get_fontsize() / over()))
     for length in range(len(shorten) - 1, 7, -1):
         if over() <= 1:
             break

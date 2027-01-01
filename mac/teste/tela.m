@@ -1,7 +1,8 @@
 // Telas virtuais para a mesa de leitura: o servidor Mac só tem uma, e muita gente lauda com dois monitores ou mais.
 // Uso: tela [retina] [so] [largura altura]…, uma tela por par, cada uma à direita da anterior. Elas existem enquanto o programa roda.
 // retina: telas de escala 2, como as dos Macs novos; a largura e a altura são as que o macOS mostra (1512 982), com o dobro de pixels.
-// so: a primeira vira a única tela do Mac (a do servidor passa a repeti-la), como em um notebook sem monitor.
+// so: a primeira vira a única tela do Mac (a do servidor passa a repeti-la), como em um notebook sem monitor. Visto no Mac com chip da
+// Apple; no Intel virtual não pega, e as duas telas continuam.
 // As classes são do próprio macOS, sem cabeçalho público; servem só ao teste.
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
