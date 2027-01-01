@@ -44,7 +44,7 @@ final class MeasureTests: XCTestCase {
             let (axial, coronal) = twoPlanes(h)
             h.addLine(axial, 100, 100, 140, 100)
             h.addLine(axial, 120, 85, 120, 115)
-            h.addLine(coronal, 120, 100, 120, 120)
+            h.addLine(coronal, 120, 90, 120, 110)
             press(h, "g", frontIsAxial ? axial : coronal)
             let text = try XCTUnwrap(h.presenter.copied.last)
             let sizes = text.replacingOccurrences(of: " cm", with: "").replacingOccurrences(of: ",", with: ".")
@@ -140,13 +140,13 @@ final class MeasureTests: XCTestCase {
         h.addLine(axial, 120, 85, 120, 115)
         press(h, "g", axial)
         // No coronal, a altura passa pelo centro da lesão (z de -13 a 12 mm).
-        h.addLine(coronal, 122, 188, 122, 213)
+        h.addLine(coronal, 122, 88, 122, 113)
         press(h, "g", coronal)
         XCTAssertEqual(h.presenter.copied.last, "4,0 x 3,0 x 2,5 cm")
         XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last).text.contains("Volume estimado"))
         XCTAssertEqual(try text(h, axial), "Lesão: medindo 4,0 x 3,0 x 2,5 cm.")
-        // Outra lesão, 9 cm acima.
-        h.addLine(coronal, 122, 98, 122, 123)
+        // Outra lesão, 9 cm abaixo.
+        h.addLine(coronal, 122, 178, 122, 203)
         press(h, "g", coronal)
         XCTAssertEqual(coronal.stubROIs.map(\.name), ["Lesão 1", "Lesão 2"])
         }

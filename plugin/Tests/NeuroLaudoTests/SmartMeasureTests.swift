@@ -14,45 +14,69 @@ final class SmartMeasureTests: XCTestCase {
     }
 
     func testLineAndPointIsMidlineShift() {
-        XCTAssertEqual(MeasureGuess.of([line(0, -70, 0, 70)], points: 1, plane: .axial), .midline)
-        XCTAssertEqual(MeasureGuess.of([line(0, -40, 2, 45)], points: 1, plane: nil), .midline)
+        let septum = [Vec3(x: 6, y: 0, z: 0)]
+        XCTAssertEqual(MeasureGuess.of([line(0, -70, 0, 70)], points: septum, plane: .axial), .midline)
+        XCTAssertEqual(MeasureGuess.of([line(0, -40, 2, 45)], points: septum, plane: nil), .midline)
+        // No coronal, a linha vai de cima para baixo; no da coluna, ela é outra coisa.
+        let falx = Segment(start: Vec3(x: 2, y: 0, z: 60), end: Vec3(x: 0, y: 0, z: -40)), short = Segment(start: Vec3(x: 1, y: 0, z: 10), end: Vec3(x: 9, y: 0, z: 10))
+        XCTAssertEqual(MeasureGuess.of([falx], points: septum, plane: .coronal), .midline)
+        XCTAssertEqual(MeasureGuess.of([falx, short], plane: .coronal), .midline)
+        XCTAssertNil(MeasureGuess.of([falx], points: septum, plane: .coronal, regions: [.spine]))
+        // Cabeça fora do centro da mesa: vale o centro da imagem. Longe dos dois, é uma coleção junto da tábua óssea.
+        XCTAssertEqual(MeasureGuess.of([line(60, -70, 60, 70), line(60, 0, 68, 0)], plane: .axial, middle: Vec3(x: 55, y: 0, z: 0)), .midline)
+        XCTAssertEqual(MeasureGuess.of([line(60, -60, 60, 60), line(55, 0, 68, 0)], plane: .axial, middle: Vec3(x: 5, y: 0, z: 0)), .lesion)
+        XCTAssertEqual(MeasureGuess.of([line(60, -60, 60, 60)], plane: .axial), .lesion)
+        // Uma lesão grande perto do meio, com dois diâmetros que se cruzam.
+        XCTAssertEqual(MeasureGuess.of([line(10, -47, 10, 48), line(-8, 0, 28, 0)], plane: .axial), .lesion)
+        // Um ponto solto perto de uma lesão.
+        XCTAssertEqual(MeasureGuess.of([line(20, 0, 42, 0)], points: septum, plane: .axial), .lesion)
+        XCTAssertNil(MeasureGuess.of([line(-35, 0, 35, 0)], points: septum, plane: .axial), "longa e atravessada")
     }
 
     func testLongAnteroposteriorLineWithShortTransverseLineIsMidlineShift() {
-        XCTAssertEqual(MeasureGuess.of([line(0, -70, 0, 70), line(0, 5, 8, 5)], points: 0, plane: .axial), .midline)
+        XCTAssertEqual(MeasureGuess.of([line(0, -70, 0, 70), line(0, 5, 8, 5)], plane: .axial), .midline)
     }
 
     func testTwoParallelTransverseLinesAreEvans() {
-        XCTAssertEqual(MeasureGuess.of([line(-18, -30, 18, -30), line(-66, -10, 66, -8)], points: 0, plane: .axial), .evans)
+        XCTAssertEqual(MeasureGuess.of([line(-18, -30, 18, -30), line(-66, -10, 66, -8)], plane: .axial), .evans)
+        XCTAssertNotEqual(MeasureGuess.of([line(-7, 0, 7, 0), line(-66, 5, 66, 5)], plane: .axial), .evans, "a largura dos caudados")
         // Lactente: crânio pequeno.
-        XCTAssertEqual(MeasureGuess.of([line(-14, -20, 14, -20), line(-42, 0, 42, 0)], points: 0, plane: .axial), .evans)
+        XCTAssertEqual(MeasureGuess.of([line(-14, -20, 14, -20), line(-42, 0, 42, 0)], plane: .axial), .evans)
     }
 
     func testPerpendicularDiametersAreALesion() {
-        XCTAssertEqual(MeasureGuess.of([line(20, 0, 43, 0), line(30, -9, 30, 9)], points: 0, plane: .axial), .lesion)
+        XCTAssertEqual(MeasureGuess.of([line(20, 0, 43, 0), line(30, -9, 30, 9)], plane: .axial), .lesion)
         // Hematoma grande, com eixos perpendiculares: não é Evans.
-        XCTAssertEqual(MeasureGuess.of([line(10, -40, 10, 40), line(0, 0, 50, 0)], points: 0, plane: .axial), .lesion)
-        XCTAssertEqual(MeasureGuess.of([line(20, 0, 24, 0)], points: 0, plane: .axial), .lesion)
+        XCTAssertEqual(MeasureGuess.of([line(10, -40, 10, 40), line(0, 0, 50, 0)], plane: .axial), .lesion)
+        XCTAssertEqual(MeasureGuess.of([line(20, 0, 24, 0)], plane: .axial), .lesion)
     }
 
-    /// Duas linhas curtas e paralelas (dois nódulos, por exemplo) também são tamanho, não Evans.
-    func testShortParallelLinesAreALesion() {
-        XCTAssertEqual(MeasureGuess.of([line(20, 0, 43, 0), line(20, 10, 35, 10)], points: 0, plane: .axial), .lesion)
+    /// Linhas longe umas das outras são de lesões diferentes; as que se cruzam, ou quase, são da mesma.
+    func testWhichLinesOfASliceAreOfTheSameLesion() {
+        let long = line(0, 0, 40, 0), short = line(20, -15, 20, 15), far = line(20, 30, 32, 30), near = line(20, 6, 20, 24)
+        XCTAssertNil(MeasureGuess.of([long, far], plane: .axial))
+        XCTAssertNil(MeasureGuess.of([long, short, far], plane: .axial), "três diâmetros pedem dois planos")
+        XCTAssertEqual(MeasureGuess.of([long, near], plane: .axial), .lesion, "sem se cruzar, mas perto")
+        XCTAssertEqual(LesionResult.group(of: 0, in: [long, short, far]), [0, 1])
+        XCTAssertEqual(LesionResult.group(of: 2, in: [long, short, far]), [2])
+        XCTAssertEqual(LesionResult.group(of: 0, in: [long, near, far]), [0, 1])
+        XCTAssertEqual(LesionResult.group(of: 0, in: [long, short, line(44, 10, 44, 20)]), [0, 1], "a que cruza vale mais que a que passa perto")
+        XCTAssertNil(LesionResult.group(of: 0, in: [long, short, line(10, -10, 10, 10)]), "duas cruzam: não dá para saber")
     }
 
     func testFourSagittalLinesAreTheCorpusCallosum() {
         let lines = [sagittal(-35, 20, 35, 22), sagittal(-32, 15, -21, 15), sagittal(0, 28, 0, 34), sagittal(25, 15, 36, 15)]
-        XCTAssertEqual(MeasureGuess.of(lines, points: 0, plane: .sagittal), .callosal)
-        XCTAssertNil(MeasureGuess.of(lines, points: 0, plane: .axial), "quatro linhas em outro plano: não dá para saber")
+        XCTAssertEqual(MeasureGuess.of(lines, plane: .sagittal), .callosal)
+        XCTAssertNil(MeasureGuess.of(lines, plane: .axial), "quatro linhas em outro plano: não dá para saber")
     }
 
     func testUnclearDrawingsAreNotGuessed() {
-        XCTAssertNil(MeasureGuess.of([], points: 0, plane: .axial))
-        XCTAssertNil(MeasureGuess.of([], points: 1, plane: .axial))
-        XCTAssertNil(MeasureGuess.of([line(0, 0, 5, 0), line(0, 0, 0, 5), line(0, 0, 4, 4), line(1, 0, 5, 0), line(2, 0, 5, 0)], points: 0, plane: .axial))
-        XCTAssertNil(MeasureGuess.of([line(0, 0, 5, 0)], points: 2, plane: .axial))
+        XCTAssertNil(MeasureGuess.of([], plane: .axial))
+        XCTAssertNil(MeasureGuess.of([], points: [Vec3(x: 0, y: 0, z: 0)], plane: .axial))
+        XCTAssertNil(MeasureGuess.of([line(0, 0, 5, 0), line(0, 0, 0, 5), line(0, 0, 4, 4), line(1, 0, 5, 0), line(2, 0, 5, 0)], plane: .axial))
+        XCTAssertNil(MeasureGuess.of([line(0, 0, 5, 0)], points: [Vec3(x: 0, y: 0, z: 0), Vec3(x: 9, y: 0, z: 0)], plane: .axial))
         // Uma linha longa sozinha: pode ser a linha média sem o ponto.
-        XCTAssertNil(MeasureGuess.of([line(0, -70, 0, 70)], points: 0, plane: .axial))
+        XCTAssertNil(MeasureGuess.of([line(0, -70, 0, 70)], plane: .axial))
     }
 
     // MARK: tamanho de lesão
@@ -76,22 +100,29 @@ final class SmartMeasureTests: XCTestCase {
     /// Uma linha e um ponto: a linha média no axial e no coronal; a de McRae, do básion ao opístio, no sagital.
     func testLineAndPointDependOnThePlane() {
         func line(_ y: Double, _ z: Double) -> [Segment] { [Segment(start: Vec3(x: 0, y: 0, z: 50), end: Vec3(x: 0, y: y, z: 50 + z))] }
-        XCTAssertEqual(MeasureGuess.of(line(35, 5), points: 1, plane: .sagittal), .tonsils)
-        XCTAssertEqual(MeasureGuess.of(line(-35, 12), points: 1, plane: .sagittal), .tonsils, "desenhada do opístio para o básion")
-        XCTAssertNil(MeasureGuess.of(line(90, 0), points: 1, plane: .sagittal), "longa demais para o forame magno")
-        XCTAssertNil(MeasureGuess.of(line(5, 35), points: 1, plane: .sagittal), "de pé")
-        XCTAssertEqual(MeasureGuess.of(line(150, 0), points: 1, plane: .axial), .midline)
+        func point(_ z: Double) -> [Vec3] { [Vec3(x: 0, y: 18, z: 50 + z)] }
+        XCTAssertEqual(MeasureGuess.of(line(35, 5), points: point(-7), plane: .sagittal), .tonsils)
+        XCTAssertEqual(MeasureGuess.of(line(-35, 12), points: [Vec3(x: 0, y: -18, z: 48)], plane: .sagittal), .tonsils, "desenhada do opístio para o básion")
+        XCTAssertEqual(MeasureGuess.of(line(35, 0), points: point(-38), plane: .sagittal), .tonsils, "até C3")
+        XCTAssertNil(MeasureGuess.of(line(35, 0), points: point(40), plane: .sagittal), "um ponto no meio do encéfalo")
+        XCTAssertNil(MeasureGuess.of(line(90, 0), points: point(-7), plane: .sagittal), "longa demais para o forame magno")
+        XCTAssertNil(MeasureGuess.of(line(5, 35), points: point(-7), plane: .sagittal), "de pé")
         // Em vez do ponto, uma segunda linha da ponta da tonsila até a primeira, em "T". Os diâmetros de uma lesão se cruzam.
         func second(_ from: Double, _ to: Double) -> [Segment] {
             line(35, 0) + [Segment(start: Vec3(x: 0, y: 20, z: 50 + from), end: Vec3(x: 0, y: 21, z: 50 + to))]
         }
-        XCTAssertEqual(MeasureGuess.of(second(-7, 0.5), points: 0, plane: .sagittal), .tonsils)
-        XCTAssertEqual(MeasureGuess.of(second(-1, 6), points: 0, plane: .sagittal), .tonsils, "acima da linha")
-        XCTAssertEqual(MeasureGuess.of(second(-7, 0), points: 0, plane: .sagittal, isSpine: true), .tonsils)
-        XCTAssertEqual(MeasureGuess.of(second(-9, 9), points: 0, plane: .sagittal), .lesion)
-        XCTAssertEqual(MeasureGuess.of(second(-14, -7), points: 0, plane: .sagittal), .lesion, "longe da primeira")
-        XCTAssertEqual(MeasureGuess.of(second(-7, 0), points: 0, plane: .axial), .lesion)
-        XCTAssertEqual(MeasureGuess.of(line(150, 0), points: 1, plane: nil), .midline)
+        XCTAssertEqual(MeasureGuess.of(second(-7, 0.5), plane: .sagittal), .tonsils)
+        XCTAssertEqual(MeasureGuess.of(second(-1, 6), plane: .sagittal), .tonsils, "acima da linha")
+        XCTAssertEqual(MeasureGuess.of(second(-7, 0), plane: .sagittal, regions: [.spine]), .tonsils)
+        XCTAssertEqual(MeasureGuess.of(second(-9, 9), plane: .sagittal), .lesion)
+        XCTAssertEqual(MeasureGuess.of(second(-14, -7), plane: .sagittal), .lesion, "longe da primeira")
+        XCTAssertEqual(MeasureGuess.of(second(0, 20), plane: .sagittal), .lesion, "da base para cima")
+        XCTAssertEqual(MeasureGuess.of(second(-7, 0), plane: .axial), .lesion)
+        // No exame de crânio, o forame magno fica embaixo: uma linha deitada no alto é de uma lesão da convexidade.
+        let low = Vec3(x: 0, y: 0, z: 130), high = Vec3(x: 0, y: 0, z: -30)
+        XCTAssertEqual(MeasureGuess.of(second(-15, 0), plane: .sagittal, regions: [.brain], middle: low), .tonsils)
+        XCTAssertEqual(MeasureGuess.of(second(-15, 0), plane: .sagittal, regions: [.brain], middle: high), .lesion)
+        XCTAssertEqual(MeasureGuess.of(second(-15, 0), plane: .sagittal, regions: [.brain, .spine], middle: high), .tonsils)
     }
 
     /// O eixo que cruza o já medido, ou a altura em outro plano: a mesma lesão. O resto é outra medida.
@@ -115,6 +146,18 @@ final class SmartMeasureTests: XCTestCase {
         XCTAssertFalse(LesionResult.completes([long, short], with: [axis((40, 0, -12), (40, 0, 12), coronal)]), "a altura de outra lesão")
         XCTAssertFalse(LesionResult.completes([long, short, height], with: [height]), "quatro eixos")
         XCTAssertFalse(LesionResult.completes([], with: [long]))
+        // Uma lesão alta, com os eixos do axial medidos perto do topo dela; e outra, logo acima.
+        let tall = axis((2, 3, -52), (2, 3, 6), coronal), above = axis((2, 3, 17), (2, 3, 42), coronal)
+        XCTAssertTrue(LesionResult.completes([long, short], with: [tall]))
+        XCTAssertTrue(LesionResult.completes([tall], with: [long, short]))
+        XCTAssertFalse(LesionResult.completes([long, short], with: [above]))
+        // Perto da lesão já medida, uma linha que não a cruza é de outra; entre linhas novas, é o outro diâmetro.
+        let beside = axis((0, 6, 0), (0, 24, 0), axial)
+        XCTAssertFalse(LesionResult.completes([long], with: [beside]))
+        XCTAssertTrue(LesionResult.completes([long], with: [beside], isMeasured: false))
+        XCTAssertTrue(LesionResult.areOne([long, short, height]))
+        XCTAssertTrue(LesionResult.areOne([long, short, tall]))
+        XCTAssertFalse(LesionResult.areOne([long, short, above]))
     }
 
     func testTheSamePlace() {

@@ -79,9 +79,8 @@ enum ClinicPhrases {
     }
 
     /// A máscara de protocolo AVC do Sabin tem a linha "ASPECTS:"; o DF Star usa o mesmo formato de campo.
-    static func aspects(affected: Set<String>, side: BrainSide) throws -> [ClinicStyle: String] {
-        let value = try Aspects.score(affected: affected)
-        let territory = "território da artéria cerebral média \(side.rawValue)"
+    static func aspects(affected: Set<String>, side: BrainSide?) throws -> [ClinicStyle: String] {
+        let value = try Aspects.score(affected: affected), territory = Aspects.territory(side)
         let detail: String
         if affected.isEmpty {
             detail = "\(territory), sem sinais de isquemia precoce"

@@ -46,6 +46,7 @@ enum HelpText {
         Níveis da coluna (R): comece pelo disco que a imagem pede, L5-S1 ou C2-C3. ↑ e ↓ trocam o nível, C, T e L a região;
         ⌫ desfaz, Enter ou um clique no axial termina, Esc desiste. Vale também no MPR.
         Faltou um eixo, ou ficou ruim? Desenhe-o (ou apague e desenhe de novo) e G outra vez.
+        Mais de uma lesão no corte: G mede uma por vez. Para escolher as linhas, Shift e clique.
         H e S pedem a letra própria. H: três linhas, duas em um corte e uma em outro plano.
         S: a menor luz e o calibre distal da carótida interna.
         Com o exame anterior ao lado (U), meça nos dois e aperte G: a frase já sai comparada.

@@ -49,7 +49,8 @@ struct EvansResult: Equatable, Sendable {
     var skullMM: Double
 
     var index: Double { hornsMM / skullMM }
-    var isEnlarged: Bool { index > Self.threshold }
+    /// Decide pelo número mostrado: 0,303 aparece como 0,30.
+    var isEnlarged: Bool { (index * 100).rounded() > Self.threshold * 100 + 0.001 }
 
     var summary: String {
         let verdict = isEnlarged ? "acima de 0,30 (sugere ventriculomegalia)" : "dentro do limite de 0,30"
@@ -183,6 +184,9 @@ struct AreaResult: Equatable, Sendable {
     var mean: Double
     /// A média da área do lado contralateral, se foi desenhada.
     var opposite: Double? = nil
+
+    /// A média de uma área pequena demais, ou fora da imagem, não existe: vem zero sem desvio, ou um valor que não é número.
+    static func isReal(mean: Double, deviation: Double) -> Bool { mean.isFinite && deviation.isFinite && (mean != 0 || deviation != 0) }
 
     var title: String {
         switch quantity {

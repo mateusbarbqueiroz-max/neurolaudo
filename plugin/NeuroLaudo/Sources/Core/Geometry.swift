@@ -55,6 +55,16 @@ enum Geometry {
         return acos(c) * 180 / .pi
     }
 
+    /// O ângulo de Cobb entre as linhas de dois platôs, lidas as duas no mesmo sentido: em uma curva grande, passa de 90°. Com uma delas
+    /// quase de pé, não há como saber o sentido, e vale o ângulo agudo.
+    static func cobbAngle(_ s1: Segment, _ s2: Segment) -> Double? {
+        guard let acute = acuteAngle(s1, s2) else { return nil }
+        let u = s1.end - s1.start, v = s2.end - s2.start
+        guard abs(u.z) <= 0.9 * u.length, abs(v.z) <= 0.9 * v.length else { return acute }
+        let isSameWay = u.x * v.x + u.y * v.y >= 0
+        return (u.dot(v) < 0) == isSameWay ? 180 - acute : acute
+    }
+
     /// O meio das pontas destas linhas.
     static func center(_ lines: [Segment]) -> Vec3 {
         lines.flatMap { [$0.start, $0.end] }.reduce(Vec3(x: 0, y: 0, z: 0), +) * (1 / Double(max(1, 2 * lines.count)))

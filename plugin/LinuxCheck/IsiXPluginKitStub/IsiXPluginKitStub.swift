@@ -814,7 +814,7 @@ public struct IsiXInputKinds: OptionSet, Hashable, Sendable {
         if roi.kind == .line, let first = roi.patientPoints.first, let last = roi.patientPoints.last {
             length = (last - first).length
         }
-        return IsiXROIStatistics(mean: 0, standardDeviation: 0, minimum: 0, maximum: 0, sum: 0, area: nil, length: length)
+        return IsiXROIStatistics(mean: 0, standardDeviation: 1, minimum: -2, maximum: 2, sum: 0, area: nil, length: length)
     }
 
     /// Quantas vezes o complemento pediu para redesenhar (só do stub).

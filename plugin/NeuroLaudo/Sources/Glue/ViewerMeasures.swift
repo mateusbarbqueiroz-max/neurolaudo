@@ -70,6 +70,8 @@ struct MeasuredLine: Sendable {
     var segment: Segment
     /// A perpendicular à imagem em que a linha está.
     var normal: Vec3
+    /// A imagem diz onde está no paciente? Uma captura de tela não diz, e o IsiX põe o zero no canto dela.
+    var isPlaced = true
 
     var axis: LesionResult.Axis { (segment, normal) }
 }
@@ -88,6 +90,10 @@ extension IsiXImageGeometry {
         let cross = Vec3(rowDirection).cross(Vec3(columnDirection))
         return cross.length > 1e-9 ? cross * (1 / cross.length) : Vec3(x: 0, y: 0, z: 1)
     }
+
+    /// O centro da imagem, no paciente.
+    var center: Vec3 { Vec3(patientPoint(of: IsiXPixelPoint(x: Double(columns) / 2, y: Double(rows) / 2))) }
+    var isPlaced: Bool { imagePosition.x != 0 || imagePosition.y != 0 || imagePosition.z != 0 }
 }
 
 /// O que está desenhado em uma imagem: um corte de uma série ou um plano de uma janela de reconstrução (MPR).
@@ -178,7 +184,7 @@ struct Drawing {
         guard roi.kind == .line else { return nil }
         let ends = endpoints(of: roi, geometry: geometry)
         guard ends.count >= 2, let first = ends.first, let last = ends.last else { return nil }
-        return MeasuredLine(roi: roi, segment: Segment(start: first, end: last), normal: geometry.normal)
+        return MeasuredLine(roi: roi, segment: Segment(start: first, end: last), normal: geometry.normal, isPlaced: geometry.isPlaced)
     }
 
     /// Coordenadas do paciente de uma ROI; se o visualizador não as deu, calcula
@@ -309,9 +315,11 @@ struct Drawing {
             best = gap
             pair = isMeasured(other, before: chosen, in: others) ? [other, chosen] : [chosen, other]
         }
-        let own = try viewer.statistics(of: pair[0].id)
-        let result = AreaResult(quantity: try quantity(of: viewer, named: name), mean: own.mean,
-                                opposite: try pair.count == 2 ? viewer.statistics(of: pair[1].id).mean : nil)
+        let values = try pair.map { try viewer.statistics(of: $0.id) }, own = values[0]
+        guard values.allSatisfy({ AreaResult.isReal(mean: $0.mean, deviation: $0.standardDeviation) }) else {
+            throw PluginFailure("Esta área não tem pixels para medir: está pequena demais ou fora da cabeça. Apague-a e desenhe de novo.")
+        }
+        let result = AreaResult(quantity: try quantity(of: viewer, named: name), mean: own.mean, opposite: pair.count == 2 ? values[1].mean : nil)
         for (roi, name) in zip(pair, [areaName, oppositeName]) { rename(roi, to: name, in: viewer) }
         var text = result.summary.prefix(1).uppercased() + result.summary.dropFirst()
         var details = ""
@@ -434,9 +442,10 @@ struct Drawing {
     /// As três linhas do hematoma, na ordem A, B, C: A e B são as do mesmo corte, e C a do outro.
     ///
     /// Valem, na ordem: as três selecionadas, as três únicas à mostra (cortes atuais e planos do MPR), as três únicas
-    /// do MPR, as três únicas de tudo o que está aberto. A
+    /// do MPR, as três únicas de tudo o que está aberto e, com mais linhas à mostra, as três que passam umas pelas outras. A
     /// procura vai além do corte atual porque, numa janela dividida em quadros, o IsiX só informa o do quadro selecionado.
-    private static func hematomaLines(_ scene: MeasureCommand.Scene) throws -> [HematomaLine] {
+    /// `left`: quantas linhas ainda sem medida, à mostra, ficaram de fora.
+    private static func hematomaLines(_ scene: MeasureCommand.Scene) throws -> (axes: [HematomaLine], left: Int) {
         var all: [HematomaLine] = []
         var current: [HematomaLine] = []
         var report: [String] = []
@@ -468,12 +477,31 @@ struct Drawing {
         // O MPR pode mostrar uma linha que já está na série de origem: vale a da série, que aceita o nome.
         all += mpr.lines.filter { item in !all.contains { isSame($0, item) } }
         current += mpr.lines.filter { item in !current.contains { isSame($0, item) } }
+        func taken(_ lines: [HematomaLine]) -> (axes: [HematomaLine], left: Int) {
+            let left = current.filter { item in !MeasureCommand.isLabelled(item.line.roi.name) && !lines.contains { isSame($0, item) } }
+            return (sameCutFirst(lines), left.count)
+        }
+        func trio(_ lines: [HematomaLine]) -> [HematomaLine]? { LesionResult.onlyAxes(in: lines.map(\.line.axis)).map { $0.map { lines[$0] } } }
+        // Cada janela e cada plano guardam selecionada a última linha desenhada neles: só é uma escolha com duas na mesma imagem.
         let selected = all.filter { $0.line.roi.isSelected }
-        guard let chosen = [selected, current, mpr.lines, all].first(where: { $0.count == 3 }) else {
+        if selected.count == 3, MeasureCommand.isChoice(selected) { return (sameCutFirst(selected), 0) }
+        if selected.count == 3, trio(selected) != nil { return taken(selected) }
+        // As três de um hematoma já medido valem enquanto duas estão à mostra e nada novo foi desenhado nesses cortes: a outra pode ter
+        // saído da tela, e a linha de uma lesão ter entrado.
+        let known = all.filter { MeasureCommand.hematomaNames.contains($0.line.roi.name) }
+        let isSameOne = !current.contains { !MeasureCommand.isLabelled($0.line.roi.name) } && known.filter { item in current.contains { isSame($0, item) } }.count >= 2
+        let groups = [isSameOne ? known : [], current, mpr.lines, all].filter { lines in
+            // Linhas de medidas diferentes só se juntam se passam umas pelas outras.
+            lines.count == 3 && (Set(lines.map(\.line.roi.name).map { MeasureCommand.isLabelled($0) ? family($0) : "" }).count == 1 || LesionResult.areOne(lines.map(\.line.axis)))
+        }
+        guard let chosen = groups.first(where: { LesionResult.areOne($0.map(\.line.axis)) }) ?? trio(current) ?? groups.first else {
             throw MeasureError.needsThreeLines(found: all.count, windows: report)
         }
-        return sameCutFirst(chosen)
+        return taken(chosen)
     }
+
+    /// A medida de uma marca com nome: "Hematoma" para as três dele.
+    private static func family(_ name: String) -> String { MeasureCommand.hematomaNames.contains(name) ? "Hematoma" : name }
 
     /// Três diâmetros na ordem do laudo: os dois do mesmo corte, do maior ao menor, e o do outro plano.
     static func sameCutFirst(_ lines: [HematomaLine]) -> [HematomaLine] {
@@ -495,13 +523,18 @@ struct Drawing {
     }
 
     static func hematoma(_ scene: MeasureCommand.Scene) throws -> MeasureOutcome {
-        let axes = try hematomaLines(scene)
+        let (axes, left) = try hematomaLines(scene)
         let result = try NeuroMeasures.hematoma(a: axes[0].line.segment, b: axes[1].line.segment, c: axes[2].line.segment)
         for (item, name) in zip(axes, ["Hematoma A", "Hematoma B", "Hematoma C"]) {
             rename(item.line.roi, to: name, in: item.viewer)
         }
-        return MeasureOutcome(title: "Volume de hematoma", text: result.summary,
-                              entry: ReportEntry(kind: .hematoma, sentence: result.sentence, warning: result.warning,
-                                                 styled: ClinicPhrases.hematoma(result), value: result.measures))
+        let far = LesionResult.areOne(axes.map(\.line.axis)) ? nil : "Atenção: uma das três linhas está longe das outras: confira se é do mesmo hematoma."
+        let warning = [result.warning, far].compactMap { $0 }.joined(separator: "\n"), lines = axes.map(\.line.segment)
+        let note = MeasureCommand.leftOut(left, "que não passa por este hematoma", "que não passam por este hematoma")
+        return MeasureOutcome(title: "Volume de hematoma", text: [result.sentence, warning].filter { !$0.isEmpty }.joined(separator: " ") + note,
+                              entry: ReportEntry(kind: .hematoma, sentence: result.sentence, warning: warning.isEmpty ? nil : warning,
+                                                 styled: ClinicPhrases.hematoma(result), value: result.measures,
+                                                 place: MeasurePlace(center: Geometry.center(lines), reach: LesionResult.reach(lines),
+                                                                     series: nil, normal: axes[0].line.normal)))
     }
 }

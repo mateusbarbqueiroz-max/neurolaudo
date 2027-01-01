@@ -62,31 +62,32 @@ final class AngleRulesTests: XCTestCase {
     /// Uma linha em cada platô, no coronal ou no sagital da coluna.
     func testTwoEndplatesInTheSpineAreCobb() {
         let thoracic = [plate(0, 60, tilt: 18, length: 32), plate(5, -60, tilt: -14, length: 36)]
-        XCTAssertEqual(MeasureGuess.of(thoracic, points: 0, plane: .coronal, isSpine: true), .cobb)
-        XCTAssertEqual(MeasureGuess.of(thoracic, points: 0, plane: .sagittal, isSpine: true), .cobb)
+        XCTAssertEqual(MeasureGuess.of(thoracic, plane: .coronal, regions: [.spine]), .cobb)
+        XCTAssertEqual(MeasureGuess.of(thoracic, plane: .sagittal, regions: [.spine]), .cobb)
         // Linhas longas, que atravessam a imagem: não são o índice de Evans.
         let long = [plate(0, 60, tilt: 10, length: 120), plate(0, -60, tilt: -8, length: 70)]
-        XCTAssertEqual(MeasureGuess.of(long, points: 0, plane: .coronal, isSpine: true), .cobb)
+        XCTAssertEqual(MeasureGuess.of(long, plane: .coronal, regions: [.spine]), .cobb)
         // Prolongadas até se cruzarem do lado da coluna.
         let crossing = [plate(0, 20, tilt: 20, length: 140), plate(0, -20, tilt: -20, length: 140)]
-        XCTAssertEqual(MeasureGuess.of(crossing, points: 0, plane: .coronal, isSpine: true), .cobb)
+        XCTAssertEqual(MeasureGuess.of(crossing, plane: .coronal, regions: [.spine]), .cobb)
         // Um acunhamento: platôs da mesma vértebra.
-        XCTAssertEqual(MeasureGuess.of([plate(0, 10, tilt: 8, length: 34), plate(0, -10, tilt: -9, length: 36)], points: 0,
-                                       plane: .sagittal, isSpine: true), .cobb)
+        XCTAssertEqual(MeasureGuess.of([plate(0, 10, tilt: 8, length: 34), plate(0, -10, tilt: -9, length: 36)],
+                                       plane: .sagittal, regions: [.spine]), .cobb)
     }
 
-    func testOtherPairsOfLinesInTheSpineAreStillALesion() {
-        let guess = { (lines: [Segment], plane: ImagePlane) in MeasureGuess.of(lines, points: 0, plane: plane, isSpine: true) }
+    func testOtherPairsOfLinesInTheSpineAreNotCobb() {
+        let guess = { (lines: [Segment], plane: ImagePlane) in MeasureGuess.of(lines, plane: plane, regions: [.spine]) }
         XCTAssertEqual(guess([plate(0, 0, tilt: 0, length: 22), plate(0, 0, tilt: 90, length: 18)], .sagittal), .lesion, "dois diâmetros")
         XCTAssertEqual(guess([plate(0, 0, tilt: 45, length: 26), plate(0, 0, tilt: -45, length: 20)], .coronal), .lesion, "lesão oblíqua")
-        XCTAssertEqual(guess([plate(0, 40, tilt: 3, length: 11), plate(0, -10, tilt: 0, length: 9)], .sagittal), .lesion, "canal em dois níveis")
-        XCTAssertEqual(guess([plate(0, 0, tilt: 88, length: 24), plate(30, 0, tilt: 92, length: 18)], .sagittal), .lesion, "altura do corpo")
-        XCTAssertEqual(guess([plate(0, 60, tilt: 18, length: 32), plate(5, -60, tilt: -14, length: 36)], .axial), .lesion, "no axial")
+        // Duas medidas, uma longe da outra: cada uma sai sozinha.
+        XCTAssertNil(guess([plate(0, 40, tilt: 3, length: 11), plate(0, -10, tilt: 0, length: 9)], .sagittal), "canal em dois níveis")
+        XCTAssertNil(guess([plate(0, 0, tilt: 88, length: 24), plate(30, 0, tilt: 92, length: 18)], .sagittal), "altura do corpo")
+        XCTAssertNil(guess([plate(0, 60, tilt: 18, length: 32), plate(5, -60, tilt: -14, length: 36)], .axial), "no axial")
     }
 
     func testTheSameLinesInTheHeadAreNotCobb() {
         let lines = [plate(0, 60, tilt: 18, length: 32), plate(5, -60, tilt: -14, length: 36)]
-        XCTAssertEqual(MeasureGuess.of(lines, points: 0, plane: .coronal), .lesion)
+        XCTAssertNil(MeasureGuess.of(lines, plane: .coronal))
     }
 
     func testWhatAnAngleIs() {

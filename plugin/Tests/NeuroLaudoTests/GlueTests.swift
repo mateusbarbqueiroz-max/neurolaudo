@@ -95,7 +95,7 @@ import IsiXPluginKit
     }
 
     static let coronalGeometry = IsiXImageGeometry(columns: 512, rows: 512, columnSpacing: 1, rowSpacing: 1,
-                                                   imagePosition: IsiXVector3(x: -100, y: 0, z: 200),
+                                                   imagePosition: IsiXVector3(x: -100, y: 0, z: 100),
                                                    rowDirection: IsiXVector3(x: 1, y: 0, z: 0),
                                                    columnDirection: IsiXVector3(x: 0, y: 0, z: -1),
                                                    sliceThickness: 5, sliceInterval: 5, sliceLocation: 0)

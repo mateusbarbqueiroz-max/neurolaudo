@@ -280,8 +280,11 @@ por **MinIP** (projeção de intensidade mínima), em que as veias e as micro-he
 
 **G reconhece a medida** pelo que você desenhou: tamanho de lesão, índice de Evans, desvio da linha
 média (uma linha na linha média e um ponto no septo pelúcido), descida das tonsilas, índice do corpo caloso, ângulo
-caloso, Cobb, densidade ou ADC de uma área. Se houver linhas a mais, selecione as que valem. Hematoma e estenose têm
-tecla própria.
+caloso, Cobb, densidade ou ADC de uma área. Hematoma e estenose têm tecla própria.
+
+Com mais de uma lesão no corte, **G** mede uma por vez, a começar pela última que você desenhou. Uma linha que não passa
+pela lesão não entra na medida, nem que esteja em outra janela, e o aviso diz que ela ficou de fora. Para escolher você
+mesmo, selecione as linhas de uma medida (clique na primeira e **Shift** com clique nas outras).
 
 As ferramentas são as do IsiX, cada uma com a sua tecla: **L** comprimento, **P** ponto, **A** ângulo, **E** oval. Um clique em
 cima de uma marca, ou do rótulo dela, move a marca em vez de desenhar outra: comece um pouco ao lado ou aumente o zoom.
@@ -342,9 +345,9 @@ estiverem no mesmo lugar dos dois lados da cabeça, que pode estar torta; se nã
 - No MPR, leia a média na própria marca: ali o IsiX não deixa o complemento ler os pixels.
 
 **Cobb (G).** Na coluna, no coronal ou no sagital, uma linha em cada platô (tecla **L**), ou a ferramenta **Ângulo de
-Cobb** do IsiX, que fica na seta ao lado das ferramentas, na barra: quatro cliques, dois em cada platô. Fica copiado só
-o número; a frase entra no texto do exame, e a segunda curva vira "Curvatura 2". Na RM e na TC, um aviso lembra que o
-exame é feito deitado e que, em pé, a curvatura costuma ser maior.
+Cobb** do IsiX, que fica na seta ao lado das ferramentas, na barra: quatro cliques, dois em cada platô. Uma curva grande
+passa de 90°. Fica copiado só o número; a frase entra no texto do exame, e a segunda curva vira "Curvatura 2". Na RM e na
+TC, um aviso lembra que o exame é feito deitado e que, em pé, a curvatura costuma ser maior.
 
 **Outros ângulos** (clivo-axial, lombossacro): ferramenta **Ângulo** e **G**. Sai só o número, copiado, sem frase.
 
@@ -364,7 +367,8 @@ axial do exame traz no alto o nível em que está: "L4-L5" no disco, "L4" no cor
   diz isso.
 
 **ASPECTS (N A) e escalas visuais (N E: Fazekas, GCA, MTA, Koedam).** Você dá as notas, com o mouse ou o
-teclado; o NeuroLaudo não mede nada, só escreve a frase. Cada nota entra na hora no texto do exame, e o painel
+teclado; o NeuroLaudo não mede nada, só escreve a frase. No ASPECTS, escolha também o lado (**D** ou **E**): sem ele, a
+frase sai com "___". Cada nota entra na hora no texto do exame, e o painel
 fecha sozinho quando você passa para outro paciente. A referência do MTA para a idade aparece na janela e não
 vai para o texto.
 

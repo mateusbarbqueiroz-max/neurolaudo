@@ -37,10 +37,12 @@ enum Aspects {
         return 10 - affected.count
     }
 
+    /// O território, com uma lacuna no lugar do lado que não foi escolhido.
+    static func territory(_ side: BrainSide?) -> String { "território da artéria cerebral média \(side?.rawValue ?? "___")" }
+
     /// Frase pronta para o laudo.
-    static func summary(affected: Set<String>, side: BrainSide) throws -> String {
-        let value = try score(affected: affected)
-        let territory = "território da artéria cerebral média \(side.rawValue)"
+    static func summary(affected: Set<String>, side: BrainSide?) throws -> String {
+        let value = try score(affected: affected), territory = territory(side)
         guard !affected.isEmpty else {
             return "ASPECTS 10 no \(territory) (sem sinais de isquemia precoce)."
         }
@@ -49,10 +51,10 @@ enum Aspects {
     }
 }
 
-/// O que o usuário marcou no painel: as regiões acometidas e o lado.
+/// O que o usuário marcou no painel: as regiões acometidas e o lado; `nil` enquanto ele não escolhe o lado.
 struct AspectsChoice: Equatable, Sendable {
     var affected: Set<String>
-    var side: BrainSide
+    var side: BrainSide?
 
     var sentence: String { (try? Aspects.summary(affected: affected, side: side)) ?? "" }
     var styled: [ClinicStyle: String] { (try? ClinicPhrases.aspects(affected: affected, side: side)) ?? [:] }
