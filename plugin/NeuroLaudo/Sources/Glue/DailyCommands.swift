@@ -497,7 +497,7 @@ extension NeuroLaudoPlugin {
     func compare(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
         guard let front = viewer, front.isOpen else { throw PluginFailure("Abra a série que você quer comparar e repita o comando.") }
         if let pair = pairShown {
-            endPair(pair)
+            endPair(pair, from: front)
             if front.id == pair.viewer || front.id == pair.priorViewer {
                 presenter?.show(MeasureOutcome(title: "Todas as janelas", text: "U compara de novo.", copyText: ""), in: nil)
                 return
@@ -721,8 +721,11 @@ extension NeuroLaudoPlugin {
         }
     }
 
-    private func endPair(_ pair: ShownPair) {
+    /// `front`: a janela em que se apertou U.
+    private func endPair(_ pair: ShownPair, from front: IsiXViewer) {
         levelTask?.cancel()
+        // A janela que fecha passaria a vez à que está atrás dela, que com imagens em dois monitores é outra série.
+        let focus = [place(of: front), pair.current, pair.prior].compactMap { $0 }.first { $0.study != pair.closes }
         let slices = [pair.viewer, pair.priorViewer].compactMap { try? context?.viewer(withID: $0)?.currentPosition().slice }
         if slices.count == 2 { PluginLog.note("comparação encerrada nos cortes \(slices[0] + 1) e \(slices[1] + 1)") }
         pairShown = nil
@@ -732,8 +735,8 @@ extension NeuroLaudoPlugin {
         if let closes = pair.closes { desk?.close(studies: [closes]) }
         if rest != nil {
             tile(study, focus: pair.current.series)
-        } else if desk?.restoreLayout() != true {
-            desk?.tile()
+        } else if desk?.restoreLayout(focus: focus) != true {
+            desk?.tile(focus: focus, order: [])
         }
         noteFront(isCertain: true)
     }

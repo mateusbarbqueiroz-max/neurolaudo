@@ -32,8 +32,11 @@ struct ScreenMemory: Sendable {
         var isRepeat: Bool
     }
 
-    /// Janelas fechadas neste intervalo saíram juntas.
+    /// Exames que saíram da tela neste intervalo saíram juntos.
     static let togetherSeconds: TimeInterval = 10
+    /// As janelas de um exame que sai fecham uma logo depois da outra, pelo IsiX ou por ⌘W repetido. A que o usuário fechou por si e
+    /// ficou fechada enquanto ele lia as outras não fazia mais parte do exame.
+    static let closingSeconds: TimeInterval = 3
     /// Entre o IsiX fechar um exame e terminar de carregar o do link, com folga para uma série grande.
     static let replacedSeconds: TimeInterval = 30
     /// Ao fechar tudo, o IsiX esconde as janelas uma a uma, e cada uma passa pela frente por um instante. Só conta como janela
@@ -110,8 +113,12 @@ struct ScreenMemory: Sendable {
         entries[study] = nil
         let whole = rest.removeValue(forKey: study)
         guard aside.remove(study) == nil else { return study }
-        let last = closed.filter { $0.shown.place.study == study && time.timeIntervalSince($0.at) <= Self.togetherSeconds }
-        let start = last.map(\.at).min() ?? time
+        var last: [(id: IsiXViewerID, shown: Shown, at: Date)] = [], start = time
+        for item in closed.reversed() where item.shown.place.study == study {
+            guard start.timeIntervalSince(item.at) <= Self.closingSeconds else { break }
+            last.insert(item, at: 0)
+            start = item.at
+        }
         let front = fronts.last { start.timeIntervalSince($0.since) >= Self.passingSeconds } ?? fronts.last
         let left = last.map(\.shown), focus = last.last { $0.id == front?.id }?.shown.place ?? (left.count == 1 ? left[0].place : nil)
         gone.removeAll { $0.study == study }

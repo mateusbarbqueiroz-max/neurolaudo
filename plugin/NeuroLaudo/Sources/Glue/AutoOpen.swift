@@ -107,6 +107,8 @@ enum AutomaticFetch {
     var transfer: ((_ study: String) -> Transfer?)?
     /// O IsiX está buscando exames sozinho: o que chega não foi pedido agora.
     var fetchesAlone: (() -> Bool)?
+    /// Em quantos monitores o IsiX põe imagens.
+    var imageScreens: (() -> Int)?
     /// Antes de abrir séries: para o IsiX, as teclas do atalho deixam de estar apertadas.
     var releaseKeys: (() -> Void)?
 
@@ -351,10 +353,10 @@ enum AutomaticFetch {
 
     private func arrange(_ study: String) {
         guard isEnabled, takeOver?(study) != true else { return }
-        // Com mais de uma janela, o IsiX (ou o usuário) já escolheu como abrir.
+        // Sozinho, o IsiX abre uma série em cada monitor de imagens. Com mais janelas, o protocolo dele (ou o usuário) já escolheu como abrir.
         let viewers = ((try? context.openViewers()) ?? []).filter { ReportCommands.study(of: $0) == study }
         guard !viewers.isEmpty else { return }
-        guard viewers.count == 1 else { return didLeaveAsOpened?(study) ?? () }
+        guard viewers.count <= max(1, imageScreens?() ?? 1) else { return didLeaveAsOpened?(study) ?? () }
         do {
             let exam = try quietly { try ProtocolCommands.apply(context: context, studyUID: study, onlyRecognized: true, store: store, swap: swap) }
             didArrange?(study, exam)

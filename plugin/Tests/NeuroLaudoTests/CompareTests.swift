@@ -82,6 +82,29 @@ final class CompareTests: XCTestCase {
         }
     }
 
+    /// A janela que fecha passa a vez à que está atrás dela, que com dois monitores é outra série: quem diz qual fica ativa é o complemento.
+    func testEndingThePairLeavesTheReadingWindowActive() throws {
+        try onMain { h in
+        let viewer = try openToday(h)
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        // U com a janela do exame anterior ativa, que fecha: a vez é da série que se comparava, também se ⌘→ a trocou.
+        let keys = try XCTUnwrap(h.desk.seriesKeys)
+        keys(1)
+        let right = try XCTUnwrap(h.plugin.pairShown?.priorViewer), prior = try h.context.viewer(withID: right)
+        XCTAssertTrue(h.context.stubPress("u", viewer: prior))
+        XCTAssertEqual(h.desk.focus, SeriesPlace(study: "hoje", series: "h-flair"))
+        }
+    }
+
+    func testEndingThePairFromItsOwnWindowKeepsItActive() throws {
+        try onMain { h in
+        let viewer = try openToday(h)
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        XCTAssertEqual(h.desk.focus, SeriesPlace(study: "hoje", series: "h-dwi"))
+        }
+    }
+
     func testPriorAlreadyOnScreenStaysOpenWhenThePairEnds() throws {
         try onMain { h in
         let viewer = try openToday(h)
@@ -90,6 +113,16 @@ final class CompareTests: XCTestCase {
         h.desk.requests = []
         XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
         XCTAssertEqual(h.desk.requests, [.restore], "o usuário já tinha aberto o exame anterior: fica")
+        }
+    }
+
+    func testAPriorThatStaysOpenMayStayActive() throws {
+        try onMain { h in
+        let viewer = try openToday(h)
+        let prior = try h.context.stubDatabase.openViewer(forSeries: "a-dwi")
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        XCTAssertTrue(h.context.stubPress("u", viewer: prior))
+        XCTAssertEqual(h.desk.focus, SeriesPlace(study: "antes", series: "a-dwi"))
         }
     }
 

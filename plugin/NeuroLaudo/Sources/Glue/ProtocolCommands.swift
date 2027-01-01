@@ -125,8 +125,11 @@ struct ArrangedExam: Sendable {
             throw PluginFailure("Não reconheci este exame como um dos de neuro.")
         }
         let alreadyOpen = openSeriesUIDs(context)
-        // A série pela qual o IsiX abriu o exame não diz em que parte dele se quer começar.
-        let chosen = !onlyRecognized ? alreadyOpen : alreadyOpen.filter { uid in !series.contains { $0.uid == uid && isFirst($0, of: series) } }
+        // As séries pelas quais o IsiX abriu o exame (uma, ou uma por monitor de imagens) ninguém escolheu.
+        let atOnce = series.filter { alreadyOpen.contains($0.uid) }.count
+        let unasked = Set(!onlyRecognized ? [] : series.filter { alreadyOpen.contains($0.uid) && isFirst($0, of: series, among: atOnce) }.map(\.uid))
+        // Elas não dizem em que parte do exame se quer começar.
+        let chosen = alreadyOpen.subtracting(unasked)
         let exam = protocols.map { proto in
             (proto: proto, parts: NeuroProtocols.parts(proto, from: series).map { $0.arranged(by: store?.arrangement(of: proto)) })
         }
@@ -137,21 +140,25 @@ struct ArrangedExam: Sendable {
             let selection = parts[index]
             let toOpen = selection.series.filter { !alreadyOpen.contains($0.uid) }
             guard let first = toOpen.first else { continue }
-            let giver = series.first { one in
+            // As janelas que mostram o que nem o protocolo nem o usuário querem ver passam às primeiras séries por abrir.
+            let givers = series.filter { one in
                 guard alreadyOpen.contains(one.uid) else { return false }
                 if one.imageCount <= 1 || SeriesClassifier.classify(one) == .localizer { return true }
-                // Nem o protocolo nem o usuário querem ver a série pela qual o IsiX abriu o exame.
-                return onlyRecognized && isFirst(one, of: series) && !selection.series.contains { $0.uid == one.uid }
+                return unasked.contains(one.uid) && !selection.series.contains { $0.uid == one.uid }
+            }.map(\.uid)
+            var waiting = toOpen[...]
+            for giver in givers {
+                guard let next = waiting.first else { break }
+                if swap?(SeriesPlace(study: studyUID, series: giver), next.uid) == true { waiting.removeFirst() }
             }
-            let isSwapped = giver.map { swap?(SeriesPlace(study: studyUID, series: $0.uid), first.uid) ?? false } ?? false
-            let unopened = try open(toOpen.dropFirst(isSwapped ? 1 : 0), database, isFirstOpen: isSwapped)
+            let unopened = try open(waiting, database, isFirstOpen: waiting.count < toOpen.count)
             let opened = toOpen.filter { item in !unopened.contains { $0.uid == item.uid } }
             PluginLog.note("protocolo \(proto.id): \(opened.count) série(s) aberta(s), \(selection.missing.count) posição(ões) sem série")
             // Quem pede mais séries vai para a primeira das novas. Quem abre um exame começa na primeira janela ou, se escolheu
             // por qual série abrir, continua nela.
-            let started = onlyRecognized && !isSwapped ? series.first { alreadyOpen.contains($0.uid) } : nil
-            let focus = started.map { isFirst($0, of: series) ? selection.series[0].uid : $0.uid } ?? first.uid
-            let isStart = onlyRecognized || !series.contains { alreadyOpen.contains($0.uid) && $0.uid != giver?.uid }
+            let asked = series.first { alreadyOpen.contains($0.uid) && !unasked.contains($0.uid) && !givers.contains($0.uid) }
+            let focus = onlyRecognized ? asked?.uid ?? selection.series[0].uid : first.uid
+            let isStart = onlyRecognized || !series.contains { alreadyOpen.contains($0.uid) && !givers.contains($0.uid) }
             return ArrangedExam(title: proto.title, opened: opened.map(\.description), missing: selection.missing,
                                 unopened: unopened.map(\.description), focus: focus, parts: parts.count, atStart: isStart ? opened.map(\.uid) : [])
         }
@@ -244,10 +251,10 @@ struct ArrangedExam: Sendable {
         return unopened
     }
 
-    /// É por esta série que o IsiX abre o exame quando ninguém escolhe outra: a de menor número, fora os localizadores.
-    private static func isFirst(_ one: SeriesInfo, of series: [SeriesInfo]) -> Bool {
+    /// É por estas séries que o IsiX abre o exame quando ninguém escolhe outra: as `count` de menor número, fora os localizadores.
+    private static func isFirst(_ one: SeriesInfo, of series: [SeriesInfo], among count: Int) -> Bool {
         guard let number = one.seriesNumber else { return false }
-        return !unopened(series, open: [one.uid]).contains { ($0.seriesNumber ?? Int.max) < number }
+        return unopened(series, open: [one.uid]).filter { ($0.seriesNumber ?? Int.max) < number }.count < count
     }
 
     /// A ordem das janelas de um exame: as séries do protocolo de cada região e depois as outras, pelo número. É a mesma seja

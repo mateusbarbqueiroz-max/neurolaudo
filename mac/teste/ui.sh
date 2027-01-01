@@ -14,11 +14,14 @@ sem_icones() {
 foto() { screencapture -x -t jpg "${1:-tela}.jpg" || echo "captura falhou"; }
 # As duas telas: NOME-1.jpg e NOME-2.jpg.
 fotos() { screencapture -x -t jpg "${1:-tela}-1.jpg" "${1:-tela}-2.jpg" || echo "captura falhou"; }
-# Liga uma segunda tela virtual, à direita da que o servidor tem (largura e altura em pontos). O programa fica rodando: é ele que a mantém.
+# Liga uma segunda tela virtual, à direita da que o servidor tem (largura e altura em pontos; outro par, outra tela). O programa fica
+# rodando: é ele que as mantém. Chamada de novo, troca as que havia.
 segunda_tela() {
     local aqui="${RAIZ:-$PWD}/mac/teste/tela.m" pronto="${RUNNER_TEMP:-/tmp}/tela"
     [ -x "$pronto" ] || clang -fobjc-arc -framework Foundation -framework CoreGraphics -o "$pronto" "$aqui" || return 1
-    ( nohup "$pronto" "${1:-2560}" "${2:-1440}" > "$pronto.txt" 2>&1 & )
+    [ $# -gt 0 ] || set -- 2560 1440
+    pkill -x tela && sleep 2; rm -f "$pronto.txt"
+    ( nohup "$pronto" "$@" > "$pronto.txt" 2>&1 & )
     for i in $(seq 1 20); do [ -s "$pronto.txt" ] && break; sleep 0.5; done
     cat "$pronto.txt"; sleep 2; rato telas | grep "^tela"
 }

@@ -10,10 +10,10 @@ on:
   workflow_dispatch:
     inputs:
       etapa:
-        description: "tudo, só o hematoma (duas janelas e MPR) ou só a coluna"
+        description: "tudo, só o hematoma (duas janelas e MPR), só a coluna ou só os dois monitores"
         default: "tudo"
         type: choice
-        options: [tudo, hematoma, coluna]
+        options: [tudo, hematoma, coluna, monitores]
       maquina:
         description: "tipo de Mac: xcode-27, macos-26 ou macos-26-intel (este abre na hora, mas o teste leva o triplo do tempo)"
         default: "xcode-27"
@@ -95,7 +95,7 @@ jobs:
           cat "$SAIDA/pacs-de-teste.txt"
 
       - name: Servidores do OsiriX para o IsiX (mac/conferir-pacs.sh, com preferências de mentira)
-        if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
+        if: contains('tudo', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           export ISIX_ID=app.neurolaudo.teste-pacs
@@ -189,7 +189,7 @@ jobs:
           screencapture -x "$SAIDA/1-aberto.png" || echo "captura falhou"
 
       - name: Importar o exame de teste (o complemento deve abri-lo sozinho)
-        if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
+        if: contains('tudo', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           # Uma captura de tela por segundo daqui até o fim do teste, para o vídeo do usuário (só o fantoma).
@@ -211,7 +211,7 @@ jobs:
           conferir "exame que chega abre sozinho" anotado 2m "exame recebido aberto"
 
       - name: Janela de osso pelo atalho do complemento (⌃⌥4)
-        if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
+        if: contains('tudo', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           frente
@@ -223,7 +223,7 @@ jobs:
           conferir "janela de osso por ⌃⌥4" anotado 1m "janela aplicada: Osso"
 
       - name: Autoteste das medidas dentro do IsiX (linhas desenhadas pelo complemento)
-        if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
+        if: contains('tudo', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           frente
@@ -249,7 +249,7 @@ jobs:
           menu "ROI" "Excluir todos os ROIs desta série|Delete All ROIs in this Series"
 
       - name: Volume de hematoma em duas janelas (axial e coronal)
-        if: inputs.etapa != 'coluna'
+        if: contains('tudo hematoma', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           fechar_tudo
@@ -279,7 +279,7 @@ jobs:
           conferir "frase do hematoma copiada" copiado "^Hematoma: medindo .* cm, com volume estimado de"
 
       - name: Volume de hematoma no MPR (linhas desenhadas com o mouse)
-        if: inputs.etapa != 'coluna'
+        if: contains('tudo hematoma', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           menu "Visualizador 3D|3D Viewer" "MPR 3D|3D MPR"
@@ -342,7 +342,7 @@ jobs:
           conferir "exame com linhas, fechado, não volta sozinho" sem_anotar 30 "exame recebido aberto"
 
       - name: RM com exame anterior (protocolo de neuro ao chegar)
-        if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
+        if: contains('tudo', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           fechar_tudo
@@ -364,7 +364,7 @@ jobs:
           conferir "RM aberta pelo protocolo" anotado 80 "protocolo protocolo-rm-encefalo"
 
       - name: Um exame pelas teclas (U compara, N T copia a técnica, N X conclui)
-        if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
+        if: contains('tudo', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           frente
@@ -403,7 +403,7 @@ jobs:
           frente
 
       - name: Níveis da coluna (um clique em cada disco do sagital; o nome sai no axial)
-        if: inputs.etapa != 'hematoma'
+        if: contains('tudo coluna', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           # Primeiro o exame de março, só para ele estar no IsiX; depois o de hoje.
@@ -509,7 +509,7 @@ jobs:
           conferir "U na parte de baixo abre o outro bloco" par "Ax T2 LOWER" "Ax T2 L3-S1" "Ax T2 T12-L3"
 
       - name: TC de crânio com o gantry inclinado hoje e reto no exame anterior (tecla U)
-        if: inputs.etapa != 'hematoma'
+        if: contains('tudo coluna', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           for e in tc-gantry-anterior tc-gantry; do
@@ -527,7 +527,7 @@ jobs:
           conferir "U com o gantry inclinado em um dos exames" anotado 1m 'comparação: mesmo nível a -[45][0-9] mm, .*, inclinação [12][0-9] graus$'
 
       - name: Séries com o nome do protocolo do aparelho, e uma série de dois ecos
-        if: inputs.etapa != 'hematoma'
+        if: contains('tudo coluna', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           for e in rm-nomes-anterior rm-nomes; do
@@ -556,7 +556,7 @@ jobs:
           conferir "imagem de referência em outro plano: U mostra um corte, e não ela" anotado 1m 'comparação: corte [1-3][0-9] de'
 
       - name: Volumetria dentro do IsiX (fantoma de T1 volumétrico)
-        if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
+        if: contains('tudo', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           REGISTRO() { registro 6m | grep "volumetria" || true; }
@@ -679,7 +679,7 @@ jobs:
           conferir "texto no formato do Sabin" copiado "^A análise volumétrica quantitativa"
 
       - name: Lesões no FLAIR dentro do IsiX (fantoma de FLAIR volumétrico)
-        if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
+        if: contains('tudo', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           REGISTRO() { registro 5m | grep "lesões" || true; }
@@ -720,7 +720,7 @@ jobs:
           conferir "lesões no texto para o laudo" copiado "lesões de substância branca no FLAIR.*4,5 mL.*de 3,6 para 4,5 mL.*mesma aquisição"
 
       - name: Botão do PACS simulado (link no formato do PACS do hospital)
-        if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
+        if: contains('tudo', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           fechar_tudo
@@ -755,7 +755,7 @@ jobs:
           conferir "exame do PACS arrumado quando acaba de chegar" anotado 2m "protocolo protocolo-rm-encefalo"
 
       - name: Nomes das séries (lista para ensinar o NeuroLaudo)
-        if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
+        if: contains('tudo', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           frente
@@ -767,7 +767,7 @@ jobs:
           conferir "nomes das séries" anotado 2m "nomes das séries"
 
       - name: Teclas com o programa do laudo na frente (⌃⌥T)
-        if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
+        if: contains('tudo', inputs.etapa || 'tudo')
         run: |
           source mac/teste/ui.sh
           echo "Laudo de teste" > "$RUNNER_TEMP/laudo.txt"
@@ -783,6 +783,13 @@ jobs:
           conferir "⌃⌥T com outro programa na frente" copiado "^Técnica: Sequências multiplanares"
           conferir "o cursor continua no laudo" test "$NA_FRENTE" = TextEdit
           frente
+
+      # Por último: o IsiX é reaberto, em português e com as imagens em dois monitores.
+      - name: Dois monitores (segunda tela virtual)
+        if: contains('tudo monitores', inputs.etapa || 'tudo')
+        run: |
+          python engine/scripts/make_worklist.py "$RUNNER_TEMP/monitores" rm-encefalo rm-encefalo-anterior
+          bash mac/teste/monitores.sh
 
       - name: Vídeo do teste (trechos parados encurtados)
         if: always()

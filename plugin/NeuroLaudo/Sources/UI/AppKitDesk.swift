@@ -24,6 +24,10 @@ import CoreData
     private var settling: Task<Void, Never>?
     /// Onde as janelas estavam quando as imagens foram enquadradas.
     private var framed: [NSRect] = []
+    /// A janela que o último arranjo deixou ativa (`LeadWindow`) e os números das janelas dele.
+    private var lead: LeadWindow?
+    private weak var leading: NSWindow?
+    private var arranged: Set<Int> = []
     private var onTransfer: (@MainActor @Sendable (String) -> Void)?
 
     override init() {
@@ -34,6 +38,7 @@ import CoreData
         NotificationCenter.default.addObserver(self, selector: #selector(willQuit(_:)), name: NSApplication.willTerminateNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged(_:)),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(becameKey(_:)), name: NSWindow.didBecomeKeyNotification, object: nil)
     }
 
     @objc private func appActivated(_ note: Notification) {
@@ -162,10 +167,27 @@ import CoreData
         }
     }
 
+    /// Os monitores em que o IsiX põe imagens, na ordem em que ele os enche: por ela se sabe onde cada série vai cair.
+    private static var monitors: [NSScreen] {
+        let shared = NSSelectorFromString("sharedAppController"), chosen = NSSelectorFromString("viewerScreens")
+        if let type = NSClassFromString("AppController") as? NSObject.Type, type.responds(to: shared),
+           let app = type.perform(shared)?.takeUnretainedValue() as? NSObject, app.responds(to: chosen),
+           let screens = app.perform(chosen)?.takeUnretainedValue() as? [NSScreen], !screens.isEmpty { return screens }
+        return NSScreen.screens.sorted { $0.frame.midX < $1.frame.midX }
+    }
+
+    var imageScreens: Int { Self.monitors.count }
+
+    /// Os lugares das janelas na ordem de leitura, monitor por monitor.
+    private static func reading(_ frames: [NSRect]) -> [Int] {
+        // Uma janela que o usuário levou para um monitor sem imagens vem por último.
+        let screens = monitors, places = screens.map(\.frame)
+        return ScreenOrder.reading(frames.map { (screen: ScreenOrder.screen(of: $0, among: places) ?? screens.count, frame: $0) })
+    }
+
     var placesInReadingOrder: [SeriesPlace] {
-        let windows = shown, screens = NSScreen.screens.sorted { $0.frame.minX < $1.frame.minX }
-        let frames = windows.map { item in (screen: screens.firstIndex { $0 === item.window.screen } ?? 0, frame: item.window.frame) }
-        return ScreenOrder.reading(frames).map { windows[$0].place }
+        let windows = shown
+        return Self.reading(windows.map(\.window.frame)).map { windows[$0].place }
     }
 
     func window(number: Int) -> NSWindow? { NSApp.window(withWindowNumber: number) }
@@ -211,13 +233,23 @@ import CoreData
     private func settle(_ apply: @escaping @MainActor () -> Void) {
         settling?.cancel()
         apply()
-        settling = Task { @MainActor in
+        keepTurn()
+        settling = Task { @MainActor [weak self] in
             for _ in 0..<8 {
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 guard !Task.isCancelled, NSEvent.pressedMouseButtons == 0 else { return }
                 apply()
+                self?.keepTurn()
             }
         }
+    }
+
+    /// Com outro programa na frente (o Laudite), o IsiX não tem janela ativa e, ao arrumar, passa a vez à última que pôs no lugar: a
+    /// tecla seguinte valeria para outra série. Ali nenhum clique muda a ordem das janelas do IsiX, e a vez volta a quem a tinha.
+    private func keepTurn() {
+        guard !NSApp.isActive, let leading, leading.isVisible,
+              let front = NSApp.orderedWindows.first(where: { $0.isVisible && Self.place(of: $0) != nil }), front !== leading else { return }
+        leading.makeKeyAndOrderFront(nil)
     }
 
     /// As janelas por cima da lista de exames, arrumadas pelo IsiX, com a da série `focus` ativa.
@@ -228,8 +260,40 @@ import CoreData
         // Da última para a primeira: a que estava na frente continua na frente.
         for item in windows.reversed() { item.window.orderFront(nil) }
         first.window.makeKeyAndOrderFront(nil)
+        hold(first.window, among: windows)
         if !order.isEmpty { Self.line(up: windows, by: order, on: first.window.screen) }
         send("tileWindows:")
+    }
+
+    // MARK: janela ativa com dois monitores
+
+    /// Esta janela continua ativa depois do arranjo.
+    private func hold(_ window: NSWindow, among windows: [Shown]) {
+        leading = window
+        arranged = Set(windows.map(\.window.windowNumber))
+        lead = LeadWindow(since: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// A vez volta depois que os avisos atrasados do macOS passaram; antes, eles a tirariam de novo.
+    @objc private func becameKey(_ note: Notification) {
+        guard let window = note.object as? NSWindow, isStray(window) else { return }
+        Task { @MainActor [weak self, weak window] in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard let self, let window, self.isStray(window) else { return }
+            self.lead?.returns += 1
+            self.leading?.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    private func isStray(_ window: NSWindow) -> Bool {
+        guard let lead, let leading, leading.isVisible, window !== leading, arranged.contains(window.windowNumber),
+              window.screen !== leading.screen else { return false }
+        let now = ProcessInfo.processInfo.systemUptime, clicks: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let click = clicks.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .infinity
+        let shortcut = NSApp.currentEvent.flatMap { event in
+            event.type == .keyDown && event.modifierFlags.contains(.command) ? now - event.timestamp : nil
+        }
+        return lead.isStray(now: now, sinceClick: click, sinceShortcut: shortcut)
     }
 
     /// Enfileira as janelas na ordem pedida. O IsiX dá os lugares pela posição em que as encontra, e a cada série que abre
@@ -342,52 +406,85 @@ import CoreData
         }
     }
 
-    func restoreLayout() -> Bool {
+    func restoreLayout(focus: SeriesPlace?) -> Bool {
         settling?.cancel()
         let windows = shown, before = kept.filter { item in windows.contains { $0.window === item.window } }
         kept = []
         guard !before.isEmpty, windows.count == before.count else { return false }
+        let front = (windows.first { focus != nil && $0.place == focus } ?? windows[0]).window
         for item in before where Self.place(of: item.window) != item.place { load(item.place.series, into: item.window) }
         if isAreaNew {
             // O painel apareceu ou saiu enquanto o par estava à mostra: as mesmas séries, na mesma ordem, na área de agora.
-            tile(focus: before.first?.place, order: ScreenOrder.reading(before.map { (screen: 0, frame: $0.frame) }).map { before[$0].place })
+            tile(focus: Self.place(of: front), order: Self.reading(before.map(\.frame)).map { before[$0].place })
             return true
         }
         // Arruma já, no lugar da arrumação que o IsiX marcou ao fechar a janela do exame anterior.
+        front.makeKeyAndOrderFront(nil)
+        hold(front, among: windows)
         send("tileWindows:")
         settle {
             // O IsiX muda o zoom quando a janela muda de tamanho, às vezes só ao desenhar, e o zoom do par passa para as outras
             // janelas do mesmo plano: por isso o zoom é conferido em todas as vezes, e não só quando a janela saiu do lugar.
-            for item in before where item.window.isVisible {
-                if item.window.frame != item.frame { item.window.setFrame(item.frame, display: true) }
-                guard let view = Self.image(item.window), let scale = item.scale, scale > 0,
-                      let now = Self.number(view, "scaleValue"), abs(now - scale) > 0.005 * scale else { continue }
-                view.setValue(scale, forKey: "scaleValue")
-                if let origin = item.origin { view.setValue(origin, forKey: "origin") }
-            }
+            before.forEach(Self.putBack)
         }
         return true
     }
 
+    /// A janela como estava em `keepLayout`: o lugar e o zoom.
+    private static func putBack(_ item: Kept) {
+        guard item.window.isVisible else { return }
+        if item.window.frame != item.frame { item.window.setFrame(item.frame, display: true) }
+        guard let view = image(item.window), let scale = item.scale, scale > 0,
+              let now = number(view, "scaleValue"), abs(now - scale) > 0.005 * scale else { return }
+        view.setValue(scale, forKey: "scaleValue")
+        if let origin = item.origin { view.setValue(origin, forKey: "origin") }
+    }
+
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool {
+        // Com a área de antes: se ela mudou, o que se guardou não serve mais.
+        let before = isAreaNew ? [] : kept
         arrange(focus: current)
-        let windows = shown
+        let windows = shown, screens = Self.monitors.map(\.frame)
         guard let left = windows.first(where: { $0.place == current })?.window,
               let right = windows.first(where: { $0.place == prior })?.window, left !== right else { return false }
-        // A área das imagens: a que o IsiX acabou de usar na tela da série atual.
-        let area = windows.map(\.window).filter { $0.screen === left.screen }.map(\.frame).reduce(left.frame) { $0.union($1) }
-        let half = NSRect(x: area.minX, y: area.minY, width: (area.width / 2).rounded(), height: area.height)
+        // O lugar das imagens em cada monitor: o que o IsiX acabou de usar.
+        var areas: [(screen: Int, frame: NSRect)] = []
+        for item in windows {
+            guard let screen = ScreenOrder.screen(of: item.window.frame, among: screens) else { continue }
+            if let known = areas.firstIndex(where: { $0.screen == screen }) {
+                areas[known].frame = areas[known].frame.union(item.window.frame)
+            } else {
+                areas.append((screen, item.window.frame))
+            }
+        }
+        areas.sort { $0.screen < $1.screen }
+        if areas.isEmpty { areas = [(0, left.frame)] }
+        let read = ScreenOrder.screen(of: before.first { $0.window === left }?.frame ?? left.frame, among: screens)
+        let room = PairRoom.frames(areas: areas.map(\.frame), home: areas.firstIndex { $0.screen == read } ?? 0)
+        // Ao abrir a janela do exame anterior, o IsiX repartiu as outras entre os monitores: as que não ficam atrás do par voltam ao lugar.
+        let taken = room.screens.map { areas[$0].screen }
+        let others = before.filter { item in
+            guard item.window !== left, item.window !== right, let screen = ScreenOrder.screen(of: item.frame, among: screens) else { return false }
+            return !taken.contains(screen)
+        }
         settle { [weak left, weak right] in
             guard let left, let right, left.isVisible, right.isVisible else { return }
-            if abs(left.frame.width - half.width) >= 5 || abs(right.frame.minX - half.maxX) >= 5 {
-                right.setFrame(half.offsetBy(dx: half.width, dy: 0), display: true)
-                left.setFrame(half, display: true)
+            others.forEach(Self.putBack)
+            if !Self.isPlaced(left, room.current) || !Self.isPlaced(right, room.prior) {
+                right.setFrame(room.prior, display: true)
+                left.setFrame(room.current, display: true)
                 right.orderFront(nil)
                 left.makeKeyAndOrderFront(nil)
             }
             Self.match(left, right)
         }
         return true
+    }
+
+    private static func isPlaced(_ window: NSWindow, _ frame: NSRect) -> Bool {
+        let now = window.frame
+        let isWide = abs(now.minX - frame.minX) < 5 && abs(now.maxX - frame.maxX) < 5
+        return isWide && abs(now.minY - frame.minY) < 5 && abs(now.maxY - frame.maxY) < 5
     }
 
     /// O IsiX olha as teclas do último evento para mudar o que uma abertura faz: Option pede um intervalo de cortes, Control

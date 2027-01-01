@@ -369,7 +369,22 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
   IsiX põe as imagens, em frações da área visível; a barra de ferramentas e a coluna das miniaturas acompanham. Serve para
   deixar o Laudite ao lado das imagens. O complemento usa o mesmo ajuste (classe `HorosTilingArea`) para as imagens ficarem ao
   lado do painel fixo, e devolve a escolha do usuário quando o painel sai ou o IsiX é encerrado (`Core/PanelRoom.swift`).
-- Um segundo monitor não foi testado: o servidor só tem um.
+
+**Mais de um monitor** (código da 6.2.2 e servidor Mac com uma, duas ou três telas virtuais a mais, 01/01/2027)
+
+- De fábrica, o monitor da lista de exames fica sem imagens: com dois monitores, elas vão para o outro; com três, para os outros
+  dois. **Ajustes… > Janelas e telas** diz, para cada monitor, se ele recebe os visualizadores 2D, e em qual fica a lista
+  (preferências `NonViewerScreenIdentities`, `NonViewerScreens`, `DatabaseScreen` e `ReserveScreenForDB`, lidas ao abrir).
+- Com imagens em mais de um monitor, um exame abre com uma série por monitor, e "lado a lado" reparte as janelas entre eles, da
+  esquerda para a direita. Cada janela que abre reparte todas de novo: a do exame anterior empurrava séries de um monitor para o outro.
+- Cada janela de imagem tem a sua barra de ferramentas, e cada monitor mostra a da janela da frente dele. O macOS avisa com 1 a 2 s
+  de atraso que o monitor ativo mudou; aí o AppKit dá a vez à barra que está na frente naquele monitor, e ela a passa à imagem dela. A
+  série ativa mudava sozinha depois de abrir o exame e depois do U. O complemento devolve a vez, a não ser que o usuário tenha
+  clicado ou usado ⌘ nesse meio-tempo (`Core/LeadWindow.swift`).
+- Com outro programa na frente (o Laudite), o IsiX não tem janela ativa e, ao arrumar, dá a vez à última janela que pôs no lugar
+  (`ViewerWindowArranger.tile`): a tecla ⌃⌥ seguinte valia para outra série, também com um monitor só. O complemento devolve a vez
+  (`AppKitDesk.keepTurn`).
+- Os servidores do GitHub só têm uma tela; `mac/teste/tela.m` cria as outras com as classes de tela virtual do próprio macOS.
 
 **Séries e exames**
 

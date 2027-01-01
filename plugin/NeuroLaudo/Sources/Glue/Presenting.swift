@@ -221,10 +221,12 @@ struct Transfer: Equatable, Sendable {
     func tile(focus: SeriesPlace?, order: [SeriesPlace])
     /// As séries à mostra, na ordem de leitura das janelas.
     var placesInReadingOrder: [SeriesPlace] { get }
+    /// Em quantos monitores o IsiX põe imagens. Ele abre um exame com uma série em cada um.
+    var imageScreens: Int { get }
     /// Guarda onde está cada janela de imagens, a série e o zoom dela.
     func keepLayout()
-    /// Põe as janelas como em `keepLayout`. Falso se alguma janela apareceu depois ou se não há o que repor.
-    func restoreLayout() -> Bool
+    /// Põe as janelas como em `keepLayout`, com a que mostra `focus` ativa. Falso se alguma janela apareceu depois ou se não há o que repor.
+    func restoreLayout(focus: SeriesPlace?) -> Bool
     /// Põe as duas séries lado a lado, na área das imagens e na frente das outras janelas. Falso se não achou as janelas.
     @discardableResult func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
     /// Troca a série da janela que mostra `place` por outra do mesmo exame. Falso se não conseguiu.
@@ -298,11 +300,16 @@ extension DeskManaging {
     /// As janelas à mostra, para o teste dizer como estão.
     var onScreen: [SeriesPlace] = []
     var placesInReadingOrder: [SeriesPlace] { onScreen }
+    var imageScreens = 1
     /// A janela ativa e a ordem da última arrumação.
     var focus: SeriesPlace?
     var order: [SeriesPlace] = []
     func keepLayout() { requests.append(.keep) }
-    func restoreLayout() -> Bool { requests.append(.restore); return true }
+    func restoreLayout(focus: SeriesPlace?) -> Bool {
+        requests.append(.restore)
+        self.focus = focus
+        return true
+    }
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pair(current, prior)); return true }
     func swap(_ place: SeriesPlace, to series: String) -> Bool { requests.append(.swap(place, series)); return onSwap?(place, series) ?? false }
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) { seriesKeys = handler }

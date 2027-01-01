@@ -300,6 +300,7 @@ final class ReturnTests: XCTestCase {
         h.desk.requests = []
         try press(h, "u")
         XCTAssertEqual(h.desk.requests, [.close(["hoje"]), .restore], "sai o que só entrou para comparar")
+        XCTAssertEqual(h.desk.focus, SeriesPlace(study: "antigo", series: "v-flair"))
         XCTAssertEqual(onScreen(h), ["v-flair"])
         }
     }
@@ -381,6 +382,39 @@ final class ReturnTests: XCTestCase {
         XCTAssertEqual(onScreen(h), today)
         try press(h, "nx")
         XCTAssertEqual(h.plugin.dayCount?.today, 1)
+        }
+    }
+
+    /// A série que o usuário fechou por si, segundos antes de concluir, não fazia mais parte do exame: ele volta sem ela.
+    func testZLeavesOutTheSeriesClosedBeforeFinishing() throws {
+        try onMain { h in
+        load(h)
+        try link(h, "h-loc")
+        try scroll(h, "h-t1", to: 5)
+        try scroll(h, "h-dwi", to: 3)
+        h.advance(2)
+        h.context.stubClose(try viewer(h, "h-dwi"))
+        h.advance(1)
+        try scroll(h, "h-t1", to: 7)
+        h.advance(4)
+        // O aviso da série que ficou sem abrir, e depois a conclusão.
+        while !onScreen(h).isEmpty { try press(h, "nx"); h.advance(2) }
+        try h.context.stubRun(Command.reopen)
+        XCTAssertEqual(onScreen(h), ["h-flair", "h-t1"])
+        XCTAssertEqual(h.desk.focus, SeriesPlace(study: "hoje", series: "h-t1"), "a janela em que ele estava ao concluir")
+        }
+    }
+
+    /// Quem sai do exame fechando as janelas uma a uma (⌘W repetido) tem o exame inteiro de volta.
+    func testZBringsTheExamClosedWindowByWindow() throws {
+        try onMain { h in
+        load(h)
+        try link(h, "h-loc")
+        h.advance(3)
+        for viewer in h.context.stubViewers.reversed() { h.context.stubClose(viewer); h.advance(2) }
+        XCTAssertTrue(onScreen(h).isEmpty)
+        try h.context.stubRun(Command.reopen)
+        XCTAssertEqual(onScreen(h), today)
         }
     }
 
