@@ -172,6 +172,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         arranger.releaseKeys = { [weak self] in self?.desk?.releaseKeys() }
         arranger.transfer = { [weak self] in self?.desk?.transfer(of: $0) }
         arranger.fetchesAlone = { [weak self] in self?.desk?.fetchesAlone ?? false }
+        arranger.imageScreens = { [weak self] in self?.desk?.imageScreens ?? 1 }
         desk?.watchTransfers { [weak self] in self?.autoOpen?.transferChanged($0) }
         arranger.didArrive = { [weak self] in self?.arrivedAside($0) }
         arranger.didComplete = { [weak self] in self?.completeArrivedPair($0) ?? false }

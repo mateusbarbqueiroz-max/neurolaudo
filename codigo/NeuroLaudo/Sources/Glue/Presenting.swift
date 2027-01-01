@@ -221,6 +221,8 @@ struct Transfer: Equatable, Sendable {
     func tile(focus: SeriesPlace?, order: [SeriesPlace])
     /// As séries à mostra, na ordem de leitura das janelas.
     var placesInReadingOrder: [SeriesPlace] { get }
+    /// Em quantos monitores o IsiX põe imagens. Ele abre um exame com uma série em cada um.
+    var imageScreens: Int { get }
     /// Guarda onde está cada janela de imagens, a série e o zoom dela.
     func keepLayout()
     /// Põe as janelas como em `keepLayout`. Falso se alguma janela apareceu depois ou se não há o que repor.
@@ -298,6 +300,7 @@ extension DeskManaging {
     /// As janelas à mostra, para o teste dizer como estão.
     var onScreen: [SeriesPlace] = []
     var placesInReadingOrder: [SeriesPlace] { onScreen }
+    var imageScreens = 1
     /// A janela ativa e a ordem da última arrumação.
     var focus: SeriesPlace?
     var order: [SeriesPlace] = []

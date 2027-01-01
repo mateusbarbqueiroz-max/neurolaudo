@@ -49,6 +49,13 @@ enum ScreenOrder {
     /// Diferença de altura entre janelas da mesma linha, em pontos.
     private static let tolerance = 60.0
 
+    /// A tela em que está a maior parte deste retângulo; `nil` se em nenhuma.
+    static func screen(of frame: CGRect, among screens: [CGRect]) -> Int? {
+        let shares = screens.map { Double($0.intersection(frame).width) * Double($0.intersection(frame).height) }
+        guard let most = shares.max(), most > 0 else { return nil }
+        return shares.firstIndex(of: most)
+    }
+
     static func reading(_ windows: [(screen: Int, frame: CGRect)]) -> [Int] {
         // A altura que conta é a de três quartos da janela, como no IsiX: a que ocupa duas linhas fica com a de cima.
         let heights = windows.map { Double($0.frame.minY) + 0.75 * Double($0.frame.height) }
