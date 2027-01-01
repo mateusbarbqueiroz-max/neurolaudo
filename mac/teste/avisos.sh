@@ -1,0 +1,29 @@
+#!/bin/bash
+# Um aviso do IsiX na tela enquanto um exame chega pelo botão do PACS: uma etapa de isix.yml. Com a limpeza automática do disco ligada,
+# ele avisa o que apagou, ou que não achou o que apagar, e até o OK não arruma janelas: as séries ficavam em cascata no canto.
+# Precisa de APP, RATO e RUNNER_TEMP. Nada é apagado: os exames do teste acabaram de entrar.
+aqui="$(cd "$(dirname "$0")" && pwd)"
+RAIZ="${RAIZ:-$(cd "$aqui/../.." && pwd)}"
+BANCO="${BANCO:-$RUNNER_TEMP/banco}"
+source "$aqui/ui.sh"
+source "$aqui/passos.sh"
+
+# O aviso do IsiX está na tela? Na lista de janelas, só ele fica na camada 8.
+avisado() { rato janelas | grep -q "^ | camada 8 |"; }
+esperou() { local n; n=$(imagens); echo "janelas de imagem: $n"; [ "$n" = 0 ] && anotado 1m "aviso do IsiX na tela: o exame espera"; }
+arrumadas() { local l; l="$(lugares)"; echo "$l"; [ "$(grep -c . <<< "$l")" = "$1" ] && [ "$(cobertas <<< "$l")" = 0 ]; }
+
+fechar_isix
+LIMPEZA=YES abrir_isix
+permitir
+pacs P7010 0.05
+link atual
+for i in $(seq 1 40); do avisado && break; sleep 1; done
+for i in $(seq 1 30); do anotado 1m "chegada em silêncio" && break; sleep 2; done
+sleep 4
+screencapture -x "$SAIDA/12-aviso-do-isix.png" || echo "captura falhou"
+conferir "com um aviso do IsiX na tela, o exame que chega espera a resposta" esperou
+for i in $(seq 1 5); do avisado || break; clicar_isix "OK"; sleep 2; done
+for i in $(seq 1 40); do [ "$(lugares | grep -c .)" -ge 6 ] && break; sleep 1; done; sleep 4
+screencapture -x "$SAIDA/12-aviso-respondido.png" || echo "captura falhou"
+conferir "depois do OK, o exame abre arrumado" arrumadas 6

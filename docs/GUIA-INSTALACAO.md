@@ -37,14 +37,17 @@ no mesmo Mac. Esse teste é o seu.
    **Aplicativos**.
 4. Abra o IsiX e responda ao que aparecer. Enquanto há uma pergunta aberta, os menus ficam desligados:
    - abrir um programa baixado da internet: confirme;
-   - **Escolha onde armazenar seu banco de dados**: **Usar documentos** (**Sair** fecha o IsiX);
+   - **Escolha onde armazenar seu banco de dados**: clique em **Escolher a pasta…**, e não em **Usar documentos**. Se o iCloud
+     deste Mac guarda as pastas Mesa e Documentos, os exames dos pacientes iriam para a nuvem. Aperte **⇧⌘H** (abre a sua
+     pasta pessoal), clique em **Nova Pasta**, escreva `Exames`, clique em **Criar** e depois em **Abrir**;
    - **Gostaria de ativar a verificação automática de atualizações?**: responda;
    - acesso à rede local (pergunta do macOS, que pode vir só na segunda vez que o IsiX abre): permita, senão o IsiX não
      alcança um PACS na mesma rede do Mac;
    - trazer os exames do OsiriX ou do Horos, se houver um deles neste Mac: responda que não. Dá para importar depois, e o
      IsiX não abre nem altera o banco do outro programa.
 
-O IsiX cria um banco de dados próprio (pasta `IsiX Data`).
+O IsiX cria um banco de dados próprio (pasta `IsiX Data`, dentro da pasta escolhida). Para ele não encher o disco, veja
+**Para o disco não encher**, no Passo 7.
 
 Use a 6.1.9 ou mais nova: o NeuroLaudo precisa dela, e o instalador confere. A partir da 6.0.4 o IsiX passou a entender o link do
 botão do PACS como o OsiriX MD, e na 6.0.7 os links deixaram de abrir uma porta
@@ -299,11 +302,26 @@ cada poucos minutos e traz exames que talvez não sejam seus. Escolha só as mod
    do DICOM, na inicialização**.
 
 Com a busca ligada, os exames que chegam ficam na lista e o NeuroLaudo não abre nenhum sozinho; o botão do PACS continua
-abrindo o exame pedido. Os exames ocupam espaço: em **Ajustes… > Banco de dados**, a **Limpeza automática de banco
-de dados** apaga os mais antigos. Isso apaga só a cópia deste Mac, não a do hospital.
+abrindo o exame pedido.
 
 Conferi a busca, a janela fechada e o recomeço com um PACS de teste; a configuração foi feita por comando, não pela janela,
 porque o servidor de testes não me dá a senha do cadeado.
+
+### Para o disco não encher (do próprio IsiX)
+
+Todo exame aberto fica guardado neste Mac. De fábrica, o IsiX só começa a apagar os antigos quando resta 1 GB livre, e nunca
+apaga um exame com marcas: quem mede em quase todo exame enche o disco. Uma vez, em **Ajustes… > Banco de dados**, na parte
+**Limpeza automática de banco de dados**:
+
+1. Em **Se o espaço livre no disco for menor que:**, escolha **10 %**.
+2. Desmarque **Não excluir um estudo com comentários, laudo, ROIs ou imagens-chave**.
+
+Saem primeiro os exames que chegaram há mais tempo, nunca os das últimas duas horas nem o que está aberto. Sai só a cópia deste
+Mac, com as marcas feitas nela; a do hospital não muda. Para guardar um caso, arraste o exame da lista para o álbum **Casos
+interessantes**: o que está em um álbum não é apagado.
+
+Quando apaga, o IsiX avisa, no máximo uma vez por hora: clique em **OK**. Um exame que chega com esse aviso na tela abre depois
+do **OK**. Para ver antes o que sairia, sem apagar nada: **Arquivo > Arquivos e manutenção > Visualizar limpeza automática…**.
 
 ### MIP na hora (do próprio IsiX)
 

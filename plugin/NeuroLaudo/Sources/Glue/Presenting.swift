@@ -275,6 +275,8 @@ struct Transfer: Equatable, Sendable {
     func window(number: Int) -> NSWindow?
     /// A lista de exames está na frente das imagens?
     var isDatabaseInFront: Bool { get }
+    /// Um aviso ou uma pergunta do IsiX está na tela, à espera de resposta. Até lá ele não arruma janelas.
+    var isAskingUser: Bool { get }
 }
 
 extension DeskManaging {
@@ -297,6 +299,7 @@ extension DeskManaging {
         self.order = order
     }
 
+    var isAskingUser = false
     /// As janelas à mostra, para o teste dizer como estão.
     var onScreen: [SeriesPlace] = []
     var placesInReadingOrder: [SeriesPlace] { onScreen }

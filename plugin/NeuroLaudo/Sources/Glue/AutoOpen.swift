@@ -111,6 +111,10 @@ enum AutomaticFetch {
     var imageScreens: (() -> Int)?
     /// Antes de abrir séries: para o IsiX, as teclas do atalho deixam de estar apertadas.
     var releaseKeys: (() -> Void)?
+    /// Um aviso do IsiX está na tela, à espera de resposta.
+    var isAskingUser: (() -> Bool)?
+    /// Por causa dele, um exame vai esperar.
+    var isHeldByAlert: (() -> Void)?
 
     /// Exames chegando e a hora da última imagem de cada um.
     private var lastImage: [String: Date] = [:]
@@ -130,6 +134,9 @@ enum AutomaticFetch {
     /// As séries que chegaram de cada exame desde a última vez em que ele terminou de chegar.
     private var newSeries: [String: Set<String>] = [:]
     private var quietDepth = 0
+    /// O que espera a resposta a um aviso do IsiX, na ordem em que aconteceu, e se na última olhada não havia aviso.
+    private var waiting: [@MainActor @Sendable () -> Void] = []
+    private var wasFree = false
 
     init(store: SettingsStore, context: IsiXPluginContext, timing: Timing) {
         self.store = store
@@ -149,6 +156,44 @@ enum AutomaticFetch {
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             work()
         }
+    }
+
+    // MARK: um aviso do IsiX à espera de resposta
+
+    /// Faz agora ou, com um aviso do IsiX na tela, depois da resposta. Com o aviso (a limpeza do disco diz quantos exames apagou), ele
+    /// não arruma janelas: as séries ficariam em cascata no canto, também depois do OK. Com os links, o IsiX também espera.
+    private func whenAnswered(_ work: @escaping @MainActor @Sendable () -> Void) {
+        guard !waiting.isEmpty || isAskingUser?() == true else { return work() }
+        waiting.append(work)
+        guard waiting.count == 1 else { return }
+        PluginLog.note("aviso do IsiX na tela: o exame espera a resposta")
+        isHeldByAlert?()
+        wasFree = false
+        lookAgain()
+    }
+
+    private func lookAgain() {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard let self else { return }
+            self.lookForAnswer()
+            if !self.waiting.isEmpty { self.lookAgain() }
+        }
+    }
+
+    /// Duas olhadas seguidas sem aviso: o IsiX emenda um no outro, e o que ele mesmo deixou para depois da resposta vem primeiro.
+    func lookForAnswer() {
+        let isFree = isAskingUser?() != true, wasFree = wasFree
+        self.wasFree = isFree
+        guard isFree, wasFree else { return }
+        let works = waiting
+        waiting = []
+        for work in works { work() }
+    }
+
+    /// Com as janelas do exame já montadas e nenhum aviso do IsiX à espera de resposta.
+    private func soon(_ work: @escaping @MainActor @Sendable () -> Void) {
+        after(timing.window) { [weak self] in self?.whenAnswered(work) }
     }
 
     /// Abre janelas a pedido de um comando do complemento, sem que elas contem como «o usuário abriu um exame» e sem que o
@@ -223,11 +268,16 @@ enum AutomaticFetch {
     private func ended(_ studies: [String]) {
         // Vários exames chegando juntos: nenhum abre sozinho.
         let isAlone = lastImage.count == 1
-        for study in studies {
-            lastImage[study] = nil
-            promised[study] = nil
-            arrived(study, isAlone: isAlone)
+        whenAnswered { [weak self] in
+            for study in studies { self?.endArrival(study, isAlone: isAlone) }
         }
+    }
+
+    private func endArrival(_ study: String, isAlone: Bool) {
+        // Enquanto um aviso do IsiX esperava resposta, o mesmo exame pode ter parado de chegar mais de uma vez.
+        guard lastImage.removeValue(forKey: study) != nil else { return }
+        promised[study] = nil
+        arrived(study, isAlone: isAlone)
     }
 
     // MARK: quem já está lendo
@@ -313,7 +363,7 @@ enum AutomaticFetch {
     func studyOpened(_ study: String) {
         guard isEnabled, quietDepth == 0, !settled.contains(study) else { return }
         settled.insert(study)
-        guard isArriving(study) else { return after(timing.window) { [weak self] in self?.settle(study, isBeingRead: false) } }
+        guard isArriving(study) else { return soon { [weak self] in self?.settle(study, isBeingRead: false) } }
         openedWhileArriving.insert(study)
         dismissed.remove(study)
         if lastImage[study] == nil {
@@ -323,7 +373,7 @@ enum AutomaticFetch {
             if timing.quiet > 0 { after(timing.quiet) { [weak self] in self?.checkArrivals() } }
         }
         // Ao lado do exame que se lia, ele já pode ficar, mesmo incompleto.
-        after(timing.window) { [weak self] in _ = self?.takeOver?(study) }
+        soon { [weak self] in _ = self?.takeOver?(study) }
     }
 
     /// Este exame foi pedido para comparar: não abre sozinho ao chegar.
@@ -342,7 +392,7 @@ enum AutomaticFetch {
         started.remove(study)
         behind[study] = nil
         if isArriving(study) { dismissed.insert(study) }
-        if !behind.isEmpty { after(timing.window) { [weak self] in self?.settleThoseBehind() } }
+        if !behind.isEmpty { soon { [weak self] in self?.settleThoseBehind() } }
     }
 
     /// O outro exame do paciente saiu da tela, concluído: este é arrumado como se fosse aberto agora.

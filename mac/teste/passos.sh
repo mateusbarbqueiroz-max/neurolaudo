@@ -5,6 +5,7 @@ fechar_isix() { pkill -f "$PROCESSO" 2>/dev/null; for i in $(seq 1 20); do pgrep
 
 # Abre o IsiX em português, com um banco de dados só do teste, o PACS de teste na lista de servidores e os links ligados.
 # `abrir_isix pref`: os servidores são os das preferências do IsiX (o que `conferir-pacs.sh copiar` ou `busca_automatica` puseram).
+# LIMPEZA=YES: com a limpeza automática por espaço livre, e um limite que nenhum disco alcança.
 # Não usar -hideListenerError YES: o IsiX entra em "modo servidor" e esconde a lista de exames ao abrir.
 abrir_isix() {
   local EXE i servidores=()
@@ -15,7 +16,7 @@ abrir_isix() {
   defaults write "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" automaticWorkspaceLoad -bool NO
   nohup "$EXE" -moveToApplicationsFolderAlertSuppress YES -AppleLanguages '(pt-BR)' -AppleLocale pt_BR \
     -DATABASELOCATION 1 -DATABASELOCATIONURL "$BANCO" -DEFAULT_DATABASELOCATION 1 -DEFAULT_DATABASELOCATIONURL "$BANCO" \
-    -AUTOCLEANINGSPACE NO -AUTOCLEANINGDATE NO -AUTOROUTINGACTIVATED NO -STORESCP YES ${servidores[@]+"${servidores[@]}"} \
+    -AUTOCLEANINGSPACE "${LIMPEZA:-NO}" -AUTOCLEANINGSPACESIZE -99 -AUTOCLEANINGDATE NO -AUTOROUTINGACTIVATED NO -STORESCP YES ${servidores[@]+"${servidores[@]}"} \
     -publishDICOMBonjour NO -searchDICOMBonjour NO -checkForUpdatesPlugins NO -CheckHorosUpdates NO -LinkSchemeSupport YES -httpXMLRPCServer NO \
     > "$RUNNER_TEMP/isix-saida.txt" 2>&1 &
   for i in $(seq 1 40); do sleep 0.7; rato janelas | grep -q "^banco DB" && break; done
@@ -63,6 +64,17 @@ renovar() {
 
 # Quantas janelas de imagem há na tela.
 imagens() { rato janelas | grep -c "| camada 0 | [0-9]*,\(104\|[2-9][0-9][0-9]\) \([2-9][0-9][0-9]\|1[0-9][0-9][0-9]\)x"; }
+# As janelas de imagem, com o lugar e o tamanho; quantas delas cobrem outra (lê a saída de `lugares`).
+lugares() { rato janelas | grep "| camada 0 |" | grep -v "^ |\|^myWindow\|^[^|]* DB |\|^NeuroLaudo" | sort; }
+cobertas() {
+  awk -F ' [|] ' '
+    { split($3, p, /[, x]/); n++; x[n] = p[1]; y[n] = p[2]; l[n] = p[3]; a[n] = p[4] }
+    END {
+      for (i = 1; i < n; i++) for (j = i + 1; j <= n; j++)
+        if (x[i] + 8 < x[j] + l[j] && x[j] + 8 < x[i] + l[i] && y[i] + 8 < y[j] + a[j] && y[j] + 8 < y[i] + a[i]) c++
+      print c + 0
+    }'
+}
 # Abre um exame de make_worklist.py pelo número de acesso (PL03261229), por link, e espera as janelas pararem de aparecer.
 # abrir PL03261229 6: só para de esperar com mais de 6 janelas (ou em 30 s). No Mac Intel virtual uma RM leva 20 s.
 abrir() {

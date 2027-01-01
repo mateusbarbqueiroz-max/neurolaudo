@@ -10,10 +10,10 @@ on:
   workflow_dispatch:
     inputs:
       etapa:
-        description: "tudo, só o hematoma (duas janelas e MPR), só a coluna ou só os dois monitores"
+        description: "tudo, só o hematoma (duas janelas e MPR), só a coluna, só os avisos do IsiX ou só os dois monitores"
         default: "tudo"
         type: choice
-        options: [tudo, hematoma, coluna, monitores]
+        options: [tudo, hematoma, coluna, avisos, monitores]
       maquina:
         description: "tipo de Mac: xcode-27, macos-26 ou macos-26-intel (este abre na hora, mas o teste leva o triplo do tempo)"
         default: "xcode-27"
@@ -797,6 +797,10 @@ jobs:
           frente
 
       # Por último: o IsiX é reaberto, em português e com as imagens em dois monitores.
+      - name: Aviso do IsiX na tela enquanto um exame chega (limpeza do disco)
+        if: contains('tudo avisos', inputs.etapa || 'tudo')
+        run: bash mac/teste/avisos.sh
+
       - name: Dois monitores e tela Retina (segunda tela virtual)
         if: contains('tudo monitores', inputs.etapa || 'tudo')
         run: |

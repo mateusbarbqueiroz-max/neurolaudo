@@ -18,6 +18,7 @@ se repete em todo exame, depois o que pode levar a erro.
 | Arrumar levava 9 s na RM de encéfalo de teste, por causa da animação das janelas | 3 s no mesmo exame |
 | O exame que chega devagar do PACS ficava com uma série só | Ele se arruma quando a transferência termina, sem mexer nas janelas se você já estiver lendo |
 | Um exame que chegava podia abrir por cima do que se lia | Só abre sozinho com a tela vazia |
+| Com um aviso do próprio IsiX na tela (ele diz quantos exames antigos apagou), o exame que chegava ficava com as séries uma sobre a outra | O exame espera você clicar em **OK** e então abre arrumado. Se o aviso está atrás de outro programa, o NeuroLaudo diz |
 | Esperar cada exame vir do PACS | O próprio IsiX pode buscar os exames do dia e os anteriores antes de você precisar (guia, "Exames do dia já no Mac"). O NeuroLaudo passou a conviver com isso: o que chega fica na lista |
 
 ### Ler e comparar
@@ -90,6 +91,8 @@ se repete em todo exame, depois o que pode levar a erro.
 - **A roda do mouse** passa os cortes da imagem sob o ponteiro com o cursor no Laudite: dá para rolar ditando.
 - **Rede > Janela de consulta/recuperação automática…** traz os exames do dia e os anteriores sem você pedir.
 - **Hoje CT** e **Hoje MR**, na coluna da esquerda da lista, mostram só os exames do dia.
+- **Limpeza automática**: de fábrica ela nunca apaga um exame com medida, e o disco enche. O guia diz as duas opções a mudar ("Para o
+  disco não encher").
 - Para quem usa as teclas, as imagens podem ficar 15 % mais altas: com um exame na tela, desmarque **Janela > Mostrar barra de
   ferramentas do viewer 2D** e marque **Janela > Ocultar títulos no mosaico**. Vale até fechar o IsiX; os exames seguintes abrem assim.
 

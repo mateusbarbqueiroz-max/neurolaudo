@@ -47,6 +47,25 @@ final class GlobalKeysTests: XCTestCase {
         }
     }
 
+    /// Com um aviso do IsiX à espera de resposta nada se abre, e ele pode estar atrás do Laudite: a tecla diz o motivo.
+    func testWithAnIsiXAlertWaitingTheKeySaysWhy() throws {
+        try onMain { h in
+            let press = try self.turnOn(h)
+            h.addViewer(modality: "MR", study: "study-1", series: "s1-flair")
+            let opened = h.context.stubDatabase.stubOpened, asked = h.desk.requests, shown = h.presenter.shown.count
+            h.desk.isAskingUser = true
+            press(40)
+            XCTAssertEqual(h.context.stubDatabase.stubOpened, opened)
+            XCTAssertEqual(h.desk.requests, asked)
+            XCTAssertEqual(h.presenter.shown.count, shown + 1)
+            XCTAssertEqual(h.presenter.shown.last?.style, .problem)
+            XCTAssertEqual(h.presenter.shown.last?.text.contains("aviso do IsiX"), true)
+            h.desk.isAskingUser = false
+            press(40)
+            XCTAssertNotEqual(h.context.stubDatabase.stubOpened, opened, "depois da resposta, a tecla vale")
+        }
+    }
+
     func testTheyActOnTheExamOnScreen() throws {
         try onMain { h in
         let press = try self.turnOn(h)

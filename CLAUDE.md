@@ -46,7 +46,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     (`Glue/HeaderReader.swift`). Série que o IsiX guarda em partes (ecos): `Glue/SeriesParts.swift`. Exame sintético `rm-nomes`.
   - De que exame um comando fala: `examViewer` e `roles` (`Glue/DailyCommands.swift`), nunca a janela da frente, que pode ser a do anterior.
     Um segundo toque de K, U, X, P ou Z antes de se ver o resultado do primeiro não vale (`isRepeatedKey`, `keyAge`); exame que chega com
-    outro paciente na tela espera (`AutoOpen.behind`). Nome do paciente só na tela: nunca em erro, registro ou cópia. Testes: `FlowTests`.
+    outro paciente na tela espera (`AutoOpen.behind`), e também com um aviso do IsiX à espera de resposta (`AutoOpen.whenAnswered`): até
+    lá o IsiX não arruma janelas. Nome do paciente só na tela: nunca em erro, registro ou cópia. Testes: `FlowTests`.
   - Abrir séries sempre dentro de `AutoOpen.quietly` (sem as arrumações do IsiX e sem as teclas do atalho apertadas) e arrumar
     uma vez no fim. `Glue/ScreenMemory.swift` guarda o que saiu da tela, para as teclas U e N Z.
   - A tecla G: `Core/SmartMeasure.swift` diz que medida é e se as linhas completam ou refazem uma lesão já medida (`completes`,
@@ -130,7 +131,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   Terminal de verdade. Para ver onde o IsiX gasta o tempo: `sudo sample` (sem `sudo` o macOS recusa).
   `isix.yml`: complemento dentro do IsiX (cada `conferir` vira uma linha de `conferencias.txt`, e o último passo falha se
   alguma não passou; roda sozinho toda segunda, com o IsiX mais novo; ver a
-  última rodada antes de mexer no complemento); `-f etapa=hematoma`, `coluna` ou `monitores` roda só essa parte. `volumetria.yml -f onde=linux|miniatura|ambos|diagnostico|repeticao`:
+  última rodada antes de mexer no complemento); `-f etapa=hematoma`, `coluna`, `avisos` ou `monitores` roda só essa parte. `volumetria.yml -f onde=linux|miniatura|ambos|diagnostico|repeticao`:
   segmentação de verdade em exames públicos.
 - Ler o resultado: `gh api repos/DONO/REPO/actions/runs/ID/jobs` (passos), `.../actions/jobs/ID/logs`
   (registro) e os arquivos das versões `teste-isix` e `teste-volumetria` (baixar com `curl`).

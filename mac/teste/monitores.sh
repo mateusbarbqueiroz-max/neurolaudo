@@ -25,20 +25,14 @@ defaults write "$ID" NonViewerScreens -array
 defaults write "$ID" ReserveScreenForDB -bool NO
 defaults write "$ID" NeuroLaudoTeclasNoLaudo -bool YES
 
-# As janelas de imagem, com o lugar e o tamanho; `na_segunda`, só as da segunda tela.
-lugares() { rato janelas | grep "| camada 0 |" | grep -v "^ |\|^myWindow\|^[^|]* DB |\|^NeuroLaudo" | sort; }
+# Das janelas de `lugares`, só as da segunda tela.
 na_segunda() { awk -F ' [|] ' -v borda="$BORDA" '{ split($3, p, ","); if (p[1] + 0 >= borda) print }'; }
 iguais() { local agora; agora="$(lugares)"; echo "$agora"; [ "$agora" = "$1" ]; }
 # Há janelas nas duas telas, e nenhuma cobre outra? repartidas QUANTAS
 repartidas() {
-  lugares | tee /dev/stderr | awk -F ' [|] ' -v borda="$BORDA" -v quantas="$1" '
-    { split($3, p, /[, x]/); n++; x[n] = p[1]; y[n] = p[2]; l[n] = p[3]; a[n] = p[4]; if (p[1] + 0 < borda) na1++; else na2++ }
-    END {
-      for (i = 1; i < n; i++) for (j = i + 1; j <= n; j++)
-        if (x[i] + 8 < x[j] + l[j] && x[j] + 8 < x[i] + l[i] && y[i] + 8 < y[j] + a[j] && y[j] + 8 < y[i] + a[i]) cobertas++
-      print n + 0 " janelas: " na1 + 0 " na primeira tela, " na2 + 0 " na segunda; " cobertas + 0 " cobertas"
-      exit !(n == quantas && na1 && na2 && !cobertas)
-    }'
+  local l n na2 c; l="$(lugares)"; echo "$l"; n=$(grep -c . <<< "$l"); na2=$(na_segunda <<< "$l" | grep -c .); c=$(cobertas <<< "$l")
+  echo "$n janelas: $((n - na2)) na primeira tela, $na2 na segunda; $c cobertas"
+  [ "$n" = "$1" ] && [ "$na2" -gt 0 ] && [ "$n" -gt "$na2" ] && [ "$c" = 0 ]
 }
 # O par está lado a lado na primeira tela, do mesmo tamanho, e as janelas da segunda não saíram do lugar?
 par_ao_lado() {

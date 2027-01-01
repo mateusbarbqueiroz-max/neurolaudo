@@ -503,6 +503,28 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - O IsiX guarda os arquivos como chegam (`ListenerCompressionSettings` 0) e, ao buscar, pede sem compressão
   (`preferredSyntaxForIncoming` 2, `AETransferSyntax` "+xi"); o PACS pode mandar comprimido mesmo assim.
 
+## O banco de dados: onde fica e o que a limpeza apaga (01/01/2027, IsiX 6.2.2 em português)
+
+Visto em um Mac limpo do GitHub, com exames sintéticos, menos o que diz "lido no código".
+
+- No primeiro uso, o IsiX pergunta onde guardar os exames: **Usar documentos** ou **Escolher a pasta…**. A pergunta não diz que
+  Documentos pode estar no iCloud. Só nas aberturas seguintes, se existir a ligação
+  `~/Library/Mobile Documents/com~apple~CloudDocs/Documents`, ele oferece passar o banco para uma pasta `.nosync` (lido no código,
+  `ICloudDriveDetector.swift`; o servidor não tem iCloud para ver esse aviso). Com uma pasta criada na hora (⇧⌘H, **Nova Pasta**), o
+  banco fica nela, também depois de fechar e abrir o IsiX, e Documentos continua vazio.
+- Limpeza automática, de fábrica: só por espaço livre, abaixo de 1 GB, a partir do exame adicionado há mais tempo, e nunca um com
+  comentário, laudo, marca, máscara ou imagem-chave. Ficam sempre os bloqueados, os de um álbum, os abertos e os das últimas duas
+  horas (na regra por data, sete dias); até 50 por vez, antes de gravar cada lote que chega e a cada 15 minutos (lido no código,
+  `AutoCleanupPolicy.swift`, e dito pelo próprio IsiX em **Visualizar limpeza automática…**).
+  Conferido com a data de chegada recuada em dez dias: de quatro exames, saíram os três sem marcas e ficou o medido; com **Não
+  excluir um estudo com comentários, laudo, ROIs ou imagens-chave** desligado, o medido também saiu; o do álbum **Casos
+  interessantes** ficou. Os álbuns automáticos (**Hoje MR** e outros) são filtros: não recebem um exame arrastado.
+- Um aviso do IsiX trava a tela até o **OK**. A limpeza avisa o que apagou (no máximo uma vez por hora), que o limite está perto
+  ou que não achou o que apagar, e emenda um aviso no outro. Com ele na tela, o comando de arrumar as janelas não faz nada: as
+  séries que o complemento abria ficavam uma sobre a outra (500 x 500, 12 pontos para o lado), também depois do **OK**. O IsiX
+  guarda para depois da resposta o exame pedido por link (`XMLRPCInterface+Opening.swift`), e o complemento passou a fazer o
+  mesmo (`AutoOpen.whenAnswered`).
+
 ## Ferramentas de ângulo (29/12/2026, IsiX 6.2.2 em português)
 
 Lido no código e visto no servidor Mac, com o mouse:

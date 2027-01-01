@@ -55,8 +55,6 @@ private func globalKeyPressed(_ call: EventHandlerCallRef?, _ event: EventRef?, 
         guard status == noErr, signature == GlobalKeyListener.signature, let handler = GlobalKeyListener.current?.handler else {
             return OSStatus(eventNotHandledErr)
         }
-        // Com uma pergunta do IsiX à espera de resposta, a tecla não faz nada, como um atalho de menu.
-        guard NSApp.modalWindow == nil else { return noErr }
         handler(code)
         return noErr
     }
