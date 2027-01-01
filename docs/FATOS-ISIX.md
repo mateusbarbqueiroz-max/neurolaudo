@@ -457,7 +457,8 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - `sliceLocation` no banco do kit é a coordenada do primeiro pixel no eixo dominante da normal (no axial, o z do canto), e 0 quando
   nenhum eixo domina: com blocos inclinados, não é a altura do corte.
 - `close()` do kit fecha uma janela de imagem sem perguntar nada; com o arranjo automático ligado, as que ficam se rearrumam.
-- O kit não lê pixels de série fechada: para isso o complemento lê o arquivo (`Core/PlacedSlice.swift`, só sem compressão).
+- O kit não lê pixels de série fechada: para isso o complemento lê o arquivo (`Core/PlacedSlice.swift`: sem compressão
+  ou em JPEG sem perda, `Core/LosslessJPEG.swift`).
 - O IsiX guarda os arquivos como chegam (`ListenerCompressionSettings` 0) e, ao buscar, pede sem compressão
   (`preferredSyntaxForIncoming` 2, `AETransferSyntax` "+xi"); o PACS pode mandar comprimido mesmo assim.
 

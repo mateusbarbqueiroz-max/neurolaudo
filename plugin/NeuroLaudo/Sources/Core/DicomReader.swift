@@ -6,7 +6,10 @@ import Foundation
 struct DicomReader {
     struct Element {
         var tag: UInt32
+        /// Vazio nas sequências e nas imagens comprimidas que não dizem o próprio tamanho.
         var value: Range<Int>
+        /// O mesmo, com o conteúdo delas também.
+        var content: Range<Int>
     }
 
     let bytes: [UInt8]
@@ -51,40 +54,62 @@ struct DicomReader {
 
     /// O próximo campo, com o tamanho já conferido; `nil` no fim do que foi lido do arquivo.
     mutating func next() -> Element? {
-        guard let (tag, length, start) = header(at: position) else { return nil }
+        guard let (tag, length, start, isUnknown) = header(at: position) else { return nil }
         if length == Self.undefined {
-            guard let end = skipSequence(from: start, depth: 0) else { return nil }
+            // Uma imagem comprimida sem a marca do fim vai até o fim do arquivo: quem a lê confere se está inteira.
+            guard let end = skipSequence(from: start, depth: 0, isUnknown) ?? (tag == Self.pixels ? bytes.count : nil) else { return nil }
             position = end
-            return Element(tag: tag, value: start..<start)
+            return Element(tag: tag, value: start..<start, content: start..<end)
         }
         guard start + length <= bytes.count else { return nil }
         position = start + length
-        return Element(tag: tag, value: start..<(start + length))
+        return Element(tag: tag, value: start..<(start + length), content: start..<(start + length))
     }
 
-    private func header(at: Int) -> (tag: UInt32, length: Int, start: Int)? {
+    /// O campo dos pontos da imagem.
+    static let pixels: UInt32 = 0x7fe0_0010
+
+    /// Os pedaços de uma imagem comprimida; o primeiro é a tabela de onde começa cada quadro. `nil` se algum está cortado.
+    func fragments(of element: Element) -> [Range<Int>]? {
+        var at = element.content.lowerBound, pieces: [Range<Int>] = []
+        while let (tag, length, start, _) = header(at: at), tag == 0xfffe_e000 {
+            guard start + length <= bytes.count else { return nil }
+            pieces.append(start..<(start + length))
+            at = start + length
+        }
+        return pieces
+    }
+
+    /// `isUnknown`: o tipo do campo está escrito como desconhecido (UN).
+    private func header(at: Int) -> (tag: UInt32, length: Int, start: Int, isUnknown: Bool)? {
         guard let group = u16(at), let element = u16(at + 2) else { return nil }
         let tag = UInt32(group) << 16 | UInt32(element)
         // Itens e delimitadores nunca têm tipo escrito.
         if implicit || group == 0xfffe {
             guard let length = u32(at + 4) else { return nil }
-            return (tag, length, at + 8)
+            return (tag, length, at + 8, false)
         }
         guard at + 8 <= bytes.count else { return nil }
         let vr = String(decoding: bytes[(at + 4)..<(at + 6)], as: UTF8.self)
         if Self.longForms.contains(vr) {
             guard let length = u32(at + 8) else { return nil }
-            return (tag, length, at + 12)
+            return (tag, length, at + 12, vr == "UN")
         }
         guard let length = u16(at + 6) else { return nil }
-        return (tag, length, at + 8)
+        return (tag, length, at + 8, false)
     }
 
     /// O fim de uma sequência de tamanho indefinido que começa em `from`, passando por cima do que há dentro.
-    private func skipSequence(from: Int, depth: Int) -> Int? {
+    private func skipSequence(from: Int, depth: Int, _ isUnknown: Bool) -> Int? {
         guard depth < 16 else { return nil }
+        // Dentro de uma sequência de tipo desconhecido, nenhum campo tem o tipo escrito.
+        if isUnknown, !implicit {
+            var inner = self
+            inner.implicit = true
+            return inner.skipSequence(from: from, depth: depth, false)
+        }
         var at = from
-        while let (tag, length, start) = header(at: at) {
+        while let (tag, length, start, isUnknown) = header(at: at) {
             if tag == 0xfffe_e0dd { return start }
             if tag == 0xfffe_e00d {
                 at = start
@@ -93,7 +118,7 @@ struct DicomReader {
                 if tag == 0xfffe_e000 {
                     at = start
                 } else {
-                    guard let end = skipSequence(from: start, depth: depth + 1) else { return nil }
+                    guard let end = skipSequence(from: start, depth: depth + 1, isUnknown) else { return nil }
                     at = end
                 }
             } else {

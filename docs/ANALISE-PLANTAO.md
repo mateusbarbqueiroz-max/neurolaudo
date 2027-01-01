@@ -113,8 +113,9 @@ não disse em nenhuma de 465 comparações; em TC, em uma de 272. São poucos pa
 Limites que ficaram:
 
 - Na torácica o aviso "aproximado" é comum: as vértebras se parecem. Conte pelo sagital.
-- Se o PACS manda as imagens comprimidas, o NeuroLaudo não lê os sagitais, e o nível sai sempre "aproximado" (em 40 pares reais, até
-  12 mm fora em 33, no máximo 23 mm).
+- O IsiX pede as imagens ao PACS sem compressão. Se vierem comprimidas mesmo assim, o NeuroLaudo lê as que estão em JPEG sem perda, a
+  forma mais comum (1.234 arquivos feitos por dois programas independentes, todos iguais ponto a ponto). Em JPEG 2000 ou JPEG-LS, não: o
+  nível sai sempre "aproximado" (em 40 pares reais, até 12 mm fora em 33, no máximo 23 mm).
 - Se os dois blocos finos foram feitos em alturas diferentes (um nas órbitas e outro nos ouvidos), o nível pode sair até 2 cm fora,
   quase sempre com o aviso "aproximado" (em 172 pares assim, 12 saíram como "no mesmo nível", e 5 deles estavam mais de 8 mm fora): role
   e use **Sincronizar**. Sela e mastoides usam a mesma conta, mas não achei pares públicos para medir.

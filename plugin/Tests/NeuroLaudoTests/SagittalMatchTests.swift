@@ -171,7 +171,8 @@ final class SagittalMatchTests: XCTestCase {
         }
         XCTAssertEqual(PlacedSlice(file: small(isSigned: false, data: words([0, 1, 300, 65531, 1000, 2])))?.pixels, [0, 1, 300, 65531, 1000, 2])
         XCTAssertEqual(PlacedSlice(file: small(rescale: ("-1024", "2"), data: words([0, 512, 1000, 0, 1, 2])))?.pixels, [-1024, 0, 976, -1024, -1022, -1020])
-        XCTAssertEqual(PlacedSlice(file: small(bits: 8, data: [0, 1, 2, 253, 254, 255]))?.pixels, [0, 1, 2, 253, 254, 255])
+        XCTAssertEqual(PlacedSlice(file: small(bits: 8, isSigned: false, data: [0, 1, 2, 253, 254, 255]))?.pixels, [0, 1, 2, 253, 254, 255])
+        XCTAssertEqual(PlacedSlice(file: small(bits: 8, data: [0, 1, 2, 253, 254, 255]))?.pixels, [0, 1, 2, -3, -2, -1])
     }
 
     func testCompressedColoredOrBrokenFilesAreRefused() {
@@ -180,7 +181,7 @@ final class SagittalMatchTests: XCTestCase {
         XCTAssertNil(PlacedSlice(file: small(position: nil, data: words([0, 1, 2, 3, 4, 5]))), "sem o lugar")
         XCTAssertNil(PlacedSlice(file: Array(small(data: words([0, 1, 2, 3, 4, 5])).dropLast(20))))
         XCTAssertNil(PlacedSlice(file: []))
-        // Comprimido: os pontos vêm em uma sequência de tamanho indefinido.
+        // Diz que está comprimido, mas o que vem não é uma imagem (as de verdade: CompressedImageTests).
         var file = DicomBytes(transferSyntax: "1.2.840.10008.1.2.4.70")
         file.bytes = Array(small("1.2.840.10008.1.2.4.70", data: []).dropLast(12))
         func item(_ element: Int, _ value: [UInt8]) { file.bytes += DicomBytes.tag(0xfffe, element) + DicomBytes.u32(value.count) + value }

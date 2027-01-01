@@ -117,21 +117,14 @@ final class SpineCompareTests: XCTestCase {
         XCTAssertNil(h.plugin.pairShown?.twins)
     }
 
-    /// Arquivos comprimidos não são lidos. O centro dos dois campos ainda serve, e o aviso pede para conferir.
-    func testCompressedFilesGiveAnApproximateLevel() async throws { try await compressed() }
+    /// Em JPEG 2000 os pontos não são lidos. O centro dos dois campos ainda serve, e o aviso pede para conferir.
+    func testFilesThatCannotBeReadGiveAnApproximateLevel() async throws { try await compressed() }
 
     @MainActor private func compressed() async throws {
         let h = try Harness()
         var now = today, before = Exam(uid: "antes", day: 300, table: Self.shift, axial: [("AX T2", Self.every(5, -142...70))])
-        (now.syntax, before.syntax) = ("1.2.840.10008.1.2.4.70", "1.2.840.10008.1.2.4.70")
+        (now.syntax, before.syntax) = ("1.2.840.10008.1.2.4.90", "1.2.840.10008.1.2.4.90")
         try load(h, [now, before])
-        // O leitor de verdade recusa: os pontos comprimidos vêm em outro formato. Aqui basta que não haja pontos.
-        for uid in ["hoje-sag", "antes-sag"] {
-            for image in h.context.stubDatabase.stubImages[mark + uid] ?? [] {
-                let file = try XCTUnwrap(image.file)
-                try Data(contentsOf: file).dropLast(2000).write(to: file)
-            }
-        }
         let viewer = try open(h, now, 0)
         try viewer.setCurrentSlice(12)
         let prior = try pressU(h, viewer, before)
