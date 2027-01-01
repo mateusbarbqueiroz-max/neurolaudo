@@ -19,7 +19,8 @@ permitir
 pacs P7010 0.05
 link atual
 for i in $(seq 1 40); do avisado && break; sleep 1; done
-for i in $(seq 1 30); do anotado 1m "chegada em silêncio" && break; sleep 2; done
+conferir "a limpeza do disco do IsiX mostra um aviso enquanto o exame chega" avisado
+for i in $(seq 1 15); do anotado 1m "chegada em silêncio" && break; sleep 2; done
 sleep 4
 screencapture -x "$SAIDA/12-aviso-do-isix.png" || echo "captura falhou"
 conferir "com um aviso do IsiX na tela, o exame que chega espera a resposta" esperou

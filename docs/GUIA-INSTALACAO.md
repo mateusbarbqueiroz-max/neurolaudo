@@ -309,19 +309,28 @@ porque o servidor de testes não me dá a senha do cadeado.
 
 ### Para o disco não encher (do próprio IsiX)
 
-Todo exame aberto fica guardado neste Mac. De fábrica, o IsiX só começa a apagar os antigos quando resta 1 GB livre, e nunca
+Todo exame que chega fica guardado neste Mac. De fábrica, o IsiX só começa a apagar os antigos quando resta 1 GB livre, e nunca
 apaga um exame com marcas: quem mede em quase todo exame enche o disco. Uma vez, em **Ajustes… > Banco de dados**, na parte
 **Limpeza automática de banco de dados**:
 
-1. Em **Se o espaço livre no disco for menor que:**, escolha **10 %**.
-2. Desmarque **Não excluir um estudo com comentários, laudo, ROIs ou imagens-chave**.
+1. Marque **Não aberto durante o último:** e escolha **Duas semanas**.
+2. Só depois marque, à esquerda, **Excluir estudos nestas condições**: antes do item 1, o IsiX desmarca essa caixa sem avisar.
+3. Em **Se o espaço livre no disco for menor que:**, escolha **10 %**. É a reserva, para o caso de o disco encher antes.
+4. Desmarque **Não excluir um estudo com comentários, laudo, ROIs ou imagens-chave**.
 
-Saem primeiro os exames que chegaram há mais tempo, nunca os das últimas duas horas nem o que está aberto. Sai só a cópia deste
-Mac, com as marcas feitas nela; a do hospital não muda. Para guardar um caso, arraste o exame da lista para o álbum **Casos
-interessantes**: o que está em um álbum não é apagado.
+O exame anterior fica enquanto o atual do mesmo paciente for recente. Sai só a cópia deste Mac, com as marcas feitas nela; a do
+hospital não muda. Para guardar um caso, arraste o exame da lista para o álbum **Casos interessantes**: o que está em um álbum
+não é apagado.
 
-Quando apaga, o IsiX avisa, no máximo uma vez por hora: clique em **OK**. Um exame que chega com esse aviso na tela abre depois
-do **OK**. Para ver antes o que sairia, sem apagar nada: **Arquivo > Arquivos e manutenção > Visualizar limpeza automática…**.
+Quando apaga, o IsiX avisa, no máximo uma vez por hora, e esse aviso não tem como ser desligado: clique em **OK**. Um exame que
+chega com ele na tela abre depois do **OK**. Se incomodar, desfaça os itens 1 e 2: o IsiX só apagará, e só avisará, com o disco
+quase cheio. Para ver antes o que sairia, sem apagar nada: **Arquivo > Arquivos e manutenção > Visualizar limpeza automática…**.
+
+Dois cuidados do macOS com esses exames, em **Ajustes do Sistema**:
+
+- **Privacidade e Segurança > FileVault**: confira se está ativado. Sem ele, quem ficar com o Mac consegue ler os exames.
+- **Geral > Time Machine > Opções…**, se você faz cópia de segurança: clique em **+**, escolha a pasta `Exames` e **Excluir dos
+  Backups**. Sem isso, a cópia guarda também os exames já apagados daqui.
 
 ### MIP na hora (do próprio IsiX)
 

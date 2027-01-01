@@ -8,15 +8,19 @@ fechar_isix() { pkill -f "$PROCESSO" 2>/dev/null; for i in $(seq 1 20); do pgrep
 # LIMPEZA=YES: com a limpeza automática por espaço livre, e um limite que nenhum disco alcança.
 # Não usar -hideListenerError YES: o IsiX entra em "modo servidor" e esconde a lista de exames ao abrir.
 abrir_isix() {
-  local EXE i servidores=()
+  local EXE i id servidores=()
+  id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
   EXE="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
   [ "${1:-}" = pref ] || servidores=(-AETITLE ISIXTESTE -AEPORT 11113
     -SERVERS '({Activated = 1; AETitle = PACSFALSO; Address = "127.0.0.1"; Port = 11112; Description = "PACS de teste"; QR = 1; Send = 1; retrieveMode = 0; TransferSyntax = 0;})')
   # O IsiX reabre um exame com as janelas de quando ele foi fechado; para ver a primeira abertura, isso fica desligado.
-  defaults write "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" automaticWorkspaceLoad -bool NO
+  defaults write "$id" automaticWorkspaceLoad -bool NO
+  # Com LIMPEZA=YES, a limpeza automática do disco quer 99 % livres, o que ela nunca alcança. Não serve como opção de abertura: o macOS
+  # ignora um valor que começa com um traço.
+  [ "${LIMPEZA:-NO}" = NO ] || defaults write "$id" AUTOCLEANINGSPACESIZE -int -99
   nohup "$EXE" -moveToApplicationsFolderAlertSuppress YES -AppleLanguages '(pt-BR)' -AppleLocale pt_BR \
     -DATABASELOCATION 1 -DATABASELOCATIONURL "$BANCO" -DEFAULT_DATABASELOCATION 1 -DEFAULT_DATABASELOCATIONURL "$BANCO" \
-    -AUTOCLEANINGSPACE "${LIMPEZA:-NO}" -AUTOCLEANINGSPACESIZE -99 -AUTOCLEANINGDATE NO -AUTOROUTINGACTIVATED NO -STORESCP YES ${servidores[@]+"${servidores[@]}"} \
+    -AUTOCLEANINGSPACE "${LIMPEZA:-NO}" -AUTOCLEANINGDATE NO -AUTOROUTINGACTIVATED NO -STORESCP YES ${servidores[@]+"${servidores[@]}"} \
     -publishDICOMBonjour NO -searchDICOMBonjour NO -checkForUpdatesPlugins NO -CheckHorosUpdates NO -LinkSchemeSupport YES -httpXMLRPCServer NO \
     > "$RUNNER_TEMP/isix-saida.txt" 2>&1 &
   for i in $(seq 1 40); do sleep 0.7; rato janelas | grep -q "^banco DB" && break; done

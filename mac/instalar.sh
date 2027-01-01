@@ -62,13 +62,14 @@ if ! codesign --verify --deep --strict "$TEMP/aberto/$NOME" 2>/dev/null; then
     exit 1
 fi
 
-# A versão é a data em que foi publicada: 2027.1.1 é a de 1º de janeiro de 2027.
+# A versão é a data em que foi publicada: 2027.1.1 é a de 1º de janeiro de 2027. Duas do mesmo dia diferem no número da compilação.
 # Sem o arquivo, o PlistBuddy não dá erro: responde "File Doesn't Exist, Will Create".
-versao_de() {
-    [[ -f "$1/Contents/Info.plist" ]] || return 0
-    /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist" 2>/dev/null || true
+ler() {
+    [[ -f "$DESTINO/$NOME/Contents/Info.plist" ]] || return 0
+    /usr/libexec/PlistBuddy -c "Print :$1" "$DESTINO/$NOME/Contents/Info.plist" 2>/dev/null || true
 }
-ANTES="$(versao_de "$DESTINO/$NOME")"
+ANTES="$(ler CFBundleShortVersionString)"
+NUMERO_ANTES="$(ler CFBundleVersion)"
 
 # Copia ao lado e só então troca: interrompido no meio, o que estava instalado continua inteiro.
 rm -rf "$DESTINO/$NOME.novo"
@@ -82,12 +83,16 @@ rm -rf "$DESTINO/$NOME.anterior"
 mv "$DESTINO/$NOME.novo" "$DESTINO/$NOME"
 rm -rf "$DESTINO/$NOME.anterior"
 
-VERSAO="$(versao_de "$DESTINO/$NOME")"
-case "$ANTES" in
-    "") FEITO="NeuroLaudo $VERSAO instalado.";;
-    "$VERSAO") FEITO="NeuroLaudo $VERSAO instalado de novo: você já tinha esta versão, a mais nova.";;
-    *) FEITO="NeuroLaudo atualizado: era o $ANTES, agora é o $VERSAO.";;
-esac
+VERSAO="$(ler CFBundleShortVersionString)"
+if [[ -z "$ANTES" ]]; then
+    FEITO="NeuroLaudo $VERSAO instalado."
+elif [[ "$ANTES" != "$VERSAO" ]]; then
+    FEITO="NeuroLaudo atualizado: era o $ANTES, agora é o $VERSAO."
+elif [[ "$NUMERO_ANTES" != "$(ler CFBundleVersion)" ]]; then
+    FEITO="NeuroLaudo $VERSAO atualizado: saiu outro no mesmo dia, mais novo que o seu."
+else
+    FEITO="NeuroLaudo $VERSAO instalado de novo: você já tinha esta versão, a mais nova."
+fi
 if [[ -n "$INSTALADA" ]]; then
     echo "$FEITO Abra o IsiX DICOM Viewer."
 else

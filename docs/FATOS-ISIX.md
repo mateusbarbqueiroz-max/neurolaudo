@@ -519,6 +519,10 @@ Visto em um Mac limpo do GitHub, com exames sintéticos, menos o que diz "lido n
   Conferido com a data de chegada recuada em dez dias: de quatro exames, saíram os três sem marcas e ficou o medido; com **Não
   excluir um estudo com comentários, laudo, ROIs ou imagens-chave** desligado, o medido também saiu; o do álbum **Casos
   interessantes** ficou. Os álbuns automáticos (**Hoje MR** e outros) são filtros: não recebem um exame arrastado.
+- Regra por tempo (**Excluir estudos nestas condições**): julga os exames de um paciente juntos, pela data mais recente. Conferido na
+  tela, com **Não aberto durante o último: Duas semanas**: sairiam a TC medida, aberta 16 dias antes, e a RM nunca aberta, chegada
+  20 dias antes; ficariam o anterior de um paciente cujo exame atual foi aberto há três dias, o do álbum e o do dia. **A caixa
+  principal só fica marcada se uma condição já estiver**: sem nenhuma, o IsiX a desmarca sem avisar.
 - Um aviso do IsiX trava a tela até o **OK**. A limpeza avisa o que apagou (no máximo uma vez por hora), que o limite está perto
   ou que não achou o que apagar, e emenda um aviso no outro. Com ele na tela, o comando de arrumar as janelas não faz nada: as
   séries que o complemento abria ficavam uma sobre a outra (500 x 500, 12 pontos para o lado), também depois do **OK**. O IsiX
