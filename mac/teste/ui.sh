@@ -21,8 +21,8 @@ registro() { log show --last "$(prazo "${1:-1m}")" --style compact --predicate '
 # Conferências do teste automático: cada uma vira uma linha de conferencias.txt, e o último passo do teste falha se alguma
 # não passou. conferir "o que se espera" COMANDO…; os comandos: copiado PADRÃO, anotado TEMPO TEXTO, sem_anotar TEMPO TEXTO.
 conferir() {
-  local nome="$1" linha; shift
-  if "$@" > /dev/null; then linha="OK      $nome"; else linha="FALHOU  $nome"; echo "::warning::não passou: $nome"; fi
+  local nome="$1" linha visto; shift
+  if visto=$("$@"); then linha="OK      $nome"; else linha="FALHOU  $nome"; echo "::warning::não passou: $nome"; head -c 600 <<< "$visto"; fi
   echo "$linha" | tee -a "${SAIDA:-.}/conferencias.txt"
 }
 copiado() { pbpaste | grep -q -- "$1"; }
@@ -167,7 +167,8 @@ ao_lado() {
     { split($3, p, /[, x]/) }
     $1 == "NeuroLaudo" { painel = p[1] }
     $2 == "camada 0" && p[3] >= 140 && p[4] >= 200 && $1 !~ /myWindow| DB$/ { d = p[1] + p[3]; if (d > direita) direita = d }
-    END { print "imagens até " direita ", painel a partir de " painel; exit !(painel > 0 && direita > 0 && direita <= painel) }'
+    # O IsiX não faz uma janela com menos de 200 pontos de largura: na tela de 1024, três lado a lado passam 4 pontos do lugar delas.
+    END { print "imagens até " direita ", painel a partir de " painel; exit !(painel > 0 && direita > 0 && direita <= painel + 10) }'
 }
 
 # Itens de um submenu do menu Plugins, com o atalho de cada um.
