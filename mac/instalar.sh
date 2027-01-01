@@ -62,6 +62,10 @@ if ! codesign --verify --deep --strict "$TEMP/aberto/$NOME" 2>/dev/null; then
     exit 1
 fi
 
+# A versão é a data em que foi publicada: 2027.1.1 é a de 1º de janeiro de 2027.
+versao_de() { /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist" 2>/dev/null || true; }
+ANTES="$(versao_de "$DESTINO/$NOME")"
+
 # Copia ao lado e só então troca: interrompido no meio, o que estava instalado continua inteiro.
 rm -rf "$DESTINO/$NOME.novo"
 if ! mkdir -p "$DESTINO" || ! ditto "$TEMP/aberto/$NOME" "$DESTINO/$NOME.novo"; then
@@ -74,10 +78,15 @@ rm -rf "$DESTINO/$NOME.anterior"
 mv "$DESTINO/$NOME.novo" "$DESTINO/$NOME"
 rm -rf "$DESTINO/$NOME.anterior"
 
-VERSAO="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$DESTINO/$NOME/Contents/Info.plist" 2>/dev/null || echo "?")"
+VERSAO="$(versao_de "$DESTINO/$NOME")"
+case "$ANTES" in
+    "") FEITO="NeuroLaudo $VERSAO instalado.";;
+    "$VERSAO") FEITO="NeuroLaudo $VERSAO instalado de novo: você já tinha esta versão, a mais nova.";;
+    *) FEITO="NeuroLaudo atualizado: era o $ANTES, agora é o $VERSAO.";;
+esac
 if [[ -n "$INSTALADA" ]]; then
-    echo "NeuroLaudo $VERSAO instalado. Abra o IsiX DICOM Viewer."
+    echo "$FEITO Abra o IsiX DICOM Viewer."
 else
-    echo "NeuroLaudo $VERSAO instalado. Agora ponha o IsiX na pasta Aplicativos (guia, Passo 1) e abra-o."
+    echo "$FEITO Agora ponha o IsiX na pasta Aplicativos (guia, Passo 1) e abra-o."
 fi
 echo "Para conferir: menu Plug-ins > Gerenciador de plug-ins deve listar o NeuroLaudo. Ajuda: Plug-ins > Outros > NeuroLaudo: ajuda."

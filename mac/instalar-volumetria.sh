@@ -9,7 +9,7 @@
 #   - a rede WMH-SynthSeg do FreeSurfer 8.2.0 (lesões de substância branca no FLAIR), com o
 #     PyTorch 2.5.1 e os pesos treinados, também conferidos por soma SHA-256;
 #   - o motor do NeuroLaudo.
-# Ocupa cerca de 3,5 GB. Para remover, apague a pasta mostrada no fim.
+# Ocupa cerca de 2,5 GB. Para remover, apague a pasta mostrada no fim.
 #
 # Uso:  bash <(curl -fsSL https://raw.githubusercontent.com/mateusbarbqueiroz-max/neurolaudo/main/mac/instalar-volumetria.sh)
 #

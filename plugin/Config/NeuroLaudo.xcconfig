@@ -7,6 +7,7 @@
 // script refuses to replace a bundle that has another one.
 PRODUCT_NAME = NeuroLaudo
 PRODUCT_BUNDLE_IDENTIFIER = app.neurolaudo.isixplugin
+// Nas compilações publicadas, plugin.yml troca estes dois valores: a data do envio (2027.1.1) e o número da compilação.
 MARKETING_VERSION = 0.1.0
 CURRENT_PROJECT_VERSION = 1
 

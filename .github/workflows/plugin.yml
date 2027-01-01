@@ -37,6 +37,24 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # A versão que o usuário vê (no instalador, no gerenciador de plug-ins do IsiX e na ajuda) é a data do envio, em Brasília.
+      - name: Versão com a data
+        run: |
+          python3 - <<'EOF'
+          import os, re, subprocess
+          from datetime import datetime, timedelta, timezone
+          envio = int(subprocess.check_output(["git", "log", "-1", "--format=%ct"]))
+          dia = datetime.fromtimestamp(envio, timezone(timedelta(hours=-3)))
+          arquivo = "plugin/Config/NeuroLaudo.xcconfig"
+          texto = open(arquivo, encoding="utf-8").read()
+          for nome, valor in (("MARKETING_VERSION", f"{dia.year}.{dia.month}.{dia.day}"),
+                              ("CURRENT_PROJECT_VERSION", os.environ["GITHUB_RUN_NUMBER"])):
+              texto, trocas = re.subn(rf"(?m)^{nome} *=.*$", f"{nome} = {valor}", texto)
+              assert trocas == 1, nome
+              print(nome, valor)
+          open(arquivo, "w", encoding="utf-8").write(texto)
+          EOF
+
       - name: Compilar (arm64 e x86_64)
         working-directory: plugin
         run: |

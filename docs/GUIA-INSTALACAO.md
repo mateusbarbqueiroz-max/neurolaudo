@@ -2,6 +2,14 @@
 
 Tempo: cerca de 20 minutos. Nada aqui altera ou apaga o OsiriX MD.
 
+**Em resumo**, para o dia da instalação:
+
+1. Instale o IsiX, abra e responda às perguntas dele (Passo 1).
+2. Feche o IsiX e copie para ele os servidores do OsiriX, com um comando (Passo 2). Se o OsiriX não está neste Mac, cadastre à mão.
+3. Em **Ajustes… > Receptor DICOM**, ligue os links e o alerta (Passo 3) e passe o botão do PACS para o IsiX (Passo 4).
+4. Feche o IsiX e instale o NeuroLaudo, com um comando (Passo 7).
+5. Feche o OsiriX MD, clique no botão do PACS em um exame (Passos 5 e 6) e deixe `docs/atalhos.pdf` impresso ao lado.
+
 O que eu conferi no código-fonte do IsiX: ele se registra para os links
 `osirix://` e aceita todos os comandos de link do OsiriX, inclusive o de baixar
 exames (`DownloadURL`).
@@ -168,6 +176,9 @@ Com o IsiX fechado, cole no Terminal (o mesmo comando atualiza uma instalação 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/mateusbarbqueiroz-max/neurolaudo/main/mac/instalar.sh)
 ```
+
+No fim ele diz a versão: é a data em que foi publicada (2027.1.1 é a de 1º de janeiro de 2027). Em uma atualização, diz também qual
+era a antiga. A mesma data aparece no gerenciador de plug-ins do IsiX e no alto da ajuda do NeuroLaudo.
 
 Abra o IsiX. Em **Plug-ins > Gerenciador de plug-ins...** deve aparecer o NeuroLaudo. Os comandos
 ficam em quatro submenus de **Plug-ins**: **Filtros de imagem** (janelas de TC, volumetria, lesões),
@@ -435,9 +446,9 @@ estão em `docs/VOLUMETRIA.md`.
 **Só em Mac com chip Apple.** Em Mac com chip Intel, o motor (volumetria e lesões no
 FLAIR) não instala; as medidas, o ASPECTS e o texto para o laudo não dependem dele.
 
-**Instalar o motor (uma vez).** É um programa à parte, de cerca de 3,5 GB (com a
-medida das lesões no FLAIR, abaixo), que fica em uma pasta só e não exige Xcode. Cole no Terminal e aguarde alguns
-minutos:
+**Instalar o motor (uma vez).** É um programa à parte, de cerca de 2,5 GB (com a
+medida das lesões no FLAIR, abaixo), que fica em uma pasta só e não exige Xcode. Cole no Terminal e aguarde (em um Mac limpo, com
+internet rápida, levou 2 minutos; o IsiX pode ficar aberto):
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/mateusbarbqueiroz-max/neurolaudo/main/mac/instalar-volumetria.sh)
