@@ -103,7 +103,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     e com aviso acima de 86: a amostra de referência termina ali. A idade é comparada com uma casa decimal.
     `data/repeticao.json`: limite de repetição medido por `volumetria.yml -f onde=repeticao`.
   - `tests/fakes/`: segmentador de mentira no lugar do SynthSeg.
-  - `scripts/`: fantomas (`make_phantom.py`, `--rm`, `--t1`), validação e diagnóstico da volumetria.
+  - `scripts/`: fantomas (`make_phantom.py`, `--rm`, `--t1`; `to_jpeg2000.py` os comprime), validação e diagnóstico da volumetria.
 - `mac/`: scripts para o Mac do usuário (`instalar.sh`, `botao-pacs.sh`, `instalar-volumetria.sh`, `conferir-pacs.sh`: compara os
   servidores do OsiriX e do IsiX e testa a ligação; com `copiar`, leva os do OsiriX para o IsiX, e `desfazer` volta; a saída tem endereços
   do hospital e nunca entra no repositório).

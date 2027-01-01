@@ -11,6 +11,7 @@ struct PixelData {
     private var high: Int?
     private var isSigned = false
     private var isGrey = true
+    private var isCT = false
     private var element: DicomReader.Element?
 
     /// Se já se chegou à imagem: ela é o último campo que interessa.
@@ -19,6 +20,7 @@ struct PixelData {
     /// Guarda um campo, se é sobre os pontos.
     mutating func store(_ element: DicomReader.Element, from reader: DicomReader) {
         switch element.tag {
+        case 0x0008_0060: isCT = reader.text(element).hasPrefix("CT")
         case 0x0028_0002: samples = reader.u16(element.value.lowerBound) ?? 0
         case 0x0028_0004: isGrey = reader.text(element).hasPrefix("MONOCHROME")
         case 0x0028_0100: allocated = reader.u16(element.value.lowerBound) ?? 0
@@ -47,6 +49,9 @@ struct PixelData {
             guard let pieces = reader.fragments(of: element)?.dropFirst(), !pieces.isEmpty,
                   let frame = frame(pieces.count == 1 ? reader.bytes[pieces[1]] : pieces.reduce(into: []) { $0 += reader.bytes[$1] }, reader.syntax, jpeg2000),
                   (frame.rows, frame.columns) == (rows, columns), frame.bits <= allocated else { return nil }
+            // Na TC, 256 tons em 16 bits são degraus de 256 HU: sobra o osso, e colunas de pacientes diferentes podem parecer a mesma (3 em
+            // 272 pares de exames públicos; com a imagem inteira, 1). Até 128 HU, e na RM com qualquer número de tons, não muda nada.
+            if isCT, JPEG2000.syntaxes.contains(reader.syntax), Float(1 << max(frame.bits - 8, 0)) * abs(scale) > 128 { return nil }
             // Menos bits do que o cabeçalho diz: só dá para saber o que são se nenhum chega ao que seria o sinal.
             if frame.bits < used, frame.isSigned != isSigned, frame.values.contains(where: { $0 < 0 || $0 >> Int32(frame.bits - 1) != 0 }) { return nil }
             return frame.values.withUnsafeBufferPointer { values in points(count, min(used, frame.bits), scale, base) { values[$0] } }

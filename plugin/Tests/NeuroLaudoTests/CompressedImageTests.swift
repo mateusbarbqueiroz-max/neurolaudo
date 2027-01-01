@@ -77,6 +77,19 @@ final class CompressedImageTests: XCTestCase {
         for cut in 1..<760 { XCTAssertNil(PlacedSlice(file: Array(whole.dropLast(cut)), jpeg2000: { _ in nil })) }
     }
 
+    /// Na TC, 256 tons em 16 bits são degraus de 256 HU: sobra o osso, e colunas de pacientes diferentes podem parecer a mesma.
+    func testCoarseCTIsRefused() throws {
+        func deep(_ text: String) throws -> [UInt8] {
+            var bytes = file(text)
+            let start = try XCTUnwrap(bytes.indices.first { bytes[$0...].starts(with: [0xff, 0x4f, 0xff, 0x51]) })
+            bytes[start + 42] |= 0x0f
+            return bytes
+        }
+        let reader = macOS(ramp, lost: 8, lowest: 0)
+        XCTAssertNil(PlacedSlice(file: try deep(j2kSigned), jpeg2000: reader))
+        XCTAssertNotNil(PlacedSlice(file: try deep(j2kUnsigned), jpeg2000: reader), "na RM, poucos tons bastam")
+    }
+
     /// Os bytes que o macOS recebe são os da imagem, sem o resto do arquivo.
     func testTheReaderGetsOnlyTheImage() {
         let seen = Seen()

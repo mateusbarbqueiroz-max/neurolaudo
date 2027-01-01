@@ -177,8 +177,8 @@ Limites que ficaram:
 - O IsiX pede as imagens ao PACS sem compressão. Se vierem comprimidas mesmo assim, o NeuroLaudo lê as que estão em JPEG sem perda, a
   forma mais comum (1.234 arquivos feitos por dois programas independentes, todos iguais ponto a ponto), e em JPEG 2000, com o leitor
   do macOS. Ele reduz a imagem a 256 tons, o que basta: nos 78 pares de coluna, 44 certos em vez de 45, com até 0,1 mm de diferença, e
-  nenhum falso em 465 pares de pacientes diferentes (conferido também dentro do IsiX, com um exame de teste). Em JPEG-LS, não: o nível
-  sai sempre "aproximado" (em 40 pares reais, até 12 mm fora em 33, no máximo 23 mm).
+  nenhum falso em 465 pares de pacientes diferentes (conferido também dentro do IsiX, com um exame de teste). Em JPEG-LS, e na TC de
+  16 bits em JPEG 2000, não: o nível sai sempre "aproximado" (em 40 pares reais, até 12 mm fora em 33, no máximo 23 mm).
 - Se os dois blocos finos foram feitos em alturas diferentes (um nas órbitas e outro nos ouvidos), o nível pode sair até 2 cm fora,
   quase sempre com o aviso "aproximado" (em 172 pares assim, 12 saíram como "no mesmo nível", e 5 deles estavam mais de 8 mm fora): role
   e use **Sincronizar**. Sela e mastoides usam a mesma conta, mas não achei pares públicos para medir.

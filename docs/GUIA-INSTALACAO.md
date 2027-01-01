@@ -322,10 +322,11 @@ O exame anterior fica enquanto o atual do mesmo paciente for recente. Sai só a 
 hospital não muda. Para guardar um caso, arraste o exame da lista para o álbum **Casos interessantes**: o que está em um álbum
 não é apagado, nem o que foi bloqueado na coluna **Bloquear** da lista.
 
-Quando apaga, o IsiX avisa, no máximo uma vez por hora, e esse aviso não tem como ser desligado: clique em **OK**. Um exame que
-chega com ele na tela abre depois do **OK**; até lá, o NeuroLaudo escreve na parte de baixo da tela que o exame está esperando. Se
-incomodar, desfaça os itens 1 e 2: o IsiX só apagará, e só avisará, com o disco quase cheio. Para ver antes o que sairia, sem apagar
-nada: **Arquivo > Arquivos e manutenção > Visualizar limpeza automática…**.
+Quando apaga, o IsiX avisa, no máximo uma vez por hora, e esse aviso não tem como ser desligado: clique em **OK**. Em um plantão cheio,
+conte com um por hora a partir da terceira semana. Um exame que chega com ele na tela abre depois do **OK**; até lá, o NeuroLaudo
+escreve na parte de baixo da tela que o exame está esperando. Se incomodar, desfaça os itens 1 e 2: o IsiX só apagará, e só avisará,
+com o disco quase cheio. Para ver antes o que sairia, sem apagar nada: **Arquivo > Arquivos e manutenção > Visualizar limpeza
+automática…**.
 
 Dois cuidados do macOS com esses exames, em **Ajustes do Sistema**:
 
