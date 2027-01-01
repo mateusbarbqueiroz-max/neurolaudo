@@ -1,7 +1,6 @@
 """Página do relatório das lesões no FLAIR (A4 em pé): o número, a referência, a comparação e oito cortes axiais."""
 from __future__ import annotations
 
-import textwrap
 from typing import Mapping, Sequence
 
 import nibabel as nib
@@ -11,7 +10,7 @@ from matplotlib import patheffects
 from neurolaudo.volumetry import history
 from neurolaudo.volumetry.overlay import _display, to_gray
 from neurolaudo.volumetry.report import (ALERT, DISCLAIMER, INK, INK_SECONDARY, SURFACE, ReportHeader, br,
-                                         draw_page_title, plt)
+                                         draw_page_title, plt, wrap, write_line)
 
 RED = np.array([230.0, 30.0, 30.0], dtype=np.float32)
 ALPHA = 0.65
@@ -34,7 +33,7 @@ def axial_slices(mask: np.ndarray, gray: np.ndarray, count: int = 8) -> list[int
 
 
 def _wrap(text: str, width: int = 105) -> str:
-    return "\n".join(textwrap.wrap(text, width))
+    return "\n".join(wrap(text, width))
 
 
 def build_figure(image, mask: np.ndarray, lesions_ml: float, foci: int, header: ReportHeader,
@@ -42,17 +41,15 @@ def build_figure(image, mask: np.ndarray, lesions_ml: float, foci: int, header: 
     fig = plt.figure(figsize=(8.27, 11.69), facecolor=SURFACE)
     left, right = 0.08, 0.92
     draw_page_title(fig, "Lesões de substância branca no FLAIR", left, right)
-    who = " · ".join(x for x in [header.patient_name, f"ID {header.patient_id}" if header.patient_id else "",
-                                 f"exame de {history.date_text(header.exam_date)}" if header.exam_date else "",
-                                 header.series] if x)
-    if who:
-        fig.text(left, 0.925, who, fontsize=9.5, color=INK, va="top")
+    write_line(fig, left, 0.925, [header.patient_name, f"ID {header.patient_id}" if header.patient_id else ""], right, 9.5, INK)
+    write_line(fig, left, 0.907, [f"Exame de {history.date_text(header.exam_date)}" if header.exam_date else "",
+                                  f"série {header.series}" if header.series else ""], right, 8.5, INK_SECONDARY, shorten=header.series or "")
 
-    fig.text(left, 0.895, f"{br(lesions_ml)} mL", fontsize=26, fontweight="bold", color=INK, va="top")
-    fig.text(left, 0.852, f"volume total das lesões, em {foci} foco(s) separado(s)  ·  WMH-SynthSeg (FreeSurfer 8.2), sinal mínimo de 1,3",
+    fig.text(left, 0.881, f"{br(lesions_ml)} mL", fontsize=26, fontweight="bold", color=INK, va="top")
+    fig.text(left, 0.845, f"volume total das lesões, em {foci} foco(s) separado(s)  ·  WMH-SynthSeg (FreeSurfer 8.2), sinal mínimo de 1,3",
              fontsize=9, color=INK_SECONDARY, va="top")
 
-    y = 0.82
+    y = 0.813
     blocks = [("Acurácia", accuracy), ("Referência", healthy),
               ("Repetição do exame", f"Só por repetir o exame, o volume pode mudar até {same[1]:.0%} no mesmo aparelho "
                                      f"(ou {br(same[0])} mL, se for mais) e até {different[1]:.0%} entre aparelhos (ou "

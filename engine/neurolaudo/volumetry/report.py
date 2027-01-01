@@ -8,6 +8,7 @@ Uso em pesquisa. Não validado para diagnóstico.
 """
 from __future__ import annotations
 
+import re
 import textwrap
 from dataclasses import dataclass
 
@@ -185,6 +186,33 @@ def draw_page_title(fig, title: str, left: float = 0.08, right: float = 0.92) ->
     fig.text(left, 0.955, title, fontsize=16, fontweight="bold", color=INK, va="top")
 
 
+def wrap(text: str, width: int) -> list[str]:
+    """Quebra em linhas sem separar o número da unidade dele ("80 %", "0,5 mL")."""
+    return textwrap.wrap(re.sub(r"(?<=\d) (?=%|mL|cm|mm)", "\u00a0", text), width)
+
+
+def write_line(fig, x: float, y: float, parts, right: float, size: float, color: str, shorten: str = "", smallest: float = 6.5):
+    """Uma linha de `parts` que não passa da margem `right`.
+
+    Se não couber, a letra diminui, até `smallest`; se ainda assim não couber, `shorten` (o nome da série, que está dentro
+    de uma das partes) termina em reticências. O nome e o número do paciente nunca são cortados.
+    """
+    parts = [part for part in parts if part]
+    text = fig.text(x, y, " · ".join(parts), fontsize=size, color=color, va="top")
+    renderer = fig.canvas.get_renderer()
+
+    def over() -> float:
+        return text.get_window_extent(renderer).width / (fig.bbox.width * (right - x))
+
+    if over() > 1:
+        text.set_fontsize(max(smallest, 0.99 * size / over()))
+    for length in range(len(shorten) - 1, 7, -1):
+        if over() <= 1:
+            break
+        text.set_text(" · ".join(part.replace(shorten, shorten[:length].rstrip(" _-") + "…") for part in parts))
+    return text
+
+
 def build_figure(assessment: Assessment, header: ReportHeader, notes=(), footnotes=()):
     """Monta a página do relatório (A4 em pé).
 
@@ -196,13 +224,12 @@ def build_figure(assessment: Assessment, header: ReportHeader, notes=(), footnot
 
     draw_page_title(fig, "Volumetria cerebral", left, right)
     age = "idade não informada" if assessment.age is None else f"{br(assessment.age, 0)} anos"
-    who = " · ".join(x for x in [header.patient_name, f"ID {header.patient_id}" if header.patient_id else "",
-                                 age, f"sexo {_sex_text(assessment.model_key)}"] if x)
-    exam = " · ".join(x for x in [f"Exame de {_date_text(header.exam_date)}" if header.exam_date else "",
+    write_line(fig, left, 0.925, [header.patient_name, f"ID {header.patient_id}" if header.patient_id else "",
+                                  age, f"sexo {_sex_text(assessment.model_key)}"], right, 9.5, INK)
+    write_line(fig, left, 0.906, [f"Exame de {_date_text(header.exam_date)}" if header.exam_date else "",
                                   f"série {header.series}" if header.series else "",
-                                  f"volume intracraniano total (VIC) {br(assessment.icv_mm3 / 1000.0, 0)} mL"] if x)
-    fig.text(left, 0.925, who, fontsize=9.5, color=INK, va="top")
-    fig.text(left, 0.906, exam, fontsize=8.5, color=INK_SECONDARY, va="top")
+                                  f"volume intracraniano total (VIC) {br(assessment.icv_mm3 / 1000.0, 0)} mL"],
+               right, 8.5, INK_SECONDARY, shorten=header.series or "")
 
     table_ax = fig.add_axes([left, 0.615, right - left, 0.265])
     _draw_table(table_ax, assessment)
@@ -220,7 +247,7 @@ def build_figure(assessment: Assessment, header: ReportHeader, notes=(), footnot
     # o que não couber fica só na lista de avisos da tela do NeuroLaudo (resultado.json).
     warnings = list(assessment.warnings) + list(notes)
     for index, warning in enumerate(warnings):
-        pieces = textwrap.wrap(warning, 112)
+        pieces = wrap(warning, 112)
         if cursor - 0.0145 * (len(pieces) + 1) < WARNINGS_FLOOR:
             fig.text(left, cursor, "!", fontsize=8, color=ALERT, va="top", fontweight="bold")
             fig.text(left + 0.012, cursor, f"Mais {len(warnings) - index} aviso(s): veja a lista completa na tela do NeuroLaudo.",
@@ -262,7 +289,7 @@ def build_figure(assessment: Assessment, header: ReportHeader, notes=(), footnot
     lines += list(footnotes)
     y = 0.165
     for line in lines:
-        for piece in textwrap.wrap(line, 118):
+        for piece in wrap(line, 118):
             fig.text(left, y, piece, fontsize=7.5, color=INK_SECONDARY, va="top")
             y -= 0.015
         y -= 0.004

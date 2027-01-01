@@ -6,7 +6,6 @@ do paciente.
 """
 from __future__ import annotations
 
-import textwrap
 from typing import Mapping, Sequence
 
 import numpy as np
@@ -18,7 +17,7 @@ from neurolaudo.volumetry import history
 from neurolaudo.volumetry.norms import Norms
 from neurolaudo.volumetry.report import (ALERT, AXIS, BAND_NARROW, BAND_WIDE, DISCLAIMER, GRID, INK, INK_MUTED,
                                          INK_SECONDARY, MEDIAN, SHORT_TITLES, SURFACE, WARNINGS_FLOOR, _CommaFormatter,
-                                         br, draw_page_title, plt)
+                                         br, draw_page_title, plt, wrap, write_line)
 
 MARK_TEXT = {"redução": "▼ redução", "aumento": "▲ aumento"}
 
@@ -27,8 +26,8 @@ def _draw_table(ax, rows: Sequence[Mapping]) -> None:
     ax.set_axis_off()
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
-    columns = [("Estrutura", 0.0, "left"), ("Anterior (mL)", 0.43, "right"), ("Atual (mL)", 0.55, "right"),
-               ("Variação", 0.66, "right"), ("Por ano", 0.76, "right"), ("Repetição", 0.875, "right"), ("", 0.895, "left")]
+    columns = [("Estrutura", 0.0, "left"), ("Anterior (mL)", 0.42, "right"), ("Atual (mL)", 0.54, "right"),
+               ("Variação", 0.65, "right"), ("Por ano", 0.75, "right"), ("Repetição", 0.86, "right")]
     step = 1.0 / (len(rows) + 1)
     y = 1.0 - step / 2
     for title, x, align in columns:
@@ -39,14 +38,14 @@ def _draw_table(ax, rows: Sequence[Mapping]) -> None:
         weight = "bold" if row["marca"] else "normal"
         rate = "–" if row["por_ano_pct"] is None else f"{history.signed(row['por_ano_pct'])} %"
         limit = "–" if row["limite_pct"] is None else f"±{br(row['limite_pct'])} %"
-        cells = [(row["nome"], 0.0, "left"), (br(row["anterior_ml"], 2 if row["anterior_ml"] < 100 else 0), 0.43, "right"),
-                 (br(row["atual_ml"], 2 if row["atual_ml"] < 100 else 0), 0.55, "right"),
-                 (f"{history.signed(row['variacao_pct'])} %", 0.66, "right"), (rate, 0.76, "right"), (limit, 0.875, "right")]
+        cells = [(row["nome"], 0.0, "left"), (br(row["anterior_ml"], 2 if row["anterior_ml"] < 100 else 0), 0.42, "right"),
+                 (br(row["atual_ml"], 2 if row["atual_ml"] < 100 else 0), 0.54, "right"),
+                 (f"{history.signed(row['variacao_pct'])} %", 0.65, "right"), (rate, 0.75, "right"), (limit, 0.86, "right")]
         for text, x, align in cells:
             ax.text(x, y, text, ha=align, va="center", fontsize=8.5, color=INK, fontweight=weight)
         if row["marca"]:
-            ax.plot([0.9], [y], marker="s", markersize=5, color=ALERT, clip_on=False)
-            ax.text(0.915, y, MARK_TEXT[row["marca"]], ha="left", va="center", fontsize=8, color=INK, fontweight="bold")
+            ax.plot([0.883], [y], marker="s", markersize=5, color=ALERT, clip_on=False)
+            ax.text(0.898, y, MARK_TEXT[row["marca"]], ha="left", va="center", fontsize=8, color=INK, fontweight="bold")
         ax.plot([0, 1], [1.0 - step * (i + 1)] * 2, color=GRID, linewidth=0.5)
 
 
@@ -96,12 +95,10 @@ def build_comparison_figure(norms: Norms, comparison: Mapping, records: Sequence
     draw_page_title(fig, "Volumetria: comparação com o exame anterior", left, right)
     prior = comparison["anterior"]
     scenario = history.SCENARIO_TEXT[comparison["cenario"]]
-    fig.text(left, 0.925, who, fontsize=9.5, color=INK, va="top")
-    fig.text(left, 0.906, " · ".join(x for x in [f"Exame anterior de {history.date_text(prior['data'])}",
-                                                 f"série {prior['serie']}" if prior["serie"] else "",
-                                                 f"intervalo de {comparison['intervalo']}",
-                                                 f"repetição: {scenario}"] if x),
-             fontsize=8.5, color=INK_SECONDARY, va="top")
+    write_line(fig, left, 0.925, [who], right, 9.5, INK)
+    write_line(fig, left, 0.906, [f"Exame anterior de {history.date_text(prior['data'])}", f"série {prior['serie']}" if prior["serie"] else "",
+                                  f"intervalo de {comparison['intervalo']}", f"repetição: {scenario}"],
+               right, 8.5, INK_SECONDARY, shorten=prior["serie"] or "")
 
     rows = comparison["estruturas"]
     _draw_table(fig.add_axes([left, 0.615, right - left, 0.265]), rows)
@@ -109,7 +106,7 @@ def build_comparison_figure(norms: Norms, comparison: Mapping, records: Sequence
     cursor = 0.598
     notes = list(comparison["avisos"])
     for index, note in enumerate(notes):
-        pieces = textwrap.wrap(note, 112)
+        pieces = wrap(note, 112)
         if cursor - 0.0145 * (len(pieces) + 1) < WARNINGS_FLOOR:
             fig.text(left, cursor, "!", fontsize=8, color=ALERT, va="top", fontweight="bold")
             fig.text(left + 0.012, cursor, f"Mais {len(notes) - index} aviso(s): veja a lista completa na tela do NeuroLaudo.",
@@ -163,7 +160,7 @@ def build_comparison_figure(norms: Norms, comparison: Mapping, records: Sequence
     lines.append("Os gráficos mostram o volume ajustado de cada exame do paciente medido neste Mac, na idade de cada exame.")
     y = 0.19
     for line in lines:
-        for piece in textwrap.wrap(line, 118):
+        for piece in wrap(line, 118):
             fig.text(left, y, piece, fontsize=7.5, color=INK_SECONDARY, va="top")
             y -= 0.015
         y -= 0.004

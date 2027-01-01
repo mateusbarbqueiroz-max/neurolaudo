@@ -20,7 +20,7 @@ import numpy as np  # noqa: E402
 from matplotlib import patheffects  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
-from neurolaudo.volumetry.report import DISCLAIMER, INK, INK_SECONDARY, SURFACE, draw_page_title  # noqa: E402
+from neurolaudo.volumetry.report import DISCLAIMER, INK, INK_SECONDARY, SURFACE, draw_page_title, write_line  # noqa: E402
 
 # Rótulo do SynthSeg -> (R, G, B, opacidade). Rótulos fora da tabela ficam sem cor.
 LABEL_STYLE: dict[int, tuple[int, int, int, float]] = {
@@ -160,7 +160,7 @@ def montage_figure(image, labels: np.ndarray, title_line: str = ""):
     left, right = 0.08, 0.92
     draw_page_title(fig, "Conferência da segmentação", left, right)
     if title_line:
-        fig.text(left, 0.925, title_line, fontsize=9.5, color=INK, va="top")
+        write_line(fig, left, 0.925, [title_line], right, 9.5, INK)
     fig.text(left, 0.906, "As cores mostram o que foi medido. Confira se cada estrutura está no lugar e do lado certo.",
              fontsize=8.5, color=INK_SECONDARY, va="top")
 
