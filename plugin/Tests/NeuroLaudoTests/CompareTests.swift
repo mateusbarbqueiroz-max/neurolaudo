@@ -215,8 +215,6 @@ final class CompareTests: XCTestCase {
     func testTheReferenceImageDoesNotTellThePlane() throws {
         try onMain { h in
         load(h)
-        let viewer = try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "h-dwi"))
-        try h.context.stubRun(NeuroLaudoPlugin.Command.protocolAuto, viewer: viewer)
         let corner = IsiXVector3(x: -90, y: -128, z: 128), across = IsiXVector3(x: 1, y: 0, z: 0), back = IsiXVector3(x: 0, y: 1, z: 0)
         @MainActor func plane(_ row: IsiXVector3, _ column: IsiXVector3) -> IsiXImageGeometry {
             IsiXImageGeometry(columns: 256, rows: 256, columnSpacing: 1, rowSpacing: 1, imagePosition: corner, rowDirection: row, columnDirection: column,
@@ -224,13 +222,78 @@ final class CompareTests: XCTestCase {
         }
         let sagittal = plane(back, IsiXVector3(x: 0, y: 0, z: -1)), axial = plane(across, back)
         let pixels = IsiXPixelData.float32(try IsiXPixelBuffer(width: 1, height: 1, samples: [0]))
-        // O axial abre no primeiro corte, que é onde o outro axial está, e não no meio.
+        h.context.stubDatabase.stubGeometries["h-dwi"] = axial
+        let viewer = try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "h-dwi"))
+        try h.context.stubRun(NeuroLaudoPlugin.Command.protocolAuto, viewer: viewer)
+        // O axial abre onde o outro axial está, e não no meio nem na imagem de referência, que é do plano do sagital já aberto.
         for (series, own, first, start) in [("h-t1-gd", sagittal, axial, 20), ("h-flair", axial, sagittal, 1)] {
             let window = h.addViewer(modality: "MR", study: "hoje", series: series, description: series)
             (window.stubGeometry, window.stubSlices) = (own, [(first, pixels)])
             try window.setCurrentSlice(0)
             h.context.stubEmit(.viewerOpened(window.id), kind: .viewerOpened)
             XCTAssertEqual(try window.currentPosition().slice, start, series)
+        }
+        }
+    }
+
+    /// Visto em uma cervical real: o IsiX abriu o exame pelo localizador, em uma imagem sagital longe do meio, e o T2 que tomou a janela
+    /// dele começou naquela altura, no corte 16 de 18. Onde o localizador estava não diz por onde a leitura começa.
+    func testTheSagittalThatTakesTheWindowOfTheLocalizerAlsoStartsAtTheMiddleSlice() throws {
+        // As séries carregam na hora, ou só depois que o exame já foi arrumado.
+        for isSlow in [false, true] {
+        try onMain { h in
+        load(h)
+        h.settings.set(true, forKey: AutoOpen.settingsKey)
+        let pixels = IsiXPixelData.float32(try IsiXPixelBuffer(width: 1, height: 1, samples: [0]))
+        func sagittal(_ count: Int) -> [(geometry: IsiXImageGeometry, pixels: IsiXPixelData)] {
+            (0..<count).map { slice in
+                (IsiXImageGeometry(columns: 256, rows: 256, columnSpacing: 1, rowSpacing: 1, imagePosition: IsiXVector3(x: Double(slice) * 5 - 42, y: -128, z: 128),
+                                   rowDirection: IsiXVector3(x: 0, y: 1, z: 0), columnDirection: IsiXVector3(x: 0, y: 0, z: -1), sliceThickness: 4,
+                                   sliceInterval: 5, sliceLocation: 0), pixels)
+            }
+        }
+        func series(_ uid: String, _ name: String, _ number: Int, _ count: Int) -> IsiXSeries {
+            IsiXSeries(stubUID: uid, studyUID: "coluna", description: name, modality: "MR", number: number, imageCount: count)
+        }
+        h.context.stubDatabase.stubStudies.append(IsiXStudy(stubUID: "coluna", patientID: "P7", studyDescription: "RM COLUNA CERVICAL",
+                                                            studyDate: Date(timeIntervalSince1970: 700 * 86_400), modalities: ["MR"]))
+        h.context.stubDatabase.stubSeries = [series("c-loc", "localizer", 1, 10), series("c-t2", "T2 SAG", 2, 18), series("c-t1", "T1 SAG", 3, 18),
+                                             series("c-ax", "Ax T2", 4, 40)]
+        // O localizador, com a imagem à mostra em x = 33 mm.
+        h.context.stubDatabase.stubSeriesSlices = ["c-loc": Array(sagittal(25).suffix(10)), "c-t2": sagittal(18), "c-t1": sagittal(18)]
+        h.desk.onSwap = { [weak h] place, series in
+            guard let h, let viewer = h.context.stubViewers.first(where: { $0.stubSeries.seriesInstanceUID == place.series }) else { return false }
+            viewer.stubSeries.sliceCount = series == "c-ax" ? 40 : 18
+            viewer.stubSlices = h.context.stubDatabase.stubSeriesSlices[series] ?? []
+            // O corte que o IsiX escolhe: o mais próximo da imagem do localizador.
+            try? viewer.setCurrentSlice(15)
+            guard isSlow else {
+                h.replace(viewer, series: series, study: place.study)
+                return true
+            }
+            viewer.stubSeries.seriesInstanceUID = series
+            h.context.stubDatabase.stubLoading = [viewer.id]
+            return true
+        }
+        // E as janelas novas abrem na altura da que já está na tela.
+        h.context.stubDatabase.stubFirstSlices = ["c-t1": 15]
+        _ = try h.context.stubDatabase.openViewer(forSeries: "c-loc")
+        let loading = h.context.stubDatabase.stubLoading ?? []
+        XCTAssertEqual(loading.count, isSlow ? 3 : 0)
+        h.context.stubDatabase.stubLoading = nil
+        for id in loading { h.context.stubEmit(.viewerOpened(id), kind: .viewerOpened) }
+        @MainActor func slice(_ uid: String) throws -> Int {
+            let shown = h.context.stubViewers.first { $0.stubSeries.seriesInstanceUID == uid }
+            return try XCTUnwrap(shown).currentPosition().slice
+        }
+        XCTAssertEqual(try slice("c-t2"), 9, "a janela do localizador")
+        XCTAssertEqual(try slice("c-t1"), 9, "uma janela nova, que o IsiX abre onde a outra está")
+        XCTAssertEqual(try slice("c-ax"), 0)
+        // Depois disso, o corte é o que o usuário escolheu.
+        let t2 = try XCTUnwrap(h.context.stubViewers.first { $0.stubSeries.seriesInstanceUID == "c-t2" })
+        try t2.setCurrentSlice(4)
+        try h.context.stubRun(NeuroLaudoPlugin.Command.protocolAuto, viewer: t2)
+        XCTAssertEqual(try slice("c-t2"), 4)
         }
         }
     }

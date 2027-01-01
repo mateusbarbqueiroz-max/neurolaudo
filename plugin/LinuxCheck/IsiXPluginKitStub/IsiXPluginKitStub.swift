@@ -967,6 +967,12 @@ public struct IsiXStudyQuery: Hashable, Sendable {
     public var stubUnopenable: Set<String> = []
     /// Só do stub: chamado antes de cada série aberta.
     public var stubWillOpen: ((String) -> Void)?
+    /// Os cortes de uma série, quando importa onde está cada um.
+    public var stubSeriesSlices: [String: [(geometry: IsiXImageGeometry, pixels: IsiXPixelData)]] = [:]
+    /// O corte em que uma série abre, quando não é o primeiro.
+    public var stubFirstSlices: [String: Int] = [:]
+    /// As janelas de que o IsiX ainda não avisou: ele só avisa quando a série termina de carregar. `nil`: avisa na hora.
+    public var stubLoading: [IsiXViewerID]?
     /// Só do stub: a geometria das janelas que uma série abre.
     public var stubGeometries: [String: IsiXImageGeometry] = [:]
     /// Os pedidos feitos a `writeDerivedSeries`, com os arquivos devolvidos.
@@ -1059,7 +1065,9 @@ public struct IsiXStudyQuery: Hashable, Sendable {
                                                               modality: series.modality),
                                 geometry: geometry)
         stubContext?.stubViewers.append(viewer)
-        stubContext?.stubEmit(.viewerOpened(viewer.id), kind: .viewerOpened)
+        viewer.stubSlices = stubSeriesSlices[seriesInstanceUID] ?? []
+        if let slice = stubFirstSlices[seriesInstanceUID] { try viewer.setCurrentSlice(slice) }
+        if stubLoading != nil { stubLoading?.append(viewer.id) } else { stubContext?.stubEmit(.viewerOpened(viewer.id), kind: .viewerOpened) }
         return viewer
     }
 }

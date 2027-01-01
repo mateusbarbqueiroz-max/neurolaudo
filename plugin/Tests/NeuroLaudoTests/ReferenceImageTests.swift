@@ -51,6 +51,13 @@ final class ReferenceImageTests: XCTestCase {
         XCTAssertEqual(Self.straight(reference: true).direction, Vec3(x: 0, y: 0, z: 1))
     }
 
+    /// Com um sagital na linha média, um axial reformatado abria na imagem de referência dele, que passa pelo mesmo lugar.
+    func testTheReferenceIsNotThePlaceOfASagittalSlice() {
+        let axial = Self.straight(reference: true)
+        XCTAssertNil(axial.slice(through: Vec3(x: 2, y: 0, z: 0), like: Vec3(x: 1, y: 0, z: 0)))
+        XCTAssertEqual(axial.slice(through: Vec3(x: 0, y: 0, z: -90), like: Vec3(x: 0, y: 0, z: 1)), 2)
+    }
+
     /// Um localizador em três planos e um MIP que gira não têm uma pilha: nada fica de fora.
     func testSeriesInManyPlanesKeepAllImages() {
         let axes = [Vec3(x: 1, y: 0, z: 0), Vec3(x: 0, y: 1, z: 0), Vec3(x: 0, y: 0, z: 1)], localizer = axes.flatMap { [$0, $0, $0] }

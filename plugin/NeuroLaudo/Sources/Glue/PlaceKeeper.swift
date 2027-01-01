@@ -55,8 +55,8 @@ extension SlicePlanes {
         var before: Spot?
         /// Cresce a cada mudança de corte: a maior é a da janela em que se mexeu por último.
         var turn: Int
-        /// As imagens não formam uma pilha de cortes (`isScattered`): nenhuma diz onde se lia.
-        var isScattered = false
+        /// Não diz onde se lia: as imagens não formam uma pilha de cortes (`isScattered`), ou é o localizador, que dá a janela a outra série.
+        var isIgnored = false
     }
 
     /// Uma troca que passa disto não se completou: as outras janelas não ficam à espera dela.
@@ -103,8 +103,13 @@ extension SlicePlanes {
 
     private func register(_ viewer: IsiXViewer, _ place: SeriesPlace) {
         windows[viewer.id] = (try? viewer.currentPosition().slice).flatMap { slice in
-            Spot(viewer, slice).map { Window(place: place, slice: slice, spot: $0, turn: turn, isScattered: Self.isScattered(viewer)) }
+            Spot(viewer, slice).map { Window(place: place, slice: slice, spot: $0, turn: turn, isIgnored: Self.isScattered(viewer)) }
         }
+    }
+
+    /// Esta série vai dar a janela dela à primeira do exame, porque ninguém a lia.
+    func ignore(_ place: SeriesPlace) {
+        for (id, window) in windows where window.place == place { windows[id]?.isIgnored = true }
     }
 
     /// A radiografia digital da TC, um MIP que gira em torno de um ponto ou um localizador em três planos. Os blocos de uma lombar diferem
@@ -143,20 +148,23 @@ extension SlicePlanes {
     func opened(_ viewer: IsiXViewer, _ new: SeriesPlace, isPlaced: Bool = false) -> Bool {
         let old = windows.removeValue(forKey: viewer.id)
         changing[viewer.id] = nil
-        let others = windows.filter { $0.value.place.study == new.study && !$0.value.isScattered }.sorted { $0.value.turn > $1.value.turn }.map { id, window in
+        let others = windows.filter { $0.value.place.study == new.study && !$0.value.isIgnored }.sorted { $0.value.turn > $1.value.turn }.map { id, window in
             Mark(series: window.place.series, spot: (changing[id] == nil ? nil : window.before) ?? window.spot)
         }
         register(viewer, new)
         defer { refresh() }
         guard old?.place != new else { return false }
         if let old { remember(old.before ?? old.spot, of: old) }
-        guard !isPlaced, let here = windows[viewer.id], !here.isScattered else { return false }
+        guard !isPlaced, let here = windows[viewer.id], !here.isIgnored else { return false }
 
         var wanted = others + (trail[new.study] ?? [])
-        if let old, old.place.study == new.study, !old.isScattered { wanted.insert(Mark(series: old.place.series, spot: old.before ?? old.spot), at: 0) }
+        if let old, old.place.study == new.study, !old.isIgnored { wanted.insert(Mark(series: old.place.series, spot: old.before ?? old.spot), at: 0) }
         var planes: SlicePlanes?
+        // A imagem de referência das reformatações da GE, que vem primeiro, é de outro plano que o da série: não é um lugar dela.
+        let middle = (try? viewer.series().sliceCount).flatMap { Spot(viewer, $0 / 2) }
+        let isReference = middle.map { SlicePlanes.tilt($0.normal, here.spot.normal) > SlicePlanes.sameWay } ?? false
         for mark in wanted where frame(mark.series) == frame(new.series) {
-            if !here.spot.shows(mark.spot) {
+            if isReference || !here.spot.shows(mark.spot) {
                 planes = planes ?? SlicePlanes(of: viewer)
                 guard let target = planes?.slice(through: mark.spot.center, like: mark.spot.normal) else { continue }
                 if target != here.slice, (try? viewer.setCurrentSlice(target)) != nil {
@@ -171,7 +179,7 @@ extension SlicePlanes {
     }
 
     private func remember(_ spot: Spot, of window: Window) {
-        guard !window.isScattered else { return }
+        guard !window.isIgnored else { return }
         let place = window.place
         trail[place.study] = [Mark(series: place.series, spot: spot)] + (trail[place.study] ?? []).filter { $0.series != place.series }.prefix(20)
     }
