@@ -177,6 +177,17 @@ def _same_person(a: Mapping, b: Mapping) -> bool:
     return True
 
 
+def is_earlier(other: Mapping, record: Mapping) -> bool:
+    return _date(other.get("data")) is not None and other["data"] < record["data"]
+
+
+def _has_volumes(record: Mapping) -> bool:
+    """Se o registro tem os números que a comparação usa."""
+    volumes = record.get("volumes_mm3")
+    return (isinstance(volumes, dict) and all(isinstance(v, (int, float)) for v in volumes.values())
+            and _number(record.get("icv_mm3")) is not None)
+
+
 def earlier_exams(folder: Path, record: Mapping) -> tuple[list[dict], list[str]]:
     """Exames anteriores do mesmo paciente, do mais antigo ao mais recente, e avisos sobre os deixados de fora."""
     found, mismatched = [], 0
@@ -184,7 +195,7 @@ def earlier_exams(folder: Path, record: Mapping) -> tuple[list[dict], list[str]]
         other = read_record(path)
         if other.get("paciente") != record["paciente"] or other.get("exame") == record["exame"]:
             continue
-        if not str(other.get("data", "")) < record["data"] or not isinstance(other.get("volumes_mm3"), dict):
+        if not is_earlier(other, record) or not _has_volumes(other):
             continue
         if not _same_person(other, record):
             mismatched += 1

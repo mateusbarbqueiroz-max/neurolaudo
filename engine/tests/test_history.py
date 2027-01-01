@@ -68,6 +68,19 @@ def test_damaged_records_are_skipped(tmp_path, damage):
         assert module.earlier_exams(folder, current) == ([], [])
 
 
+@pytest.mark.parametrize("damage", [{"icv_mm3": None}, {"data": None}, {"data": "sem data"}, {"lesoes_ml": "abc"},
+                                    {"volumes_mm3": {"hippocampus_left": "abc"}}])
+def test_records_without_what_the_comparison_needs_are_skipped(tmp_path, damage):
+    """Um valor estragado no exame antigo não pode impedir que os novos sejam medidos, guardados e comparados entre si."""
+    secret = history.load_secret(tmp_path)
+    current = dict(record(secret, exam="atual", date="20261110", age=71.7), lesoes_ml=3.0)
+    history.save(tmp_path, dict(record(secret, exam="antigo", date="20250310"), lesoes_ml=2.0) | damage)
+    module = lesion_pipeline if "lesoes_ml" in damage or "data" in damage else history
+    assert module.earlier_exams(tmp_path, current) == ([], [])
+    if "data" in damage:
+        assert history.earlier_exams(tmp_path, current) == ([], [])
+
+
 def test_damaged_age_does_not_lose_the_exam(tmp_path):
     secret = history.load_secret(tmp_path)
     history.save(tmp_path, dict(record(secret, exam="antigo", date="20250310"), idade="abc"))

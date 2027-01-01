@@ -180,7 +180,7 @@ def earlier_exams(folder: Path, record: Mapping) -> tuple[list[dict], list[str]]
         other = history.read_record(path)
         if other.get("paciente") != record["paciente"] or other.get("exame") == record["exame"]:
             continue
-        if not str(other.get("data", "")) < record["data"] or not isinstance(other.get("lesoes_ml"), (int, float)):
+        if not history.is_earlier(other, record) or not isinstance(other.get("lesoes_ml"), (int, float)):
             continue
         if other.get("metodo") != record["metodo"]:
             other_method += 1
