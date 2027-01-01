@@ -24,6 +24,10 @@ import CoreData
     private var settling: Task<Void, Never>?
     /// Onde as janelas estavam quando as imagens foram enquadradas.
     private var framed: [NSRect] = []
+    /// A janela que o último arranjo deixou ativa (`LeadWindow`) e os números das janelas dele.
+    private var lead: LeadWindow?
+    private weak var leading: NSWindow?
+    private var arranged: Set<Int> = []
     private var onTransfer: (@MainActor @Sendable (String) -> Void)?
 
     override init() {
@@ -32,26 +36,9 @@ import CoreData
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(appActivated(_:)),
                                                           name: NSWorkspace.didActivateApplicationNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(willQuit(_:)), name: NSApplication.willTerminateNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(provisorio(_:)), name: NSWindow.didBecomeKeyNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged(_:)),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
-    }
-
-    // PROVISORIO: quem torna ativa cada janela. Não publicar.
-    @objc private func provisorio(_ note: Notification) {
-        let window = note.object as? NSWindow
-        let stack = Thread.callStackSymbols.dropFirst(3).prefix(40).map { line in
-            line.split(separator: " ", omittingEmptySubsequences: true).dropFirst(1).filter { !$0.hasPrefix("0x") }.joined(separator: " ")
-        }
-        let text = "\n### \(Date().timeIntervalSince1970) \(window.map { String(describing: type(of: $0)) } ?? "?") «\(window?.title ?? "?")»\n" + stack.joined(separator: "\n") + "\n"
-        let file = URL(fileURLWithPath: "/tmp/chave.txt")
-        if let handle = try? FileHandle(forWritingTo: file) {
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: Data(text.utf8))
-            try? handle.close()
-        } else {
-            try? Data(text.utf8).write(to: file)
-        }
+        NotificationCenter.default.addObserver(self, selector: #selector(becameKey(_:)), name: NSWindow.didBecomeKeyNotification, object: nil)
     }
 
     @objc private func appActivated(_ note: Notification) {
@@ -263,8 +250,40 @@ import CoreData
         // Da última para a primeira: a que estava na frente continua na frente.
         for item in windows.reversed() { item.window.orderFront(nil) }
         first.window.makeKeyAndOrderFront(nil)
+        hold(first.window, among: windows)
         if !order.isEmpty { Self.line(up: windows, by: order, on: first.window.screen) }
         send("tileWindows:")
+    }
+
+    // MARK: janela ativa com dois monitores
+
+    /// Esta janela continua ativa depois do arranjo.
+    private func hold(_ window: NSWindow, among windows: [Shown]) {
+        leading = window
+        arranged = Set(windows.map(\.window.windowNumber))
+        lead = LeadWindow(since: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// A vez volta depois que os avisos atrasados do macOS passaram; antes, eles a tirariam de novo.
+    @objc private func becameKey(_ note: Notification) {
+        guard let window = note.object as? NSWindow, isStray(window) else { return }
+        Task { @MainActor [weak self, weak window] in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard let self, let window, self.isStray(window) else { return }
+            self.lead?.returns += 1
+            self.leading?.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    private func isStray(_ window: NSWindow) -> Bool {
+        guard let lead, let leading, leading.isVisible, window !== leading, arranged.contains(window.windowNumber),
+              window.screen !== leading.screen else { return false }
+        let now = ProcessInfo.processInfo.systemUptime, clicks: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let click = clicks.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .infinity
+        let shortcut = NSApp.currentEvent.flatMap { event in
+            event.type == .keyDown && event.modifierFlags.contains(.command) ? now - event.timestamp : nil
+        }
+        return lead.isStray(now: now, sinceClick: click, sinceShortcut: shortcut)
     }
 
     /// Enfileira as janelas na ordem pedida. O IsiX dá os lugares pela posição em que as encontra, e a cada série que abre
@@ -389,6 +408,7 @@ import CoreData
             return true
         }
         // Arruma já, no lugar da arrumação que o IsiX marcou ao fechar a janela do exame anterior.
+        if let front = windows.first { hold(front.window, among: windows) }
         send("tileWindows:")
         settle {
             // O IsiX muda o zoom quando a janela muda de tamanho, às vezes só ao desenhar, e o zoom do par passa para as outras
