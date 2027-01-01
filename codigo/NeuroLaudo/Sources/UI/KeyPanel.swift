@@ -25,7 +25,7 @@ final class KeyPanel: NSPanel {
         contentView?.layoutSubtreeIfNeeded()
         let size = contentView?.fittingSize ?? frame.size
         setContentSize(size)
-        if let area = NSScreen.main?.visibleFrame { setFrameOrigin(NSPoint(x: area.maxX - frame.width - 20, y: area.minY + 20)) }
+        if let area = AppKitDesk.noticeScreen?.visibleFrame { setFrameOrigin(NSPoint(x: area.maxX - frame.width - 20, y: area.minY + 20)) }
         setFrameAutosaveName(name)
         // A posição guardada traz também o tamanho de antes.
         let top = NSPoint(x: frame.minX, y: frame.maxY)

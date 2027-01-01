@@ -146,7 +146,9 @@ import AppKit
             self?.close()
             return true
         }
-        panel.center()
+        if let area = AppKitDesk.noticeScreen?.visibleFrame {
+            panel.setFrameOrigin(NSPoint(x: (area.midX - panel.frame.width / 2).rounded(), y: (area.midY - panel.frame.height / 2).rounded()))
+        }
     }
 
     /// Com outro programa na frente, aparece sem tirar o foco dele.

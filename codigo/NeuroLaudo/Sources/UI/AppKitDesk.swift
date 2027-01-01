@@ -28,6 +28,10 @@ import CoreData
     private var lead: LeadWindow?
     private weak var leading: NSWindow?
     private var arranged: Set<Int> = []
+    /// As janelas do IsiX que o laudo cobria quando o IsiX veio para a frente, com as imagens em outro monitor; `nil`: ele não está na frente.
+    private var report: ReportScreen?
+    private var cameForwardAt = 0.0
+    private var uncovering: Task<Void, Never>?
     private var onTransfer: (@MainActor @Sendable (String) -> Void)?
 
     override init() {
@@ -39,62 +43,11 @@ import CoreData
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged(_:)),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(becameKey(_:)), name: NSWindow.didBecomeKeyNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(ensaioAntes(_:)), name: NSApplication.willBecomeActiveNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(ensaioDepois(_:)), name: NSApplication.didBecomeActiveNotification, object: nil)
+        watchReport()
     }
 
     @objc private func appActivated(_ note: Notification) {
         if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { remember(app) }
-    }
-
-    // ENSAIO: só na mesa.
-    private static func janelas() -> [(numero: Int, nossa: Bool, lugar: CGRect)] {
-        let todas = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let eu = ProcessInfo.processInfo.processIdentifier
-        return todas.compactMap { w in
-            guard (w[kCGWindowLayer as String] as? Int) == 0, let n = w[kCGWindowNumber as String] as? Int, let pid = w[kCGWindowOwnerPID as String] as? Int32,
-                  let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else { return nil }
-            return (n, pid == eu, r)
-        }
-    }
-    private static var lista: NSWindow? { browser.flatMap { $0.value(forKey: "window") as? NSWindow } }
-    private var porCima: Int?
-    private func anota(_ quando: String) {
-        guard let lista = Self.lista else { return PluginLog.note("ensaio \(quando): sem lista") }
-        let todas = Self.janelas(), i = todas.firstIndex { $0.numero == lista.windowNumber } ?? -1
-        let cobre = i < 0 ? [] : todas[..<i].filter { !$0.nossa && $0.lugar.intersects(todas[i].lugar) }.map(\.numero)
-        PluginLog.note("ensaio \(quando): lista \(lista.windowNumber) no lugar \(i) de \(todas.count), nível \(lista.level.rawValue), por cima \(cobre), ativa \(NSApp.keyWindow === lista ? "lista" : Self.place(of: NSApp.keyWindow ?? lista) != nil ? "imagem" : "outra"), botões \(NSEvent.pressedMouseButtons), clique há \(Int(CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) * 1000)) ms")
-    }
-    @objc private func ensaioAntes(_ note: Notification) {
-        let modo = UserDefaults.standard.string(forKey: "NeuroLaudoEnsaio") ?? ""
-        anota("antes [\(modo)]")
-        porCima = nil
-        guard let lista = Self.lista else { return }
-        let todas = Self.janelas()
-        guard let i = todas.firstIndex(where: { $0.numero == lista.windowNumber }) else { return }
-        porCima = todas[..<i].last { !$0.nossa && $0.lugar.intersects(todas[i].lugar) }?.numero
-        guard let porCima else { return }
-        if modo == "nivel" { lista.level = NSWindow.Level(rawValue: -1) }
-        if modo == "antes" { lista.order(.below, relativeTo: porCima) }
-    }
-    @objc private func ensaioDepois(_ note: Notification) {
-        let modo = UserDefaults.standard.string(forKey: "NeuroLaudoEnsaio") ?? ""
-        anota("depois")
-        guard let porCima, let lista = Self.lista, NSApp.keyWindow !== lista else {
-            Self.lista?.level = .normal
-            return
-        }
-        if modo == "ordem" || modo == "antes" { lista.order(.below, relativeTo: porCima); anota("posta embaixo") }
-        Task { @MainActor [weak self] in
-            for ms in [50, 100, 200, 300] {
-                try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
-                self?.anota("+\(ms)")
-                if modo == "ordem" || modo == "antes", let lista = Self.lista { lista.order(.below, relativeTo: porCima) }
-            }
-            if modo == "nivel", let lista = Self.lista { lista.level = .normal; lista.order(.below, relativeTo: porCima); self?.anota("nível normal") }
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            self?.anota("fim")
-        }
     }
 
     /// O programa do laudo é o último usado que não é o IsiX nem o Finder.
@@ -102,6 +55,86 @@ import CoreData
         guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier, app.activationPolicy == .regular,
               app.bundleIdentifier != "com.apple.finder" else { return }
         previousApp = app
+    }
+
+    // MARK: o laudo no outro monitor
+
+    private func watchReport() {
+        NotificationCenter.default.addObserver(self, selector: #selector(willComeForward(_:)), name: NSApplication.willBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(wentBack(_:)), name: NSApplication.didResignActiveNotification, object: nil)
+        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            if let window = event.window, window.level == .normal { self?.clicked(window) }
+            return event
+        }
+    }
+
+    /// O IsiX pede ao macOS todas as janelas dele, e o macOS avisa duas vezes: só na primeira elas ainda estão no lugar.
+    @objc private func willComeForward(_ note: Notification) {
+        guard report == nil else { return }
+        report = ReportScreen(order: Self.windowsOnScreen, images: Self.monitors.compactMap(Self.area))
+        cameForwardAt = ProcessInfo.processInfo.systemUptime
+    }
+
+    @objc private func wentBack(_ note: Notification) {
+        uncovering?.cancel()
+        report = nil
+    }
+
+    private func clicked(_ window: NSWindow) {
+        let isOnImages = ScreenOrder.screen(of: window.frame, among: Self.monitors.map(\.frame)) != nil
+        let places = report?.clicked(window.windowNumber, isOnImages: isOnImages) ?? []
+        if isOnImages { uncover(places) } else { uncovering?.cancel() }
+    }
+
+    func uncoverReport() { uncover(report?.opened() ?? []) }
+
+    /// Põe estas janelas embaixo do laudo, e de novo enquanto os pedidos atrasados do IsiX as trouxerem para a frente.
+    private func uncover(_ places: [ReportScreen.Place]) {
+        uncovering?.cancel()
+        guard !places.isEmpty else { return }
+        Self.lower(places)
+        uncovering = Task { @MainActor in
+            for pause in [30, 70, 150, 250, 500, 1000] {
+                try? await Task.sleep(nanoseconds: UInt64(pause) * 1_000_000)
+                guard !Task.isCancelled else { return }
+                Self.lower(places)
+            }
+        }
+    }
+
+    private static func lower(_ places: [ReportScreen.Place]) {
+        let order = windowsOnScreen.map(\.number)
+        for place in places {
+            guard let mine = order.firstIndex(of: place.window), let cover = order.firstIndex(of: place.under), mine < cover else { continue }
+            NSApp.window(withWindowNumber: place.window)?.order(.below, relativeTo: place.under)
+        }
+    }
+
+    /// As janelas à mostra de todos os programas, da frente para trás. Para dizer onde estão, o macOS não pede permissão nenhuma.
+    private static var windowsOnScreen: [ScreenWindow] {
+        let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let mine = ProcessInfo.processInfo.processIdentifier
+        return all.compactMap { info in
+            guard info[kCGWindowLayer as String] as? Int == 0, let number = info[kCGWindowNumber as String] as? Int,
+                  let owner = info[kCGWindowOwnerPID as String] as? pid_t, let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+            return ScreenWindow(number: number, isOurs: owner == mine, frame: frame)
+        }
+    }
+
+    /// O lugar de um monitor nas medidas de `windowsOnScreen`, em que a altura cresce para baixo.
+    private static func area(_ screen: NSScreen) -> CGRect? {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID).map(CGDisplayBounds)
+    }
+
+    /// O monitor em que saem os avisos e os painéis: o das imagens. Por cima do laudo, só se não há outro.
+    static var noticeScreen: NSScreen? {
+        let all = NSScreen.screens, frames = all.map(\.frame)
+        let images = NSApp.orderedWindows.filter { $0.isVisible && !$0.isMiniaturized && (place(of: $0) != nil || isReconstruction($0)) }
+            .compactMap { ScreenOrder.screen(of: $0.frame, among: frames) }
+        let chosen = NoticeScreen.choose(images: images, all: monitors.compactMap { all.firstIndex(of: $0) },
+                                         report: NSApp.isActive ? nil : NSScreen.main.flatMap { all.firstIndex(of: $0) })
+        return chosen.map { all[$0] } ?? NSScreen.main
     }
 
     // MARK: lugar do painel fixo
@@ -341,7 +374,10 @@ import CoreData
 
     /// A vez volta depois que os avisos atrasados do macOS passaram; antes, eles a tirariam de novo.
     @objc private func becameKey(_ note: Notification) {
-        guard let window = note.object as? NSWindow, isStray(window) else { return }
+        guard let window = note.object as? NSWindow else { return }
+        // Logo que vem para a frente, sem imagens na tela, o IsiX ativa a lista por conta própria.
+        if report != nil, ProcessInfo.processInfo.systemUptime - cameForwardAt > 1 { report?.called(window.windowNumber) }
+        guard isStray(window) else { return }
         Task { @MainActor [weak self, weak window] in
             try? await Task.sleep(nanoseconds: 150_000_000)
             guard let self, let window, self.isStray(window) else { return }

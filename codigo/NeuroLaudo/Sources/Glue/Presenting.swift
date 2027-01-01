@@ -247,6 +247,9 @@ struct Transfer: Equatable, Sendable {
     /// Deixa livre, na parte da tela que o IsiX usa para as imagens, o lugar do painel fixo; `nil` devolve a escolha do usuário.
     /// Verdadeiro se a área mudou: as janelas abertas precisam ser arrumadas de novo.
     func makeRoom(beside panel: CGRect?) -> Bool
+    /// Um exame abriu. Com as imagens em um monitor e o laudo em outro, as janelas do IsiX que vieram para a frente por cima do laudo, a lista
+    /// de exames em geral, voltam para baixo dele.
+    func uncoverReport()
     /// Fecha as janelas destes exames.
     func close(studies: Set<String>)
     /// Fecha a janela que mostra `place`.
@@ -330,6 +333,9 @@ extension DeskManaging {
         if isLocked { together.append([place.series: slice, other.series: twin]) }
         return isLocked
     }
+    /// Quantas vezes o laudo foi descoberto.
+    var uncovered = 0
+    func uncoverReport() { uncovered += 1 }
     /// O lugar que ficou livre para o painel.
     var room: CGRect?
     func makeRoom(beside panel: CGRect?) -> Bool {

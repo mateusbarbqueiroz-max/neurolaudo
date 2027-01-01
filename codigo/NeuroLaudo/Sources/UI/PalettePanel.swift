@@ -57,7 +57,7 @@ import AppKit
         stack.spacing = 7
         stack.edgeInsets = NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
         panel.contentView = stack
-        if let area = NSScreen.main?.visibleFrame {
+        if let area = AppKitDesk.noticeScreen?.visibleFrame {
             panel.setFrameTopLeftPoint(NSPoint(x: area.maxX - Self.width - 16, y: area.maxY - 60))
         }
         panel.setFrameAutosaveName("NeuroLaudoPainel")

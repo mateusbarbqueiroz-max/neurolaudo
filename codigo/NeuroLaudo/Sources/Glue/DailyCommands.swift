@@ -1109,6 +1109,7 @@ extension NeuroLaudoPlugin {
         let before = memory.show(place, in: id, at: now())
         if slice != nil || isKept, let shown = try? viewer.currentPosition().slice { memory.moved(to: shown, in: id) }
         guard before != place.study else { return }
+        desk?.uncoverReport()
         if let before { left(before) }
         let others = memory.studies(besides: id)
         let mine = patient(of: place.study)
