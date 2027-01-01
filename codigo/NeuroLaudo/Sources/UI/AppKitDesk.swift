@@ -575,6 +575,8 @@ import CoreData
 
     func captureGlobalKeys(_ handler: (@MainActor @Sendable (UInt16) -> Void)?) { globalKeys.handler = handler }
 
+    var isAskingUser: Bool { NSApp.modalWindow != nil }
+
     func lockSeries() {
         guard let item = Self.menuItem("SyncSeries:") else { return }
         // O comando liga e desliga: com a trava já ligada, o primeiro desliga (ou trava só a janela nova) e o segundo liga

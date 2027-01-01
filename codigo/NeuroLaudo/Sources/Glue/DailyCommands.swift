@@ -1209,8 +1209,14 @@ extension NeuroLaudoPlugin {
     /// As teclas ⌃⌥ com o programa do laudo na frente, se o usuário quis.
     func listenEverywhere() {
         let press: @MainActor @Sendable (UInt16) -> Void = { [weak self] code in
-            guard let id = GlobalKeys.commands[code] else { return }
-            self?.perform(id, viewer: nil, window: nil)
+            guard let self, let id = GlobalKeys.commands[code] else { return }
+            // O aviso pode estar atrás do programa do laudo, e com ele na tela o IsiX não abre nem arruma nada.
+            guard self.desk?.isAskingUser != true else {
+                self.presenter?.show(.problem("O IsiX espera uma resposta",
+                                              "Há um aviso do IsiX na tela. Responda a ele e aperte a tecla de novo."), in: nil)
+                return
+            }
+            self.perform(id, viewer: nil, window: nil)
         }
         desk?.captureGlobalKeys(listensEverywhere ? press : nil)
     }
