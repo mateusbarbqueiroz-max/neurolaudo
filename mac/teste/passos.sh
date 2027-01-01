@@ -24,7 +24,7 @@ abrir_isix() {
 
 # A busca automática do próprio IsiX, no PACS de teste: busca_automatica SEGUNDOS (0 desliga). Traz RM e TC e um exame anterior de cada
 # paciente. Usar com o IsiX fechado e abrir com `abrir_isix pref`. Em `restartAutoQueryAndRetrieve` está a diferença entre ela recomeçar
-# quando o IsiX abre ou só quando a janela dela for aberta; o IsiX não tem tela para isso.
+# quando o IsiX abre ou só quando a janela dela for aberta (Ajustes… > Locais > Reiniciar as configurações de consulta…).
 busca_automatica() {
   local f="$RUNNER_TEMP/preferencias.plist" id; id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
   defaults export "$id" "$f"

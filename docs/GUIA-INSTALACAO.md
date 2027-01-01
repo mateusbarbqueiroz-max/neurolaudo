@@ -26,13 +26,15 @@ o botão no mesmo Mac. Esse teste é o seu.
    é preciso o macOS 15 ou mais novo.
 3. Dê dois cliques no `.zip`. Arraste **IsiX DICOM Viewer** para a pasta
    **Aplicativos**.
-4. Abra o IsiX. O macOS pergunta se pode abrir um programa baixado da internet:
-   confirme. Em seguida o IsiX pergunta **Gostaria de ativar a verificação automática de
-   atualizações?**: responda antes de seguir. Com essa pergunta aberta, os menus ficam desligados.
+4. Abra o IsiX e responda ao que aparecer. Enquanto há uma pergunta aberta, os menus ficam desligados:
+   - abrir um programa baixado da internet: confirme;
+   - **Escolha onde armazenar seu banco de dados**: **Usar documentos** (**Sair** fecha o IsiX);
+   - **Gostaria de ativar a verificação automática de atualizações?**: responda;
+   - acesso à rede local (pergunta do macOS): permita, senão o IsiX não alcança um PACS na mesma rede do Mac;
+   - trazer os exames do OsiriX ou do Horos, se houver um deles neste Mac: responda que não. Dá para importar depois, e o
+     IsiX não abre nem altera o banco do outro programa.
 
-O IsiX cria um banco de dados próprio (pasta `IsiX Data`). Se ele avisar que
-encontrou um banco do Horos ou do OsiriX, é só um aviso: ele não abre nem
-altera esse banco.
+O IsiX cria um banco de dados próprio (pasta `IsiX Data`).
 
 Use a 6.1.9 ou mais nova: o NeuroLaudo precisa dela, e o instalador confere. A partir da 6.0.4 o IsiX passou a entender o link do
 botão do PACS como o OsiriX MD, e na 6.0.7 os links deixaram de abrir uma porta
@@ -56,7 +58,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/mateusbarbqueiroz-max/neurol
 ```
 
 Ele não muda nada: mostra os servidores do OsiriX e do IsiX, testa a ligação com cada um e diz o que está diferente. O texto
-já fica copiado; cole-o na conversa com o Claude e em mais nenhum lugar, porque tem endereços do hospital. Para o IsiX ficar
+já fica copiado; cole-o na conversa com o Claude e em mais nenhum lugar, porque tem endereços do hospital. Se aparecer só uma
+linha começada por `curl:`, o Mac está sem internet. Para o IsiX ficar
 igual ao OsiriX (servidores, AE Title e porta), feche o IsiX e rode:
 
 ```bash
@@ -75,6 +78,10 @@ bash <(curl -fsSL https://raw.githubusercontent.com/mateusbarbqueiroz-max/neurol
 4. No IsiX, em **Ajustes… > Receptor DICOM**, use o mesmo AE Title e a mesma porta
    que o OsiriX usa. O servidor do hospital só entrega exames a quem ele conhece
    por esse nome.
+5. **Mac novo:** passe à informática do hospital o **AETitle**, o **Nº da porta** e o **Endereço(s)** dessa mesma tela. O PACS
+   só entrega a quem está cadastrado: sem isso, o IsiX pergunta pelo exame, o servidor aceita, e nenhuma imagem chega.
+
+Para conferir um servidor, escolha-o em **Ajustes… > Locais** e clique em **Verificar**: a linha dele diz o motivo quando falha.
 
 ## Passo 3 — Ligar os links
 
@@ -83,9 +90,11 @@ bash <(curl -fsSL https://raw.githubusercontent.com/mateusbarbqueiroz-max/neurol
 2. Deixe desmarcado **Ativar o servidor HTTP XML-RPC na porta**: é uma porta
    de comandos para outros computadores, e o botão do PACS não precisa dela.
 3. Na mesma tela, deixe desmarcado **Modo servidor**: ele esconde a lista de exames quando o IsiX abre.
+4. Marque **Mostrar um alerta quando uma ordem XML-RPC ou URL falhar**. Vem desmarcado, e sem ele o botão do PACS que falha
+   não mostra nada.
 
 Se esquecer o item 1, nada se perde: no primeiro clique no botão do PACS o IsiX
-pergunta **Devo ativá-lo agora?**. Clique em **Activate** (ativar) e ele busca o exame em seguida.
+pergunta **Devo ativá-lo agora?**. Clique em **Ativar** (Enter responde **Não**) e ele busca o exame em seguida.
 
 ## Passo 4 — Passar o botão do PACS para o IsiX
 
@@ -95,7 +104,7 @@ mostra o aviso **Outro aplicativo abre os links do IsiX DICOM Viewer**:
 
 - **Tornar o IsiX o padrão**: o botão do PACS passa a abrir o IsiX. É o que
   queremos para o teste.
-- **Not Now** (agora não): deixa como está.
+- **Agora Não**: deixa como está.
 - **Sempre ao iniciar**: o IsiX toma os links de volta toda vez que abrir.
 - **Não perguntar novamente**: não pergunta mais.
 
@@ -134,12 +143,13 @@ O que pode acontecer:
 | --- | --- |
 | O exame começa a chegar e abre sozinho logo que chega a primeira série, com todas as séries na coluna da esquerda; as outras continuam chegando | Funcionou (é o que se vê em `docs/botao-pacs-simulado.png`). Quem abre é o próprio IsiX. Com o complemento (Passo 7), as séries são arrumadas sozinhas quando o exame para de chegar. |
 | Clicar de novo no mesmo exame | Abre sem buscar de novo, porque o exame já está completo no Mac. |
-| Pergunta **Should I activate it now?** | Os links estavam desligados (Passo 3). Clique em **Activate**: o exame é buscado em seguida. |
+| Pergunta **Devo ativá-lo agora?** | Os links estavam desligados (Passo 3). Clique em **Ativar**: o exame é buscado em seguida. |
+| Nada acontece | Falta o item 4 do Passo 3. Marque e clique de novo: o aviso diz o motivo. |
 | Aviso de servidor não encontrado | O nome do servidor em Ajustes… > Locais não é o mesmo do OsiriX MD (Passo 2). |
 | Aviso de que o pedido não foi enviado | O link pede algo que o IsiX não consegue buscar. Me avise, sem mandar o número do exame. |
 | Aviso de que nada foi encontrado ou de falha na consulta | O servidor recusou o IsiX. Confira o AE Title e a porta do Passo 2. |
-| **Não há rota…** ou tempo esgotado | O IsiX não alcança o servidor. Rode o comando do jeito rápido do Passo 2 e me mande o texto. |
-| O exame chega, mas não abre (aviso de que não chegou em 30 segundos) | A primeira série demorou. O exame fica na lista do IsiX. |
+| **Não há rota…** ou tempo esgotado | O IsiX não alcança o servidor. Confira a VPN e use **Ajustes… > Locais > Verificar**: a linha dele diz o motivo. Depois rode o comando do jeito rápido do Passo 2 e me mande o texto. |
+| Aviso de que nenhuma imagem chegou em 30 segundos | O servidor aceitou o pedido e ainda não entregou nada. Se o exame nunca aparece na lista, o hospital não conhece este Mac (Passo 2, item 5). |
 | Abre o OsiriX | O Passo 4 não pegou. |
 
 ## O que eu preciso que você me conte
@@ -262,11 +272,8 @@ cada poucos minutos e traz exames que talvez não sejam seus. Escolha só as mod
 3. No lugar de **Não atualizar**, escolha **Atualizar a cada 5 minutos** e marque **Recuperação automática**.
 4. Em **Configurações**, escolha **O estudo anterior** e **da mesma modalidade**.
 5. Feche a janela: a busca continua. Quando você fecha e abre o IsiX, ela só recomeça depois que essa janela é aberta uma vez.
-   Para recomeçar sozinha, cole uma única vez no Terminal, com o IsiX fechado:
-
-```bash
-defaults write thalesmms.isis.workstation restartAutoQueryAndRetrieve -bool YES
-```
+   Para recomeçar sozinha, marque em **Ajustes… > Locais**: **Reiniciar as configurações de consulta e recuperação automática
+   do DICOM, na inicialização**.
 
 Com a busca ligada, os exames que chegam ficam na lista e o NeuroLaudo não abre nenhum sozinho; o botão do PACS continua
 abrindo o exame pedido. Os exames ocupam espaço: em **Ajustes… > Banco de dados**, a **Limpeza automática de banco

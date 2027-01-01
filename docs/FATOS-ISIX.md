@@ -309,8 +309,8 @@ Visto no servidor Mac com exames públicos reais (Imaging Data Commons) e lido n
 
 - **Nome.** O que o kit chama de nome da série (`seriesDescription`) é o nome do **protocolo** do aparelho (campo 0018,1030), e
   não o da série (0008,103E), que o IsiX mostra na lista em outro lugar. Em um exame GE real, as 15 séries chegam como
-  "BRAIN WO/W". Os exames sintéticos não têm nome de protocolo, e por isso os testes não mostravam isso. O complemento lê o
-  nome no cabeçalho do primeiro arquivo (`Glue/HeaderReader.swift`), e só usa o do kit se o arquivo não tiver nome.
+  "BRAIN WO/W". Nenhum exame sintético tinha nome de protocolo, e por isso os testes não mostravam isso; agora o `rm-nomes` tem, e
+  uma série de dois ecos. O complemento lê o nome no cabeçalho do primeiro arquivo (`Glue/HeaderReader.swift`), e só usa o do kit se o arquivo não tiver nome.
 - **Séries partidas.** O banco guarda uma série do DICOM em mais de um registro, todos com o mesmo identificador, quando ela
   tem ecos diferentes (T2* de dois ecos, T2 com densidade de prótons), fases do coração, ou um localizador no meio dos cortes.
   O mesmo exame recebido duas vezes, com o nome do paciente corrigido, também fica com cada série duas vezes.
@@ -422,7 +422,11 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - Guardada em `savedAutoDICOMQuerySettingsArray` (uma consulta por item: `DICOMNodes` com "endereço:porta", `DICOMNodesAETitle`,
   `dateFilterMatrix`, `modalityStrings`, `autoRefreshQueryResults` em minutos, ou em segundos se negativo, `autoRetrieving`,
   `NumberOfPreviousStudyToRetrieve`, `retrieveSameModality`). Continua com a janela fechada. Ao abrir o IsiX, só recomeça quando
-  a janela é aberta uma vez, ou sempre, com `restartAutoQueryAndRetrieve` ligada, que não tem tela.
+  a janela é aberta uma vez, ou sempre, com `restartAutoQueryAndRetrieve` ligada: **Ajustes… > Locais > Reiniciar as
+  configurações de consulta e recuperação automática do DICOM, na inicialização**.
+- O aviso de que um link falhou (servidor não encontrado, consulta recusada, nenhuma imagem em 30 segundos) só aparece com
+  `httpXMLRPCServerShowFailureAlerts` ligada, que vem desligada: **Ajustes… > Receptor DICOM > Mostrar um alerta quando uma
+  ordem XML-RPC ou URL falhar**. Sem ela, o botão do PACS que falha não mostra nada.
 - O exame anterior chega por último: era ele que o complemento abria sozinho com a tela vazia. Com essa busca ligada, o
   complemento não abre nada do que chega (`AutomaticFetch` em `Glue/AutoOpen.swift`). O link do botão do PACS continua abrindo o exame
   pedido, e o complemento o arruma (teste em Linux; não visto no Mac com as duas coisas ligadas).

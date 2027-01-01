@@ -130,6 +130,7 @@ CONTRASTES = {
     "stir": [5, 60, 300, 380, 950, 900, 200, 60], "dwi": [5, 20, 330, 400, 120, 1000, 100, 60],
     "adc": [0, 0, 780, 850, 2900, 420, 300, 200], "swi": [5, 20, 600, 640, 700, 150, 120, 500],
     "tof": [5, 60, 200, 180, 40, 260, 1000, 260],
+    "dp": [5, 30, 620, 780, 700, 850, 250, 800],
 }
 PLANOS = {"ax": [1, 0, 0, 0, 1, 0], "cor": [1, 0, 0, 0, 0, -1], "sag": [0, 1, 0, 0, 0, -1]}
 # O axial em blocos: em outro exame, o técnico inclina e centra cada um de um jeito um pouco diferente.
@@ -177,23 +178,26 @@ def _cortes(vol, plano, passo):
 
 
 def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", nascimento="19580301", fabricante="SIEMENS",
-          campo=None, instituicao="CLINICA FANTOMA", hora="080000", sufixo="", escala=1, mesa=(0, 0, 0)):
+          campo=None, instituicao="CLINICA FANTOMA", hora="080000", sufixo="", escala=1, mesa=(0, 0, 0), protocolo=None):
     """Grava um exame. Cada série: (descrição, contraste, plano, passo em mm, extras do cabeçalho). `escala` multiplica a matriz;
-    `mesa`: quanto a mesa deslocou o paciente, em mm. `_faixa` nos extras: as alturas, em mm, entre as quais ficam os cortes axiais."""
+    `mesa`: quanto a mesa deslocou o paciente, em mm. `_faixa` nos extras: as alturas, em mm, entre as quais ficam os cortes axiais; `_ecos`:
+    (contraste, TE) de cada eco, todos na mesma série. `protocolo`: o nome do protocolo do aparelho, um só para o exame inteiro."""
     estudo, quadro = generate_uid(), generate_uid()
     rng = np.random.default_rng(3)
     for numero, (descricao, contraste, plano, passo, extras) in enumerate(series, start=1):
         uid = generate_uid()
         pasta = os.path.join(out, f"{numero:02d}")
         os.makedirs(pasta, exist_ok=True)
-        tabela = np.array(CONTRASTES[contraste], np.float32)
         tc = contraste.startswith("tc")
         cortes = list(_cortes(vol, plano, passo))
         if extras.get("_um"):
             cortes = cortes[len(cortes) // 2:][:1]
         if "_faixa" in extras:
             cortes = [c for c in cortes if extras["_faixa"][0] <= c[1][2] <= extras["_faixa"][1]]
-        for k, (rotulos, posicao, orientacao) in enumerate(cortes, start=1):
+        ecos = extras.get("_ecos", [(contraste, None)])
+        imagens = [(c, te, eco, corte) for eco, (c, te) in enumerate(ecos, start=1) for corte in cortes]
+        for k, (nome_contraste, te, eco, (rotulos, posicao, orientacao)) in enumerate(imagens, start=1):
+            tabela = np.array(CONTRASTES[nome_contraste], np.float32)
             rotulos = rotulos.repeat(escala, 0).repeat(escala, 1)
             classe = CTImageStorage if tc else MRImageStorage
             if extras.get("_captura"):
@@ -215,6 +219,10 @@ def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", n
             ds.PixelSpacing, ds.SliceThickness = [SP / escala, SP / escala], passo
             if campo:
                 ds.MagneticFieldStrength = campo
+            if protocolo:
+                ds.ProtocolName = protocolo
+            if te:
+                ds.EchoTime, ds.EchoNumbers = te, eco
             for chave, valor in extras.items():
                 if not chave.startswith("_"):
                     setattr(ds, chave, valor)
@@ -303,6 +311,15 @@ EXAMES = {
         ("AX PARTES MOLES", "tc", "ax", 3.2, {}), ("AX OSSO", "tc", "ax", 1.6, {}), ("SAG OSSO", "tc", "sag", 3.2, {}), ("COR OSSO", "tc", "cor", 3.2, {})]),
     "tc-face": dict(vol=cranio, modalidade="CT", nome="TC FACE", ident="PL09", exame="TC SEIOS DA FACE", data="20261229", series=[
         ("AX OSSO 1.0", "tc", "ax", 1.6, {}), ("COR OSSO 1.0", "tc", "cor", 1.6, {}), ("AX PARTES MOLES 3.0", "tc", "ax", 3.2, {}), ("SAG OSSO 1.0", "tc", "sag", 1.6, {})]),
+    # Como em tantos exames de verdade: o nome do protocolo é o mesmo em todas as séries (o IsiX as chama por ele), e uma série tem dois ecos
+    # (o IsiX a guarda partida em duas, com o mesmo identificador). Sem agente no cabeçalho, só os nomes dizem que houve contraste.
+    "rm-nomes": dict(vol=cranio, modalidade="MR", nome="RM NOMES", ident="PL16", exame="RM ENCEFALO", data="20261229", campo=3,
+                     fabricante="GE MEDICAL SYSTEMS", protocolo="BRAIN W/O & W", series=[
+        ("3-pl Loc", "t1", "sag", 30, {}), ("Ax DWI b1000", "dwi", "ax", 5, {}), ("ADC (10^-6 mm2/s)", "adc", "ax", 5, {}),
+        ("Ax T2 FLAIR FS", "flair", "ax", 5, {}), ("Ax PD/T2 FSE", "t2", "ax", 5, {"_ecos": [("dp", 15), ("t2", 90)]}), ("Ax SWAN", "swi", "ax", 5, {}),
+        ("Sag T1 FLAIR", "t1", "sag", 5, {}), ("Ax T1 +C", "t1+", "ax", 5, {})]),
+    "rm-nomes-anterior": dict(vol=lambda: cranio(0.6), modalidade="MR", nome="RM NOMES", ident="PL16", exame="RM ENCEFALO", data="20260510", campo=1.5,
+                              mesa=(3, 5, -30), protocolo="CRANIO ROTINA", series=RM_SIEMENS[:7]),
     # Um paciente com três exames no mesmo dia, cada um com seu laudo, e só a lombar com exame anterior.
     "tres-encefalo": dict(vol=cranio, modalidade="MR", nome="TRES EXAMES", ident="PL10", exame="RM - Cranio (encefalo)", data="20261229", sufixo="A",
                           campo=1.5, series=RM_SIEMENS[:5]),

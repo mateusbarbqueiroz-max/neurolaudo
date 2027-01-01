@@ -81,7 +81,7 @@ jobs:
           python engine/scripts/make_phantom.py --t1 "$RUNNER_TEMP/t1"
           python engine/scripts/make_phantom.py --flair "$RUNNER_TEMP/flair"
           python engine/scripts/make_worklist.py "$RUNNER_TEMP/coluna" rm-lombar-curva rm-lombar-curva-anterior \
-            rm-coluna-partes rm-coluna-partes-anterior tc-gantry tc-gantry-anterior
+            rm-coluna-partes rm-coluna-partes-anterior tc-gantry tc-gantry-anterior rm-nomes rm-nomes-anterior
           # Um exame de RM que só o PACS de teste tem: é ele que o link do botão do PACS vai buscar.
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/pacs"
           echo "PACS_ESTUDO=$(python -c "import glob, pydicom; print(pydicom.dcmread(sorted(glob.glob('$RUNNER_TEMP/pacs/atual/01/*.dcm'))[0]).StudyInstanceUID)")" >> "$GITHUB_ENV"
@@ -93,6 +93,34 @@ jobs:
             --destino ISIXTESTE=127.0.0.1:11113 > "$SAIDA/pacs-de-teste.txt" 2>&1 &
           sleep 5
           cat "$SAIDA/pacs-de-teste.txt"
+
+      - name: Servidores do OsiriX para o IsiX (mac/conferir-pacs.sh, com preferências de mentira)
+        if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'
+        run: |
+          source mac/teste/ui.sh
+          export ISIX_ID=app.neurolaudo.teste-pacs
+          osirix=com.rossetantoine.osirixmd
+          servidor() {
+            echo "<dict><key>Activated</key><true/><key>AETitle</key><string>$1</string><key>Address</key><string>$2</string>" \
+              "<key>Port</key><string>$3</string><key>Description</key><string>$4</string><key>QR</key><true/></dict>"
+          }
+          defaults write $osirix SERVERS -array "$(servidor PACSFALSO 127.0.0.1 11112 Hospital)" "$(servidor OUTRO 127.0.0.1 1 Clinica)"
+          defaults write $osirix AETITLE -string NEURO1
+          defaults write $osirix AEPORT -string 4096
+          defaults write $ISIX_ID SERVERS -array "$(servidor ANTIGO 10.0.0.9 104 Hospital)" "$(servidor SO 10.0.0.8 104 SoDoIsiX)"
+          defaults write $ISIX_ID outra -bool YES
+          antes="$(defaults read $ISIX_ID)"
+          bash mac/conferir-pacs.sh | tee "$RUNNER_TEMP/conferir-pacs.txt"
+          conferir "conferir-pacs.sh: testa a ligação de cada servidor" \
+            eval 'grep -q "^     responde" "$RUNNER_TEMP/conferir-pacs.txt" && grep -q "não atende nesta porta" "$RUNNER_TEMP/conferir-pacs.txt"'
+          bash mac/conferir-pacs.sh copiar || true
+          defaults read $ISIX_ID
+          nomes() { defaults export $ISIX_ID - | plutil -convert json -o - - | python3 -c 'import json, sys; print(" ".join(s["Description"] + "=" + s["Address"] for s in json.load(sys.stdin)["SERVERS"]))'; }
+          conferir "conferir-pacs.sh copiar: os do OsiriX tomam o lugar dos de mesmo nome" test "$(nomes)" = "Hospital=127.0.0.1 Clinica=127.0.0.1 SoDoIsiX=10.0.0.8"
+          bash mac/conferir-pacs.sh desfazer || true
+          conferir "conferir-pacs.sh desfazer: tudo como antes" test "$(defaults read $ISIX_ID)" = "$antes"
+          defaults delete $osirix || true
+          defaults delete $ISIX_ID || true
 
       - name: Motor de volumetria de mentira (testa o caminho do complemento, não a segmentação)
         run: |
@@ -491,6 +519,31 @@ jobs:
           screencapture -x "$SAIDA/5o-gantry.png" || echo "captura falhou"
           # A mesa está 45 mm mais baixa: ao longo da normal dos cortes inclinados, 42.
           conferir "U com o gantry inclinado em um dos exames" anotado 1m 'comparação: mesmo nível a -[45][0-9] mm, .*, inclinação [12][0-9] graus$'
+
+      - name: Séries com o nome do protocolo do aparelho, e uma série de dois ecos
+        if: inputs.etapa != 'hematoma'
+        run: |
+          source mac/teste/ui.sh
+          for e in rm-nomes-anterior rm-nomes; do
+            fechar_tudo
+            sleep 3
+            open -a "$APP" "$RUNNER_TEMP/coluna/$e" || echo "open falhou"
+            sleep 12
+            clicar_isix "Copy Links"
+            sleep 20
+          done
+          janelas
+          screencapture -x "$SAIDA/5p-nomes.png" || echo "captura falhou"
+          registro 1m | grep protocolo || true
+          conferir "nomes do protocolo: as sete séries no lugar, com a de dois ecos" anotado 1m 'protocolo [a-z-]*: 7 série(s) aberta(s), 0 posição'
+          teclar t "control down, option down"
+          sleep 3
+          pbpaste
+          conferir "nomes do protocolo: a técnica diz que houve contraste" copiado 'com injeção'
+          teclar u "control down, option down"
+          sleep 8
+          screencapture -x "$SAIDA/5q-nomes-anterior.png" || echo "captura falhou"
+          conferir "nomes do protocolo: U acha a mesma sequência no mesmo nível" anotado 1m 'comparação: mesmo nível a -\{0,1\}[23][0-9] mm'
 
       - name: Volumetria dentro do IsiX (fantoma de T1 volumétrico)
         if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'

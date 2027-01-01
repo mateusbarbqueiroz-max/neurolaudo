@@ -8,8 +8,6 @@
 # O botão do PACS é um link que começa com osirix://. O OsiriX MD e o IsiX se
 # registram para esse tipo de link; o macOS entrega a um deles. Este script só
 # troca essa escolha: não apaga nem altera nenhum dos dois programas.
-#
-# ATENÇÃO: ainda não foi executado em um Mac de verdade (escrito em Linux).
 set -euo pipefail
 
 ISIX_ID="thalesmms.isis.workstation"   # identificador do IsiX publicado no GitHub
@@ -37,6 +35,24 @@ ligar_a() {
         }' "$ESQUEMA" "$identificador"
 }
 
+# passar_para ID: troca e confere. O macOS pode aceitar a troca e continuar entregando os links ao outro programa.
+passar_para() {
+    local codigo agora atual
+    codigo="$(ligar_a "$1")"
+    if [[ "$codigo" != "0" ]]; then
+        echo "O macOS recusou a troca (código $codigo)." >&2
+        exit 1
+    fi
+    agora="$(programa_atual)"
+    atual="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$agora/Contents/Info.plist" 2>/dev/null || true)"
+    if [[ "$(printf '%s' "$atual" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" ]]; then
+        echo "O macOS aceitou a troca, mas os links osirix:// ainda abrem: $agora" >&2
+        echo "Abra uma vez o programa que você quer, feche-o e rode este comando de novo." >&2
+        exit 1
+    fi
+    echo "Pronto. Os links osirix:// abrem agora: $agora"
+}
+
 case "${1:-ver}" in
     ver)
         echo "Os links osirix:// abrem hoje: $(programa_atual)"
@@ -46,27 +62,17 @@ case "${1:-ver}" in
             echo "Não encontrei o IsiX DICOM Viewer instalado. Instale-o e abra uma vez antes." >&2
             exit 1
         fi
-        codigo="$(ligar_a "$ISIX_ID")"
-        if [[ "$codigo" != "0" ]]; then
-            echo "O macOS recusou a troca (código $codigo)." >&2
-            exit 1
-        fi
-        echo "Pronto. Os links osirix:// abrem agora: $(programa_atual)"
+        passar_para "$ISIX_ID"
         ;;
     osirix)
         if ! OSIRIX_ID="$(/usr/bin/osascript -e 'id of app "OsiriX MD"' 2>/dev/null)"; then
             echo "Não encontrei o OsiriX MD instalado." >&2
             exit 1
         fi
-        codigo="$(ligar_a "$OSIRIX_ID")"
-        if [[ "$codigo" != "0" ]]; then
-            echo "O macOS recusou a troca (código $codigo)." >&2
-            exit 1
-        fi
-        echo "Pronto. Os links osirix:// abrem agora: $(programa_atual)"
+        passar_para "$OSIRIX_ID"
         ;;
     *)
-        sed -n '2,7p' "$0"
+        echo "Uso: botao-pacs.sh ver | isix | osirix" >&2
         exit 2
         ;;
 esac

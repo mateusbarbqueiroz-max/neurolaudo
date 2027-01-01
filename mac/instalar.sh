@@ -3,8 +3,6 @@
 #
 # Baixa a última compilação publicada no GitHub e a coloca na pasta de
 # complementos do IsiX, só para o usuário atual. Não altera o IsiX nem o OsiriX.
-#
-# ATENÇÃO: ainda não foi executado em um Mac de verdade (escrito em Linux).
 set -euo pipefail
 
 REPOSITORIO="${NEUROLAUDO_REPOSITORIO:-mateusbarbqueiroz-max/neurolaudo}"
@@ -48,7 +46,7 @@ trap 'rm -rf "$TEMP"' EXIT
 echo "Baixando o NeuroLaudo..."
 if ! curl -fsSL "$URL" -o "$TEMP/complemento.zip"; then
     echo "Não consegui baixar de $URL." >&2
-    echo "Confira a internet. Se o repositório for privado, o download direto não funciona." >&2
+    echo "Confira a internet e rode de novo. Nada foi mudado." >&2
     exit 1
 fi
 
@@ -64,19 +62,22 @@ if ! codesign --verify --deep --strict "$TEMP/aberto/$NOME" 2>/dev/null; then
     exit 1
 fi
 
-mkdir -p "$DESTINO"
-if [[ -d "$DESTINO/$NOME" ]]; then
-    rm -rf "$DESTINO/$NOME.anterior"
-    mv "$DESTINO/$NOME" "$DESTINO/$NOME.anterior"
-fi
-if ! ditto "$TEMP/aberto/$NOME" "$DESTINO/$NOME"; then
-    rm -rf "$DESTINO/$NOME"
-    [[ -d "$DESTINO/$NOME.anterior" ]] && mv "$DESTINO/$NOME.anterior" "$DESTINO/$NOME"
-    echo "Falha ao copiar; a versão anterior foi mantida." >&2
+# Copia ao lado e só então troca: interrompido no meio, o que estava instalado continua inteiro.
+rm -rf "$DESTINO/$NOME.novo"
+if ! mkdir -p "$DESTINO" || ! ditto "$TEMP/aberto/$NOME" "$DESTINO/$NOME.novo"; then
+    rm -rf "$DESTINO/$NOME.novo"
+    echo "Não consegui copiar para $DESTINO. Confira o espaço em disco e rode de novo. Nada foi mudado." >&2
     exit 1
 fi
 rm -rf "$DESTINO/$NOME.anterior"
+[[ ! -d "$DESTINO/$NOME" ]] || mv "$DESTINO/$NOME" "$DESTINO/$NOME.anterior"
+mv "$DESTINO/$NOME.novo" "$DESTINO/$NOME"
+rm -rf "$DESTINO/$NOME.anterior"
 
 VERSAO="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$DESTINO/$NOME/Contents/Info.plist" 2>/dev/null || echo "?")"
-echo "NeuroLaudo $VERSAO instalado. Abra o IsiX DICOM Viewer."
+if [[ -n "$INSTALADA" ]]; then
+    echo "NeuroLaudo $VERSAO instalado. Abra o IsiX DICOM Viewer."
+else
+    echo "NeuroLaudo $VERSAO instalado. Agora ponha o IsiX na pasta Aplicativos (guia, Passo 1) e abra-o."
+fi
 echo "Para conferir: menu Plug-ins > Gerenciador de plug-ins deve listar o NeuroLaudo. Ajuda: Plug-ins > Outros > NeuroLaudo: ajuda."

@@ -71,11 +71,16 @@ Com a ferramenta de comprimento do IsiX (tecla **L**):
 - **Lesão (G):** uma ou duas linhas no maior corte; mais uma em outro plano, em qualquer janela do exame, dá as três medidas e o volume.
   Faltou um eixo, ou ficou ruim? Desenhe-o (ou apague e desenhe de novo) e aperte G outra vez: vale para a mesma lesão.
 - **Índice de Evans (G):** a largura dos cornos frontais e o diâmetro interno do crânio.
-- **Linha média (G):** uma linha na linha média e um ponto no septo pelúcido.
+- **Linha média (G):** uma linha na linha média e um ponto (tecla **P**) no septo pelúcido.
+- **Tonsilas (G):** no sagital médio, a linha de McRae, do básion ao opístio, e um ponto (tecla **P**) na ponta da tonsila.
 - **Corpo caloso (G):** o diâmetro anteroposterior e as espessuras do joelho, do corpo e do esplênio, no sagital médio.
 - **Cobb (G):** na coluna, uma linha em cada platô.
 - **Hematoma (N H):** dois eixos em um corte e o terceiro em outro plano.
 - **Estenose (N S):** a menor luz e o calibre distal da carótida interna.
+
+Com a oval do IsiX (tecla **E**):
+
+- **Densidade ou ADC (G):** uma oval na lesão; outra igual no lado contralateral compara as duas.
 
 Com as ferramentas de ângulo do IsiX:
 

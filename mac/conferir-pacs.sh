@@ -4,6 +4,7 @@
 #
 #   bash conferir-pacs.sh          compara e testa, sem mudar nada; o texto fica também na área de transferência
 #   bash conferir-pacs.sh copiar   põe no IsiX os servidores, o AE Title e a porta do OsiriX (com o IsiX fechado)
+#   bash conferir-pacs.sh desfazer devolve ao IsiX o que ele tinha antes de «copiar» (com o IsiX fechado)
 #
 # Lê só as preferências dos dois programas, com o comando `defaults` do macOS. O texto traz endereços do hospital: é para
 # colar na conversa com o Claude, e em mais nenhum lugar.
@@ -41,6 +42,12 @@ igual() {
   done
   return 1
 }
+# igual_isix J: o servidor J do IsiX está também no OsiriX, com o mesmo AE Title, endereço e porta.
+igual_isix() {
+  local i
+  for ((i = 0; i < $(quantos osirix); i++)); do [ "$(endereco osirix "$i")" = "$(endereco isix "$1")" ] && return 0; done
+  return 1
+}
 ligacao() {
   local saida
   saida="$(nc -vz -G 5 "$1" "$2" 2>&1)" && { echo "responde"; return; }
@@ -49,6 +56,7 @@ ligacao() {
     *"imed out"*|*"in progress"*) echo "NÃO RESPONDE: tempo esgotado";;
     *"o route"*|*nreachable*) echo "NÃO RESPONDE: este Mac não tem caminho até ele";;
     *"nown"*) echo "NÃO RESPONDE: o nome não existe nesta rede";;
+    *"is down"*) echo "NÃO RESPONDE: a máquina está desligada ou fora desta rede";;
     *) echo "NÃO RESPONDE";;
   esac
 }
@@ -75,10 +83,21 @@ listar() {
   done
 }
 
+# O macOS não pede ao Terminal a permissão de Rede Local, e ao IsiX pede: «responde» aqui não prova que o IsiX alcança.
+permissao() {
+  echo "  Há servidor respondendo ao Terminal. Se no IsiX ainda falha, abra nele Ajustes… > Locais > Verificar: a linha do"
+  echo "  servidor diz o motivo. Se ele está na mesma rede do Mac, sem VPN, ligue o IsiX em Ajustes do Sistema > Privacidade e"
+  echo "  Segurança > Rede Local."
+}
 conclusao() {
   local i j algum="" falta="" nome
   if [ -z "$OSIRIX" ]; then
-    echo "  Não encontrei a lista de servidores do OsiriX neste Mac. Mande também uma foto da tela Preferências > Locations dele."
+    echo "  Não há lista de servidores do OsiriX neste Mac: conferi só o IsiX."
+    [ "$(quantos isix)" != 0 ] || { echo "  Falta cadastrar o servidor do hospital no IsiX (guia, Passo 2, à mão)."; return; }
+    for ((i = 0; i < $(quantos isix); i++)); do
+      [ "$(testar "$(item isix "$i" Address)" "$(item isix "$i" Port)")" = responde ] && algum=1
+    done
+    if [ -n "$algum" ]; then permissao; else echo "  Nenhum servidor do IsiX responde agora. Ligue a VPN e rode de novo."; fi
     return
   fi
   for ((i = 0; i < $(quantos osirix); i++)); do
@@ -95,14 +114,16 @@ conclusao() {
     [ "$(apresenta osirix "$i")" = "$(apresenta isix "$i")" ] || { falta=1
       echo "  $([ $i = AETITLE ] && echo "O nome" || echo "A porta") com que o Mac se apresenta é diferente: $(apresenta osirix "$i") no OsiriX, $(apresenta isix "$i") no IsiX. O PACS só entrega a quem ele conhece."; }
   done
+  valor osirix AETITLE > /dev/null \
+    || echo "  O OsiriX usa o AE Title de fábrica: veja qual é em Preferências > Listener dele e ponha o mesmo no IsiX."
   if [ -z "$algum" ]; then
     echo "  Nenhum servidor do OsiriX responde agora. Confira se a VPN está ligada e se o OsiriX busca neste momento; se ele busca,"
     echo "  a rede do hospital deixa passar só alguns programas, e quem resolve é a informática."
   elif [ -n "$falta" ]; then
     echo "  Para igualar o IsiX ao OsiriX, feche o IsiX e rode este mesmo comando com a palavra copiar no fim."
   else
-    echo "  Os dois programas estão iguais, e há servidor respondendo. Se o IsiX ainda falha, feche o OsiriX: os dois não podem"
-    echo "  usar a mesma porta ao mesmo tempo."
+    echo "  Os dois programas estão iguais. Deixe só um deles aberto: os dois não podem usar a mesma porta ao mesmo tempo."
+    permissao
   fi
 }
 
@@ -113,27 +134,55 @@ conferir() {
   echo; echo "O que isto mostra"; conclusao
 }
 
+GUARDADAS="$HOME/Library/Application Support/NeuroLaudo"
+fechado() { ! pgrep -qf "IsiX DICOM Viewer.app/Contents/MacOS" || { echo "Feche o IsiX e rode de novo: nada foi mudado."; exit 1; }; }
+# um PROGRAMA I: o servidor I, como o comando `defaults` o aceita.
+um() { plutil -extract "SERVERS.$2" xml1 -o "$PASTA/um.plist" "$PASTA/$1.plist" && sed -n '/^<dict>/,/^<\/dict>/p' "$PASTA/um.plist"; }
+
 copiar() {
   [ -n "$OSIRIX" ] || { echo "Não encontrei a lista de servidores do OsiriX neste Mac: nada foi mudado."; exit 1; }
-  pgrep -qf "IsiX DICOM Viewer.app/Contents/MacOS" && { echo "Feche o IsiX e rode de novo: nada foi mudado."; exit 1; }
-  local i antes="$HOME/Library/Application Support/NeuroLaudo/preferencias-do-isix-$(date +%Y%m%d-%H%M%S).plist"
-  mkdir -p "$(dirname "$antes")" && defaults export "$ISIX" "$antes" || { echo "Não consegui guardar a cópia de segurança: nada foi mudado."; exit 1; }
+  fechado
+  local i nome nomes="" lista=() antes; antes="$GUARDADAS/preferencias-do-isix-$(date +%Y%m%d-%H%M%S).plist"
+  mkdir -p "$GUARDADAS" && defaults export "$ISIX" "$antes" || { echo "Não consegui guardar a cópia de segurança: nada foi mudado."; exit 1; }
+  # O link do PACS procura o servidor pelo nome: os do OsiriX tomam o lugar dos de mesmo nome do IsiX; os outros ficam.
   for ((i = 0; i < $(quantos osirix); i++)); do
-    igual "$i" > /dev/null && continue
-    plutil -extract "SERVERS.$i" xml1 -o "$PASTA/um.plist" "$PASTA/osirix.plist" \
-      && defaults write "$ISIX" SERVERS -array-add "$(sed -n '/^<dict>/,/^<\/dict>/p' "$PASTA/um.plist")" \
-      && echo "Copiado para o IsiX: $(item osirix "$i" Description)"
+    nome="$(item osirix "$i" Description)"; nomes="$nomes|${nome}|"; lista+=("$(um osirix "$i")")
+    echo "Do OsiriX para o IsiX: ${nome}"
   done
+  for ((i = 0; i < $(quantos isix); i++)); do
+    nome="$(item isix "$i" Description)"
+    case "$nomes" in
+      *"|${nome}|"*) igual_isix "$i" || echo "Trocado: ${nome}, que no IsiX era $(item isix "$i" Address) porta $(item isix "$i" Port)";;
+      *) lista+=("$(um isix "$i")");;
+    esac
+  done
+  defaults write "$ISIX" SERVERS -array "${lista[@]}" || { echo "Não consegui gravar a lista de servidores no IsiX."; exit 1; }
   for i in AETITLE AEPORT; do
     valor osirix "$i" > /dev/null && defaults write "$ISIX" "$i" -string "$(valor osirix "$i")"
   done
-  echo "O IsiX se apresenta agora como $(valor osirix AETITLE), porta $(valor osirix AEPORT), como o OsiriX. Use um dos dois programas por vez."
-  echo "Para desfazer, com o IsiX fechado:  defaults import $ISIX \"$antes\""
+  echo "O IsiX se apresenta agora como $(apresenta osirix AETITLE), porta $(apresenta osirix AEPORT), como o OsiriX. Use um dos dois programas por vez."
+  echo "Para desfazer, com o IsiX fechado, rode este mesmo comando com a palavra desfazer no lugar de copiar."
+}
+
+# Devolve só o que «copiar» muda; as outras preferências ficam como estão hoje.
+desfazer() {
+  fechado
+  local i antes="" f lista=()
+  for f in "$GUARDADAS"/preferencias-do-isix-*.plist; do [ -f "$f" ] && antes="$f"; done
+  [ -n "$antes" ] && cp "$antes" "$PASTA/antes.plist" || { echo "Não há o que desfazer: nada foi mudado."; exit 1; }
+  for ((i = 0; i < $(quantos antes); i++)); do lista+=("$(um antes "$i")"); done
+  if [ ${#lista[@]} -gt 0 ]; then defaults write "$ISIX" SERVERS -array "${lista[@]}"; else defaults delete "$ISIX" SERVERS 2>/dev/null; fi
+  for i in AETITLE AEPORT; do
+    if valor antes "$i" > /dev/null; then defaults write "$ISIX" "$i" -string "$(valor antes "$i")"; else defaults delete "$ISIX" "$i" 2>/dev/null; fi
+  done
+  mv "$antes" "$antes.desfeito"
+  echo "O IsiX voltou ao que era antes da cópia: $(quantos antes) servidor(es), AE Title $(apresenta antes AETITLE), porta $(apresenta antes AEPORT)."
 }
 
 case "${1:-}" in
   copiar) copiar;;
+  desfazer) desfazer;;
   "") conferir | tee "$PASTA/texto.txt"; pbcopy < "$PASTA/texto.txt"
       echo; echo "Copiado. Cole na conversa com o Claude, e em mais nenhum lugar: são endereços do hospital.";;
-  *) echo "Uso: bash conferir-pacs.sh [copiar]" >&2; exit 2;;
+  *) echo "Uso: bash conferir-pacs.sh [copiar | desfazer]" >&2; exit 2;;
 esac
