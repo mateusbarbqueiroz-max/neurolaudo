@@ -88,7 +88,7 @@ jobs:
 
       - name: Gerar o exame de teste (fantoma)
         run: |
-          python -m pip install --quiet numpy pydicom pynetdicom pillow
+          python -m pip install --quiet numpy pydicom pynetdicom pillow pylibjpeg pylibjpeg-openjpeg
           python engine/scripts/make_phantom.py "$RUNNER_TEMP/fantoma"
           python engine/scripts/make_phantom.py --hematoma "$RUNNER_TEMP/hematoma"
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/rm"
@@ -96,6 +96,8 @@ jobs:
           python engine/scripts/make_phantom.py --flair "$RUNNER_TEMP/flair"
           python engine/scripts/make_worklist.py "$RUNNER_TEMP/coluna" rm-lombar-curva rm-lombar-curva-anterior \
             rm-coluna-partes rm-coluna-partes-anterior tc-gantry tc-gantry-anterior rm-nomes rm-nomes-anterior
+          # A coluna em partes e o exame anterior dela ficam em JPEG 2000, que alguns PACS mandam: quem lê os sagitais é o macOS.
+          python engine/scripts/to_jpeg2000.py "$RUNNER_TEMP/coluna/rm-coluna-partes" "$RUNNER_TEMP/coluna/rm-coluna-partes-anterior"
           # Um exame de RM que só o PACS de teste tem: é ele que o link do botão do PACS vai buscar.
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/pacs"
           echo "PACS_ESTUDO=$(python -c "import glob, pydicom; print(pydicom.dcmread(sorted(glob.glob('$RUNNER_TEMP/pacs/atual/01/*.dcm'))[0]).StudyInstanceUID)")" >> "$GITHUB_ENV"
@@ -518,6 +520,7 @@ jobs:
           sleep 8
           screencapture -x "$SAIDA/5m-bloco-anterior-1.png" || echo "captura falhou"
           conferir "U abre o bloco do exame anterior que cobre o corte" par "Ax T2 UPPER" "Ax T2 T12-L3" "Ax T2 L3-S1"
+          conferir "U na coluna lê os sagitais também em JPEG 2000" anotado 1m 'coluna: mesmo nível pelos sagitais a -[23][0-9] mm'
           teclar u "control down, option down"
           sleep 8
           teclar k "control down, option down"
