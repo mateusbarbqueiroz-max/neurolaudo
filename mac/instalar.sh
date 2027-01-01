@@ -22,8 +22,8 @@ if pgrep -f "IsiX DICOM Viewer.app/Contents/MacOS/" >/dev/null 2>&1; then
     exit 1
 fi
 
-# O complemento usa recursos que só existem do IsiX 6.1.8 em diante; em um mais antigo ele não abriria.
-MINIMA="6.1.8"
+# O complemento usa recursos que só existem do IsiX 6.1.9 em diante; em um mais antigo ele não abriria.
+MINIMA="6.1.9"
 APP_ISIX="${ISIX_APP:-}"
 if [[ -z "$APP_ISIX" ]]; then
     for pasta in "/Applications" "$HOME/Applications"; do

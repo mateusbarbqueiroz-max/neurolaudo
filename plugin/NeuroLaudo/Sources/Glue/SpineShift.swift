@@ -88,7 +88,7 @@ import IsiXPluginKit
 
     /// Os arquivos dos cortes do meio, na ordem em que estão lado a lado, sem os que estão perto demais um do outro.
     private static func middle(of series: SeriesInfo, isPrior: Bool, _ database: IsiXDatabase) -> [URL] {
-        let images = ((try? database.images(inSeries: series.uid)) ?? []).sorted {
+        let images = ((try? database.images(inSeries: SeriesParts.id(of: series.uid, database: database))) ?? []).sorted {
             ($0.sliceLocation ?? 0, $0.instanceNumber ?? 0, $0.sopInstanceUID) < ($1.sliceLocation ?? 0, $1.instanceNumber ?? 0, $1.sopInstanceUID)
         }
         var last = -Double.infinity

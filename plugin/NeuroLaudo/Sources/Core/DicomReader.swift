@@ -42,9 +42,11 @@ struct DicomReader {
         return low | high << 16
     }
 
+    /// Os aparelhos mais antigos gravam os acentos em Latin-1, que não é UTF-8 válido.
     func text(_ element: Element) -> String {
         let raw = bytes[element.value]
-        return String(decoding: raw, as: UTF8.self).trimmingCharacters(in: CharacterSet(charactersIn: " \0"))
+        let text = String(bytes: raw, encoding: .utf8) ?? String(bytes: raw, encoding: .isoLatin1) ?? ""
+        return text.trimmingCharacters(in: CharacterSet(charactersIn: " \0"))
     }
 
     /// O próximo campo, com o tamanho já conferido; `nil` no fim do que foi lido do arquivo.

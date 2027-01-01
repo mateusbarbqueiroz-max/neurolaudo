@@ -4,13 +4,6 @@
 import Foundation
 import IsiXPluginKit
 
-extension SeriesInfo {
-    init(_ s: IsiXSeries) {
-        self.init(uid: s.seriesInstanceUID, description: s.seriesDescription ?? "", modality: s.modality ?? "",
-                  imageCount: s.imageCount, seriesNumber: s.seriesNumber)
-    }
-}
-
 extension PatientIdentity {
     init(_ s: IsiXStudy) { self.init(id: s.patientID ?? "", name: s.patientName ?? "", birthDate: s.patientBirthDate) }
 }
@@ -86,22 +79,21 @@ struct ArrangedExam: Sendable {
         let applied = try? apply(context: context, studyUID: studyUID, onlyRecognized: true, store: store)
         let now = openSeriesUIDs(context)
         let opened = now.subtracting(before)
-        let series = try database.series(inStudy: studyUID)
+        let series = try HeaderReader.series(inStudy: studyUID, database: database)
         // Se o protocolo abriu alguma série, mesmo falhando depois em outra, o exame já está aberto.
         if applied != nil || !opened.isEmpty {
-            return ArrangedExam(title: title, opened: series.filter { opened.contains($0.seriesInstanceUID) }.map { $0.seriesDescription ?? "" },
+            return ArrangedExam(title: title, opened: series.filter { opened.contains($0.uid) }.map(\.description),
                                 missing: applied?.missing ?? [], unopened: applied?.unopened ?? [], focus: applied?.focus)
         }
-        if series.contains(where: { now.contains($0.seriesInstanceUID) }) { return ArrangedExam(title: title) }
+        if series.contains(where: { now.contains($0.uid) }) { return ArrangedExam(title: title) }
         guard let first = firstSeries(series) else { return ArrangedExam(title: title) }
-        try database.openViewer(forSeries: first.seriesInstanceUID)
-        return ArrangedExam(title: title, opened: [first.seriesDescription ?? ""])
+        try SeriesParts.open(first.uid, database: database)
+        return ArrangedExam(title: title, opened: [first.description])
     }
 
     /// A primeira série de imagens de um exame.
-    static func firstSeries(_ series: [IsiXSeries]) -> IsiXSeries? {
-        series.filter { $0.imageCount > 0 && !nonImageModalities.contains(($0.modality ?? "").uppercased()) }
-            .min { ($0.seriesNumber ?? Int.max) < ($1.seriesNumber ?? Int.max) }
+    static func firstSeries(_ series: [SeriesInfo]) -> SeriesInfo? {
+        series.filter { $0.imageCount > 0 }.min { ($0.seriesNumber ?? Int.max) < ($1.seriesNumber ?? Int.max) }
     }
 
     /// Quantas séries sem posição no protocolo abrem de cada vez.
@@ -231,7 +223,7 @@ struct ArrangedExam: Sendable {
         var unopened: [SeriesInfo] = [], problem: Error?
         for item in series {
             do {
-                try database.openViewer(forSeries: item.uid)
+                try SeriesParts.open(item.uid, database: database)
             } catch {
                 unopened.append(item)
                 problem = error

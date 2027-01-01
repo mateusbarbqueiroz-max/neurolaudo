@@ -33,6 +33,7 @@
 		<string>database.read</string>
 		<string>database.import</string>
 		<string>database.write</string>
+		<string>database.series</string>
 		<string>network.query</string>
 		<string>command.shortcut</string>
 	</array>

@@ -2,7 +2,7 @@
   "name": "IsiXPluginKit",
   "apiVersion": 1,
   "kitVersion": "1.0.0",
-  "revision": "c8f06a8d2479ae937468518785d384299e181e86",
+  "revision": "2c789cbe3d3a05f4e23dc399f2fed9eddac4ca6c",
   "configuration": "Release",
   "architectures": [
     "x86_64",
@@ -15,9 +15,9 @@
   "minimumSystem": "15.0",
   "compiler": "Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)",
   "installName": "@rpath/IsiXPluginKit.framework/Versions/A/IsiXPluginKit",
-  "binarySHA256": "d396c25e1e81e769a2c0b7ca40345ffaaf8ec0f0d2d76a427bd7a32fc7c74787",
+  "binarySHA256": "eee222a218904483e79f682b007c3ce02c948bd3d5c52de48938f14c266db444",
   "interfaceSHA256": {
-    "arm64-apple-macos.swiftinterface": "24007f2ecdaba16d56d3759e1d7389ab5f51be2402d3280a619d2af58cbe1e93",
-    "x86_64-apple-macos.swiftinterface": "277925dcd8db674bf9b6933b1df033f12e6af2400f76ae2c3c5d695debcfd2b8"
+    "arm64-apple-macos.swiftinterface": "5186acba82282960e6b3e690c1550525fd4c371ac2467797409fac00d3f57234",
+    "x86_64-apple-macos.swiftinterface": "a49d4271dbdd01345ab6c4bae88a375de48da1cd52be1ffccf4aa1f2e9afee3f"
   }
 }

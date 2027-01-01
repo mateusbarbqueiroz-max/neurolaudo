@@ -140,17 +140,17 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         arranger.now = { [weak self] in self?.now() ?? Date() }
         arranger.didArrange = { [weak self] study, exam in self?.arranged(study: study, exam: exam) }
         arranger.swap = { [weak self] place, series in
-            guard let self, self.desk?.swap(place, to: series) == true else { return false }
+            guard let self, self.swap(place, to: series) else { return false }
             self.tracker.forget(series: place.series, study: place.study)
             return true
         }
         arranger.turn = { [weak self] place, series in
-            guard let desk = self?.desk else { return false }
+            guard let self, let desk = self.desk else { return false }
             guard let series else {
                 desk.close(place)
                 return true
             }
-            return desk.swap(place, to: series)
+            return self.swap(place, to: series)
         }
         arranger.takeOver = { [weak self] in self?.joinReplaced($0) ?? false }
         arranger.releaseKeys = { [weak self] in self?.desk?.releaseKeys() }
@@ -439,7 +439,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             // frente, não: o mapa entraria por cima dele.
             if isInFront(study), let map = stored.mapSeriesUID {
                 desk?.releaseKeys()
-                _ = try? context.database().openViewer(forSeries: map)
+                _ = try? SeriesParts.open(map, database: try context.database())
             }
         } else {
             PluginLog.note("\(tag): não concluída. \(outcome.text.prefix(300))")

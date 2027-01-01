@@ -902,14 +902,17 @@ public struct IsiXSeries: Hashable, Sendable {
     public var modality: String?
     public var seriesNumber: Int?
     public var imageCount: Int
+    /// O que distingue as partes de uma série que o banco do IsiX divide: os ecos, ou o localizador que veio dentro dela.
+    public var databaseKey: String?
 
-    public init(stubUID: String, studyUID: String, description: String?, modality: String?, number: Int? = nil, imageCount: Int) {
+    public init(stubUID: String, studyUID: String, description: String?, modality: String?, number: Int? = nil, imageCount: Int, key: String? = nil) {
         self.seriesInstanceUID = stubUID
         self.studyInstanceUID = studyUID
         self.seriesDescription = description
         self.modality = modality
         self.seriesNumber = number
         self.imageCount = imageCount
+        self.databaseKey = key
     }
 }
 
@@ -1017,22 +1020,32 @@ public struct IsiXStudyQuery: Hashable, Sendable {
     /// As séries cujas imagens foram pedidas, na ordem (só do stub).
     public private(set) var stubImageRequests: [String] = []
 
+    /// Pelo identificador da série vêm as imagens de todas as partes dela; pela chave de uma parte, só as dela.
     public func images(inSeries seriesInstanceUID: String) throws -> [IsiXDatabaseImage] {
         stubImageRequests.append(seriesInstanceUID)
-        return stubImageStore[seriesInstanceUID] ?? []
+        if let images = stubImageStore[seriesInstanceUID] { return images }
+        return stubNamed(seriesInstanceUID).compactMap(\.databaseKey).flatMap { stubImageStore[$0] ?? [] }
     }
 
-    public func series(withInstanceUID uid: String) throws -> IsiXSeries? {
-        stubSeries.first { $0.seriesInstanceUID == uid }
-    }
+    /// Só do stub: as séries do banco com este identificador, ou a desta chave.
+    private func stubNamed(_ id: String) -> [IsiXSeries] { stubSeries.filter { $0.databaseKey == id || $0.seriesInstanceUID == id } }
+
+    public func series(withInstanceUID uid: String) throws -> IsiXSeries? { stubNamed(uid).first }
+
+    /// Séries que o IsiX não abre sem dizer por quê: ele mostra o próprio alerta e devolve nada (só do stub).
+    public var stubSilentlyUnopenable: Set<String> = []
 
     @discardableResult
     public func openViewer(forSeries seriesInstanceUID: String) throws -> IsiXViewer? {
-        guard let series = stubSeries.first(where: { $0.seriesInstanceUID == seriesInstanceUID }) else {
-            throw IsiXPluginError.notFound(seriesInstanceUID)
+        let named = stubNamed(seriesInstanceUID)
+        guard let series = named.first else { throw IsiXPluginError.notFound(seriesInstanceUID) }
+        // Do IsiX 6.1.9 em diante, ele não escolhe entre as partes de uma série dividida.
+        guard named.count == 1 else {
+            throw IsiXPluginError.invalidValue("The database has \(named.count) series with the Series Instance UID \(seriesInstanceUID)")
         }
         stubWillOpen?(seriesInstanceUID)
         if stubUnopenable.contains(seriesInstanceUID) { throw IsiXPluginError.notFound(seriesInstanceUID) }
+        if stubSilentlyUnopenable.contains(seriesInstanceUID) { return nil }
         stubOpened.append(seriesInstanceUID)
         let geometry = stubGeometries[seriesInstanceUID] ?? IsiXImageGeometry(columns: 256, rows: 256, columnSpacing: 1, rowSpacing: 1,
                                          imagePosition: IsiXVector3(x: 0, y: 0, z: 0),

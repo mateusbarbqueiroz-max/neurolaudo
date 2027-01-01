@@ -387,8 +387,8 @@ enum SeriesClassifier {
             kind = byDixon(kind, header, series.description)
             return kind == .t1 && (usesContrast(series) || contrastMark(series) != nil) ? .t1Contrast : kind
         case "CT":
-            guard byName == .ctBrain || byName == .ctContrast else { return byName }
             if header.imageType.contains("LOCALIZER") { return .localizer }
+            guard byName == .ctBrain || byName == .ctContrast else { return byName }
             if isBoneKernel(header.kernel) { return .ctBone }
             return usesContrast(series) ? .ctContrast : byName
         default:

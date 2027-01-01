@@ -122,7 +122,9 @@ extension NeuroLaudoPlugin {
     /// O que está aberto do exame desta janela, para medir.
     func measureScene(_ front: IsiXViewer, _ viewers: [IsiXViewer]) -> MeasureCommand.Scene {
         MeasureCommand.Scene(front: front, viewers: viewers, reconstructions: (try? context?.mprWindows()) ?? [],
-                             isReconstructionInFront: desk?.isReconstructionInFront ?? false) { [weak self] in self?.regions(of: front) ?? [] }
+                             isReconstructionInFront: desk?.isReconstructionInFront ?? false,
+                             name: { [weak self] in HeaderReader.name(of: $0, database: try? self?.context?.database()) },
+                             regions: { [weak self] in self?.regions(of: front) ?? [] })
     }
 
     /// As regiões do exame de uma janela: pelo nome dele, pelas séries ou, sem o banco de dados, pelo nome da série aberta.
@@ -134,7 +136,7 @@ extension NeuroLaudoPlugin {
             let found = named.isEmpty ? StudyRegion.regions(study: name, series: (try? HeaderReader.series(inStudy: study, database: database)) ?? []) : named
             if !found.isEmpty { return found }
         }
-        return StudyRegion.found(in: (try? viewer.series().seriesDescription) ?? "")
+        return StudyRegion.found(in: HeaderReader.name(of: viewer, database: try? context?.database()))
     }
 
     /// Liga e desliga a marcação dos níveis da coluna.
@@ -161,12 +163,11 @@ extension NeuroLaudoPlugin {
                 (try? database.study(withInstanceUID: uid)).map { CompareCommand.info($0, database: database).description }
             }
         }
-        return StudyPart.firstDisc(series: (try? viewer.series().seriesDescription) ?? "", exam: (exam ?? "") ?? "")
+        return StudyPart.firstDisc(series: HeaderReader.name(of: viewer, database: try? context?.database()), exam: (exam ?? "") ?? "")
     }
 
     func hematoma(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
-        let reconstructions = (try? context?.mprWindows()) ?? []
-        try measured(viewer, window) { _, viewers, _ in try ViewerMeasures.hematoma(in: viewers, reconstructions: reconstructions) }
+        try measured(viewer, window) { front, viewers, _ in try ViewerMeasures.hematoma(measureScene(front, viewers)) }
     }
 
     func stenosis(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
@@ -416,9 +417,10 @@ extension NeuroLaudoPlugin {
 
     /// As séries de imagem do exame que ainda não passaram pela tela.
     func unseenSeries(of study: String) -> [SeriesInfo] {
-        guard let context, let database = try? context.database(), let all = try? database.series(inStudy: study) else { return [] }
+        guard let context, let database = try? context.database(),
+              let all = try? HeaderReader.series(inStudy: study, database: database) else { return [] }
         let seen = tracker.seenSeries(of: study).union(ProtocolCommands.openSeriesUIDs(context))
-        return ProtocolCommands.unopened(all.map(SeriesInfo.init), open: seen)
+        return ProtocolCommands.unopened(all, open: seen)
     }
 
     /// Das não abertas, as que mostram algo ainda não visto: o que vale a pena avisar.
@@ -575,16 +577,20 @@ extension NeuroLaudoPlugin {
         return true
     }
 
+    /// Troca a série desta janela, como a miniatura do IsiX faria.
+    func swap(_ place: SeriesPlace, to series: String) -> Bool {
+        let id = (try? context?.database()).map { SeriesParts.id(of: series, database: $0) } ?? series
+        return desk?.swap(place, to: id) == true
+    }
+
     /// A janela que mostra esta série: a que já mostra, a única do exame, com a série trocada, ou uma nova.
     private func show(_ place: SeriesPlace, at slice: Int? = nil) throws -> IsiXViewer {
         guard let context, let autoOpen else { throw PluginFailure("O IsiX está encerrando o complemento.") }
         let mine = try context.openViewers().filter { !closingViewers.contains($0.id) && self.place(of: $0)?.study == place.study }
         if let shown = mine.first(where: { self.place(of: $0) == place }) { return shown }
-        if mine.count == 1, let only = mine.first, let before = self.place(of: only), desk?.swap(before, to: place.series) == true { return only }
+        if mine.count == 1, let only = mine.first, let before = self.place(of: only), swap(before, to: place.series) { return only }
         returning[place] = slice
-        guard let opened = try autoOpen.quietly({ try context.database().openViewer(forSeries: place.series) }) else {
-            throw PluginFailure("O IsiX não abriu a série do outro exame.")
-        }
+        let opened = try autoOpen.quietly { try SeriesParts.open(place.series, database: try context.database()) }
         // Já, para o par nascer no lugar certo, e de novo quando a série termina de carregar.
         if let slice { try? opened.setCurrentSlice(slice) }
         return opened
@@ -678,8 +684,8 @@ extension NeuroLaudoPlugin {
         for item in windows where !open.contains(item.place) {
             returning[item.place] = item.slice
             do {
-                let viewer = try autoOpen.quietly { try database.openViewer(forSeries: item.place.series) }
-                if let slice = item.slice { try? viewer?.setCurrentSlice(slice) }
+                let viewer = try autoOpen.quietly { try SeriesParts.open(item.place.series, database: database) }
+                if let slice = item.slice { try? viewer.setCurrentSlice(slice) }
                 isBack = true
             } catch {
                 returning[item.place] = nil
@@ -778,13 +784,13 @@ extension NeuroLaudoPlugin {
 
     /// Mostra outro par de séries nas mesmas duas janelas.
     private func show(_ plan: CompareCommand.Plan) throws {
-        guard let pair = pairShown, let desk else { return }
+        guard let pair = pairShown else { return }
         // Antes de trocar: o IsiX avisa da série nova durante a troca.
         pairShown?.current = plan.current
         pairShown?.prior = plan.prior
         pairShown?.twins = nil
-        let isShown = (plan.current == pair.current || desk.swap(pair.current, to: plan.current.series))
-            && (plan.prior == pair.prior || desk.swap(pair.prior, to: plan.prior.series))
+        let isShown = (plan.current == pair.current || swap(pair.current, to: plan.current.series))
+            && (plan.prior == pair.prior || swap(pair.prior, to: plan.prior.series))
         guard isShown else {
             pairShown = pair
             throw PluginFailure("Não consegui trocar a série. Escolha-a pela miniatura.")
@@ -873,14 +879,14 @@ extension NeuroLaudoPlugin {
         }
         // Com o nome: o laudo aberto no outro programa pode ser o do paciente que acaba de sair.
         let whose = owner(of: next)
-        guard let first = ProtocolCommands.firstSeries(try database.series(inStudy: next)) else {
+        guard let first = ProtocolCommands.firstSeries(try HeaderReader.series(inStudy: next, database: database)) else {
             throw PluginFailure("O próximo da lista ainda não tem imagens neste Mac: \(whose).")
         }
         levelTask?.cancel()
         pairShown = nil
         if !here.isEmpty { desk?.close(studies: here) }
         desk?.releaseKeys()
-        try database.openViewer(forSeries: first.seriesInstanceUID)
+        try SeriesParts.open(first.uid, database: database)
         let left = here.isSubset(of: finished) ? "" : " O que estava na tela ficou por concluir: Z volta a ele."
         presenter?.show(MeasureOutcome(title: "Próximo exame", text: "\(whose).\(left)", copyText: ""), in: nil)
     }

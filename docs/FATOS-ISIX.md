@@ -301,7 +301,24 @@ disputando o botão no mesmo Mac.
   usa o mesmo acesso, mas não foi testado.
 - **Janela dividida em quadros.** Lido no código: os quadros são sempre da mesma série, e o IsiX só informa o corte
   do quadro selecionado. O comando procura em todos os cortes. Não testado no IsiX.
-- **Kit.** `plugin/SDK` é o da versão 6.1.8, trazido por `kit.yml` (esta sessão não baixa do repositório do IsiX).
+- **Kit.** `plugin/SDK` é o da versão 6.2.2 (01/01/2027). O complemento passou a pedir o IsiX 6.1.9 (`database.series`, abaixo).
+
+## O nome das séries e as séries partidas (31/12/2026 e 01/01/2027, IsiX 6.2.2)
+
+Visto no servidor Mac com exames públicos reais (Imaging Data Commons) e lido no código do IsiX.
+
+- **Nome.** O que o kit chama de nome da série (`seriesDescription`) é o nome do **protocolo** do aparelho (campo 0018,1030), e
+  não o da série (0008,103E), que o IsiX mostra na lista em outro lugar. Em um exame GE real, as 15 séries chegam como
+  "BRAIN WO/W". Os exames sintéticos não têm nome de protocolo, e por isso os testes não mostravam isso. O complemento lê o
+  nome no cabeçalho do primeiro arquivo (`Glue/HeaderReader.swift`), e só usa o do kit se o arquivo não tiver nome.
+- **Séries partidas.** O banco guarda uma série do DICOM em mais de um registro, todos com o mesmo identificador, quando ela
+  tem ecos diferentes (T2* de dois ecos, T2 com densidade de prótons), fases do coração, ou um localizador no meio dos cortes.
+  O mesmo exame recebido duas vezes, com o nome do paciente corrigido, também fica com cada série duas vezes.
+- **Abrir.** Do 6.1.9 em diante, `openViewer(forSeries:)` com o identificador recusa uma série partida; é preciso a chave da parte
+  (`databaseKey`, permissão `database.series`). O complemento escolhe a parte que se lê (`Glue/SeriesParts.swift`): não o
+  localizador, o eco mais longo, a que tem mais imagens, a última que chegou. As outras continuam nas miniaturas do IsiX.
+- **Recusa sem erro.** `openViewer` pode devolver nada, sem erro (falta de memória, arquivo com defeito): o complemento diz qual
+  série não abriu.
 
 ## O IsiX em uso contínuo (28 e 29/12/2026, IsiX 6.2.2 em português)
 

@@ -300,7 +300,8 @@ struct Drawing {
 
     /// A média de uma área e, se `others` tem uma no mesmo lugar do outro lado, a comparação. Só copia: o complemento não sabe de que é a
     /// área. O nome guarda o papel de cada uma, porque o IsiX põe na frente da lista a marca em que se clica.
-    static func area(_ chosen: IsiXROI, among others: [IsiXROI], geometry: IsiXImageGeometry, in viewer: IsiXViewer) throws -> MeasureOutcome {
+    static func area(_ chosen: IsiXROI, among others: [IsiXROI], geometry: IsiXImageGeometry, in viewer: IsiXViewer,
+                     named name: String? = nil) throws -> MeasureOutcome {
         var pair = [chosen], best = Double.infinity
         let axis = others.count > 1 ? headAxis(of: viewer, geometry) : nil
         for other in others where other.id != chosen.id {
@@ -309,7 +310,7 @@ struct Drawing {
             pair = isMeasured(other, before: chosen, in: others) ? [other, chosen] : [chosen, other]
         }
         let own = try viewer.statistics(of: pair[0].id)
-        let result = AreaResult(quantity: try quantity(of: viewer), mean: own.mean,
+        let result = AreaResult(quantity: try quantity(of: viewer, named: name), mean: own.mean,
                                 opposite: try pair.count == 2 ? viewer.statistics(of: pair[1].id).mean : nil)
         for (roi, name) in zip(pair, [areaName, oppositeName]) { rename(roi, to: name, in: viewer) }
         var text = result.summary.prefix(1).uppercased() + result.summary.dropFirst()
@@ -320,9 +321,9 @@ struct Drawing {
         return MeasureOutcome(title: result.title, text: text, copyText: result.fragment ?? "")
     }
 
-    private static func quantity(of viewer: IsiXViewer) throws -> AreaResult.Quantity {
+    private static func quantity(of viewer: IsiXViewer, named name: String?) throws -> AreaResult.Quantity {
         let series = try viewer.series(), modality = series.modality?.uppercased() ?? ""
-        let kind = SeriesClassifier.classify(description: series.seriesDescription ?? "", modality: modality)
+        let kind = SeriesClassifier.classify(description: name ?? series.seriesDescription ?? "", modality: modality)
         if kind == .perfusion { return .map }
         guard kind == .adc else { return modality == "CT" ? .density : .signal }
         // A unidade é a da série: em um corte só, com muito fundo, a mediana engana por dez vezes.
@@ -435,11 +436,11 @@ struct Drawing {
     /// Valem, na ordem: as três selecionadas, as três únicas à mostra (cortes atuais e planos do MPR), as três únicas
     /// do MPR, as três únicas de tudo o que está aberto. A
     /// procura vai além do corte atual porque, numa janela dividida em quadros, o IsiX só informa o do quadro selecionado.
-    static func hematomaLines(in viewers: [IsiXViewer], reconstructions: [IsiXMPRWindow] = []) throws -> [HematomaLine] {
+    private static func hematomaLines(_ scene: MeasureCommand.Scene) throws -> [HematomaLine] {
         var all: [HematomaLine] = []
         var current: [HematomaLine] = []
         var report: [String] = []
-        for viewer in viewers {
+        for viewer in scene.viewers {
             // Uma janela que não dá para ler não impede a medida, mas aparece na explicação.
             guard let series = try? viewer.series() else {
                 report.append("uma janela que não consegui ler")
@@ -459,9 +460,10 @@ struct Drawing {
                     if slice == series.currentSlice, !current.contains(where: { isSame($0, item) }) { current.append(item) }
                 }
             }
-            report.append("«\(series.seriesDescription ?? "série sem nome")»: \(count)")
+            let title = scene.name(viewer)
+            report.append("«\(title.isEmpty ? "série sem nome" : title)»: \(count)")
         }
-        let mpr = reconstructionLines(in: reconstructions, from: viewers)
+        let mpr = reconstructionLines(in: scene.reconstructions, from: scene.viewers)
         report += mpr.report
         // O MPR pode mostrar uma linha que já está na série de origem: vale a da série, que aceita o nome.
         all += mpr.lines.filter { item in !all.contains { isSame($0, item) } }
@@ -492,8 +494,8 @@ struct Drawing {
         return (near(a.start, b.start) && near(a.end, b.end)) || (near(a.start, b.end) && near(a.end, b.start))
     }
 
-    static func hematoma(in viewers: [IsiXViewer], reconstructions: [IsiXMPRWindow] = []) throws -> MeasureOutcome {
-        let axes = try hematomaLines(in: viewers, reconstructions: reconstructions)
+    static func hematoma(_ scene: MeasureCommand.Scene) throws -> MeasureOutcome {
+        let axes = try hematomaLines(scene)
         let result = try NeuroMeasures.hematoma(a: axes[0].line.segment, b: axes[1].line.segment, c: axes[2].line.segment)
         for (item, name) in zip(axes, ["Hematoma A", "Hematoma B", "Hematoma C"]) {
             rename(item.line.roi, to: name, in: item.viewer)

@@ -98,6 +98,26 @@ public struct IsiXCommand : Swift::Hashable, Swift::Sendable {
   final public func reportIndeterminate(message: Swift::String? = nil) throws
   @objc deinit
 }
+public struct IsiXDatabaseRecordID : Swift::Hashable, Swift::Sendable {
+  public static func == (a: IsiXPluginKit::IsiXDatabaseRecordID, b: IsiXPluginKit::IsiXDatabaseRecordID) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
+extension IsiXPluginKit::IsiXDatabaseRecordID : Swift::Comparable {
+  public static func < (one: IsiXPluginKit::IsiXDatabaseRecordID, other: IsiXPluginKit::IsiXDatabaseRecordID) -> Swift::Bool
+}
+public struct IsiXDatabaseInfo : Swift::Hashable, Swift::Sendable {
+  public let name: Swift::String
+  public let identifier: Swift::String
+  public let isDefault: Swift::Bool
+  public static func == (a: IsiXPluginKit::IsiXDatabaseInfo, b: IsiXPluginKit::IsiXDatabaseInfo) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
 public struct IsiXStudy : Swift::Hashable, Swift::Sendable {
   public var studyInstanceUID: Swift::String
   public var patientID: Swift::String?
@@ -119,6 +139,7 @@ public struct IsiXStudy : Swift::Hashable, Swift::Sendable {
   public var state: Swift::Int
   public var report: Swift::String?
   public var isLocked: Swift::Bool
+  public var databaseID: IsiXPluginKit::IsiXDatabaseRecordID?
   public static func == (a: IsiXPluginKit::IsiXStudy, b: IsiXPluginKit::IsiXStudy) -> Swift::Bool
   public func hash(into hasher: inout Swift::Hasher)
   public var hashValue: Swift::Int {
@@ -136,6 +157,8 @@ public struct IsiXSeries : Swift::Hashable, Swift::Sendable {
   public var sopClassUID: Swift::String?
   public var comments: [Swift::String]
   public var state: Swift::Int
+  public var databaseID: IsiXPluginKit::IsiXDatabaseRecordID?
+  public var databaseKey: Swift::String?
   public static func == (a: IsiXPluginKit::IsiXSeries, b: IsiXPluginKit::IsiXSeries) -> Swift::Bool
   public func hash(into hasher: inout Swift::Hasher)
   public var hashValue: Swift::Int {
@@ -173,6 +196,7 @@ public struct IsiXDerivedSeriesRequest : Swift::Sendable, Swift::Equatable {
   public var firstInstanceNumber: Swift::Int
   public var geometries: [IsiXPluginKit::IsiXImageGeometry]?
   public var windowLevel: IsiXPluginKit::IsiXWindowLevel?
+  public var keepsSourceModality: Swift::Bool
   public init(studyInstanceUID: Swift::String, seriesDescription: Swift::String, images: [IsiXPluginKit::IsiXPixelData])
   public static func == (a: IsiXPluginKit::IsiXDerivedSeriesRequest, b: IsiXPluginKit::IsiXDerivedSeriesRequest) -> Swift::Bool
 }
@@ -279,12 +303,28 @@ public struct IsiXImageUpdate : Swift::Hashable, Swift::Sendable {
   }
 }
 extension IsiXPluginKit::IsiXDatabase {
+  @_alwaysEmitIntoClient @_Concurrency::MainActor final public func localImage(_ record: IsiXPluginKit::IsiXDatabaseImage, slice: Swift::Int) throws -> IsiXPluginKit::IsiXImage? {
+        guard let access = NSClassFromString("IsiXLocalImageAccess") as? NSObject.Type else { return nil }
+        let box = NSMutableDictionary()
+        box["database"] = self
+        box["record"] = record
+        box["slice"] = slice
+        _ = access.perform(NSSelectorFromString("read:"), with: box)
+        if let error = box["failure"] as? any Error { throw error }
+        return box["result"] as? IsiXImage
+    }
+}
+extension IsiXPluginKit::IsiXDatabase {
   nonisolated public static let stateNames: [Swift::String]
   nonisolated public static func isValidUID(_ uid: Swift::String) -> Swift::Bool
+  @_Concurrency::MainActor final public func info() throws -> IsiXPluginKit::IsiXDatabaseInfo
+  @_Concurrency::MainActor final public func pinned() throws -> IsiXPluginKit::IsiXDatabase
   @_Concurrency::MainActor final public func selection() throws -> IsiXPluginKit::IsiXDatabaseSelection
   @_Concurrency::MainActor final public func selectedStudies() throws -> [IsiXPluginKit::IsiXStudy]
   @_Concurrency::MainActor final public func studies(matching query: IsiXPluginKit::IsiXStudyQuery) throws -> [IsiXPluginKit::IsiXStudy]
   @_Concurrency::MainActor final public func study(withInstanceUID uid: Swift::String) throws -> IsiXPluginKit::IsiXStudy?
+  @_Concurrency::MainActor final public func series(of study: IsiXPluginKit::IsiXStudy) throws -> [IsiXPluginKit::IsiXSeries]
+  @_Concurrency::MainActor final public func images(of series: IsiXPluginKit::IsiXSeries) throws -> [IsiXPluginKit::IsiXDatabaseImage]
   @_Concurrency::MainActor final public func series(inStudy studyInstanceUID: Swift::String) throws -> [IsiXPluginKit::IsiXSeries]
   @_Concurrency::MainActor final public func series(withInstanceUID uid: Swift::String) throws -> IsiXPluginKit::IsiXSeries?
   @_Concurrency::MainActor final public func images(inSeries seriesInstanceUID: Swift::String) throws -> [IsiXPluginKit::IsiXDatabaseImage]
@@ -445,12 +485,21 @@ public struct IsiXImagesAdded : Swift::Hashable, Swift::Sendable {
     get
   }
 }
+public struct IsiXStudyArrival : Swift::Hashable, Swift::Sendable {
+  public var study: IsiXPluginKit::IsiXStudy
+  public static func == (a: IsiXPluginKit::IsiXStudyArrival, b: IsiXPluginKit::IsiXStudyArrival) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
 public enum IsiXEvent : Swift::Hashable, Swift::Sendable {
   case viewerOpened(IsiXPluginKit::IsiXViewerID)
   case viewerWillClose(IsiXPluginKit::IsiXViewerID)
   case sliceChanged(IsiXPluginKit::IsiXViewerID, IsiXPluginKit::IsiXSlicePosition)
   case roiChanged(IsiXPluginKit::IsiXViewerID, IsiXPluginKit::IsiXROIID, IsiXPluginKit::IsiXROIChange)
   case imagesAdded(IsiXPluginKit::IsiXImagesAdded)
+  case studyArrived(IsiXPluginKit::IsiXStudyArrival)
   public var kind: IsiXPluginKit::IsiXEventKinds {
     get
   }
@@ -468,6 +517,7 @@ public struct IsiXEventKinds : Swift::OptionSet, Swift::Hashable, Swift::Sendabl
   public static let sliceChanged: IsiXPluginKit::IsiXEventKinds
   public static let roiChanged: IsiXPluginKit::IsiXEventKinds
   public static let imagesAdded: IsiXPluginKit::IsiXEventKinds
+  public static let studyArrived: IsiXPluginKit::IsiXEventKinds
   public static let all: IsiXPluginKit::IsiXEventKinds
   public typealias ArrayLiteralElement = IsiXPluginKit::IsiXEventKinds
   public typealias Element = IsiXPluginKit::IsiXEventKinds
@@ -592,6 +642,33 @@ public enum IsiXMPREvent : Swift::Sendable {
 }
 extension IsiXPluginKit::IsiXPluginContext {
   @_Concurrency::MainActor final public func mprWindows() throws -> [IsiXPluginKit::IsiXMPRWindow]
+  @_alwaysEmitIntoClient @_Concurrency::MainActor final public func canOpenCurvedMPR(in viewer: IsiXPluginKit::IsiXViewer) -> Swift::Bool {
+        guard let entry = NSClassFromString("IsiXCurvedMPRBridgeV1") else { return false }
+        let method = NSSelectorFromString("openCurve:")
+        guard (entry as AnyObject).responds(to: method) else { return false }
+        let request = NSMutableDictionary()
+        request["context"] = self
+        request["viewer"] = viewer
+        request["query"] = true
+        _ = (entry as AnyObject).perform(method, with: request)
+        return request["supported"] as? Bool == true
+    }
+  @_alwaysEmitIntoClient @_Concurrency::MainActor final public func openCurvedMPR(in viewer: IsiXPluginKit::IsiXViewer, studyInstanceUID: Swift::String, seriesInstanceUID: Swift::String, phase: Swift::Int, geometry: [IsiXPluginKit::IsiXImageGeometry], patientPoints: [IsiXPluginKit::IsiXVector3]) throws -> Swift::Bool {
+        guard let entry = NSClassFromString("IsiXCurvedMPRBridgeV1") else { return false }
+        let method = NSSelectorFromString("openCurve:")
+        guard (entry as AnyObject).responds(to: method) else { return false }
+        let request = NSMutableDictionary()
+        request["context"] = self
+        request["viewer"] = viewer
+        request["study"] = studyInstanceUID
+        request["series"] = seriesInstanceUID
+        request["phase"] = phase
+        request["geometry"] = geometry
+        request["points"] = patientPoints
+        _ = (entry as AnyObject).perform(method, with: request)
+        if let error = request["error"] as? Error { throw error }
+        return request["opened"] as? Bool == true
+    }
   @_Concurrency::MainActor final public func observeMPR(_ handler: @escaping @_Concurrency::MainActor @Sendable (IsiXPluginKit::IsiXMPREvent) -> Swift::Void) throws -> IsiXPluginKit::IsiXObservation
   @_Concurrency::MainActor final public func interceptMPRInput(_ handler: @escaping @_Concurrency::MainActor @Sendable (IsiXPluginKit::IsiXMPRInput) -> Swift::Bool) throws -> IsiXPluginKit::IsiXObservation
 }
@@ -750,9 +827,20 @@ public struct IsiXDerivedImage : Swift::Sendable, Swift::Equatable {
   public init(sourceSlice: Swift::Int, sourcePhase: Swift::Int = 0, pixels: IsiXPluginKit::IsiXPixelBuffer<Swift::Float>)
   public static func == (a: IsiXPluginKit::IsiXDerivedImage, b: IsiXPluginKit::IsiXDerivedImage) -> Swift::Bool
 }
+public enum IsiXValueUnit : Swift::Hashable, Swift::Sendable {
+  case source
+  case named(Swift::String)
+  public static func == (a: IsiXPluginKit::IsiXValueUnit, b: IsiXPluginKit::IsiXValueUnit) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
 public struct IsiXDerivedSeries : Swift::Sendable, Swift::Equatable {
   public var images: [IsiXPluginKit::IsiXDerivedImage]
   public var windowLevel: IsiXPluginKit::IsiXWindowLevel?
+  public var sourceGeometry: [IsiXPluginKit::IsiXImageGeometry]?
+  public var valueUnit: IsiXPluginKit::IsiXValueUnit?
   public init(images: [IsiXPluginKit::IsiXDerivedImage], windowLevel: IsiXPluginKit::IsiXWindowLevel? = nil)
   public static func == (a: IsiXPluginKit::IsiXDerivedSeries, b: IsiXPluginKit::IsiXDerivedSeries) -> Swift::Bool
 }
@@ -819,6 +907,14 @@ public struct IsiXCapability : Swift::RawRepresentable, Swift::Hashable, Swift::
   public static let viewerMask: IsiXPluginKit::IsiXCapability
   public static let dicomSEG: IsiXPluginKit::IsiXCapability
   public static let viewerVolume: IsiXPluginKit::IsiXCapability
+  public static let viewerSource: IsiXPluginKit::IsiXCapability
+  public static let viewerUnit: IsiXPluginKit::IsiXCapability
+  public static let databaseRecord: IsiXPluginKit::IsiXCapability
+  public static let databaseIdentity: IsiXPluginKit::IsiXCapability
+  public static let databaseArrival: IsiXPluginKit::IsiXCapability
+  public static let databaseSeries: IsiXPluginKit::IsiXCapability
+  public static let databaseModality: IsiXPluginKit::IsiXCapability
+  public static let networkDisabled: IsiXPluginKit::IsiXCapability
   public typealias RawValue = Swift::String
 }
 public struct IsiXPluginInfo : Swift::Sendable, Swift::Equatable {
@@ -849,6 +945,8 @@ public enum IsiXPluginError : Swift::Error, Swift::Sendable, Swift::Equatable {
   case nodeNotConfigured(Swift::String)
   case networkFailure(Swift::String)
   case maskLayerNotFound
+  case databaseChanged(Swift::String)
+  case sendingDisabled(Swift::String)
   public static func == (a: IsiXPluginKit::IsiXPluginError, b: IsiXPluginKit::IsiXPluginError) -> Swift::Bool
 }
 extension IsiXPluginKit::IsiXPluginError : Foundation::LocalizedError {
@@ -869,6 +967,62 @@ extension IsiXPluginKit::IsiXPluginError : Foundation::LocalizedError {
   @discardableResult
   @_Concurrency::MainActor final public func startTask(named name: Swift::String, _ operation: @escaping @Sendable (IsiXPluginKit::IsiXTaskProgress) async throws -> Swift::Void) throws -> IsiXPluginKit::IsiXTask
   @objc deinit
+}
+extension IsiXPluginKit::IsiXPluginContext {
+  @_alwaysEmitIntoClient @_Concurrency::MainActor final public func reviewReportDraft(studyInstanceUID: Swift::String, seriesInstanceUID: Swift::String, revision: Foundation::UUID, operation: Foundation::UUID, text: Swift::String, isCurrent: @escaping @_Concurrency::MainActor @Sendable () -> Swift::Bool, completion: @escaping @_Concurrency::MainActor @Sendable (Swift::Bool?) -> Swift::Void) -> Swift::Bool {
+        guard let entry = NSClassFromString("IsiXReportDraftBridgeV1") else { return false }
+        let request = NSMutableDictionary()
+        request["context"] = self
+        request["study"] = studyInstanceUID
+        request["series"] = seriesInstanceUID
+        request["revision"] = revision
+        request["operation"] = operation
+        request["text"] = text
+        request["current"] = isCurrent
+        request["completion"] = completion
+        let method = NSSelectorFromString("presentDraft:")
+        guard (entry as AnyObject).responds(to: method) else { return false }
+        _ = (entry as AnyObject).perform(method, with: request)
+        return request["presented"] as? Bool == true
+    }
+}
+extension IsiXPluginKit::IsiXPluginContext {
+  @_alwaysEmitIntoClient @_Concurrency::MainActor final public var supportsStudyDocumentImport: Swift::Bool {
+    get {
+        guard let entry = NSClassFromString("IsiXStudyDocumentBridgeV1") else { return false }
+        let check = NSSelectorFromString("checkAvailability:")
+        guard (entry as AnyObject).responds(to: check) else { return false }
+        let request = NSMutableDictionary()
+        request["context"] = self
+        _ = (entry as AnyObject).perform(check, with: request)
+        return request["available"] as? Bool == true
+    }
+  }
+  @_alwaysEmitIntoClient @_Concurrency::MainActor final public func importStudyDocument(study: IsiXPluginKit::IsiXStudy, seriesInstanceUID: Swift::String, operation: Foundation::UUID, data: Foundation::Data, isPDF: Swift::Bool, reviewed: Swift::Bool, title: Swift::String, sourceSOPInstanceUIDs: [Swift::String], isCurrent: @escaping @_Concurrency::MainActor @Sendable () -> Swift::Bool, onCreated: @escaping @_Concurrency::MainActor @Sendable () -> Swift::Void) throws -> (seriesInstanceUID: Swift::String, sopInstanceUID: Swift::String, alreadyImported: Swift::Bool) {
+        let method = NSSelectorFromString("importDocument:")
+        guard let entry = NSClassFromString("IsiXStudyDocumentBridgeV1"),
+              (entry as AnyObject).responds(to: method) else {
+            throw NSError(domain: "IsiXStudyDocument", code: 1)
+        }
+        let request = NSMutableDictionary()
+        request["context"] = self
+        request["study"] = study
+        request["series"] = seriesInstanceUID
+        request["operation"] = operation
+        request["data"] = data
+        request["pdf"] = isPDF
+        request["reviewed"] = reviewed
+        request["title"] = title
+        request["sources"] = sourceSOPInstanceUIDs
+        request["current"] = isCurrent
+        request["created"] = onCreated
+        _ = (entry as AnyObject).perform(method, with: request)
+        guard let series = request["outputSeries"] as? String, let sop = request["outputSOP"] as? String,
+              let existing = request["existing"] as? Bool else {
+            throw NSError(domain: "IsiXStudyDocument", code: request["error"] as? Int ?? 1)
+        }
+        return (series, sop, existing)
+    }
 }
 public struct IsiXROIID : Swift::Hashable, Swift::Sendable, Swift::CustomStringConvertible {
   public let rawValue: Foundation::UUID
@@ -904,6 +1058,7 @@ public enum IsiXROIKind : Swift::Hashable, Swift::Sendable {
   case text
   case brush
   case other
+  case pencil
   public static func == (a: IsiXPluginKit::IsiXROIKind, b: IsiXPluginKit::IsiXROIKind) -> Swift::Bool
   public func hash(into hasher: inout Swift::Hasher)
   public var hashValue: Swift::Int {
@@ -1123,6 +1278,7 @@ public struct IsiXMaskLayerDraft : Swift::Sendable {
   public var phase: Swift::Int?
   public var opacity: Swift::Double
   public var isVisible: Swift::Bool
+  public var sourceGeometry: [IsiXPluginKit::IsiXImageGeometry]?
   public init(name: Swift::String, labels: [IsiXPluginKit::IsiXMaskLabel], volume: IsiXPluginKit::IsiXLabelVolume, phase: Swift::Int? = nil, opacity: Swift::Double = 0.5, isVisible: Swift::Bool = true)
 }
 public struct IsiXMaskLayerUpdate : Swift::Sendable {
@@ -1237,12 +1393,23 @@ public struct IsiXSlicePosition : Swift::Hashable, Swift::Sendable {
   @_Concurrency::MainActor final public func addROI(_ draft: IsiXPluginKit::IsiXROIDraft) throws -> IsiXPluginKit::IsiXROI
   @discardableResult
   @_Concurrency::MainActor final public func addROIs(_ drafts: [IsiXPluginKit::IsiXROIDraft]) throws -> [IsiXPluginKit::IsiXROI]
+  @discardableResult
+  @_Concurrency::MainActor final public func addROIs(_ drafts: [IsiXPluginKit::IsiXROIDraft], sourceGeometry: [IsiXPluginKit::IsiXImageGeometry]) throws -> [IsiXPluginKit::IsiXROI]
   @_Concurrency::MainActor final public func rois(matching query: IsiXPluginKit::IsiXROIQuery) throws -> [IsiXPluginKit::IsiXROI]
   @discardableResult
   @_Concurrency::MainActor final public func updateROIs(matching query: IsiXPluginKit::IsiXROIQuery, _ update: IsiXPluginKit::IsiXROIUpdate) throws -> Swift::Int
   @discardableResult
   @_Concurrency::MainActor final public func removeROIs(matching query: IsiXPluginKit::IsiXROIQuery) throws -> Swift::Int
   @_Concurrency::MainActor final public func roi(withID id: IsiXPluginKit::IsiXROIID) throws -> IsiXPluginKit::IsiXROI
+  @_alwaysEmitIntoClient @_Concurrency::MainActor final public func brushMask(of id: IsiXPluginKit::IsiXROIID) throws -> IsiXPluginKit::IsiXROIMask? {
+        guard let access = NSClassFromString("IsiXPluginBrushMaskAccess") as? NSObject.Type else { return nil }
+        let box = NSMutableDictionary()
+        box["viewer"] = self
+        box["id"] = id
+        _ = access.perform(NSSelectorFromString("readMask:"), with: box)
+        if let error = box["failure"] as? any Error { throw error }
+        return box["mask"] as? IsiXROIMask
+    }
   @_Concurrency::MainActor final public func removeROI(_ id: IsiXPluginKit::IsiXROIID) throws
   @discardableResult
   @_Concurrency::MainActor final public func updateROI(_ id: IsiXPluginKit::IsiXROIID, _ update: IsiXPluginKit::IsiXROIUpdate) throws -> IsiXPluginKit::IsiXROI
@@ -1258,6 +1425,20 @@ public struct IsiXSlicePosition : Swift::Hashable, Swift::Sendable {
   @_Concurrency::MainActor final public func saveMaskLayer(_ id: IsiXPluginKit::IsiXMaskLayerID, as options: IsiXPluginKit::IsiXSegmentationOptions = IsiXSegmentationOptions(), progress: IsiXPluginKit::IsiXTaskProgress? = nil) async throws -> Swift::String
   @_Concurrency::MainActor final public func setNeedsDisplay()
   @objc deinit
+}
+public typealias IsiXUltrasoundCalibration = (x0: Swift::Int, y0: Swift::Int, x1: Swift::Int, y1: Swift::Int, format: Swift::Int, dataType: Swift::Int, flags: Swift::Int, unitsX: Swift::Int, unitsY: Swift::Int, deltaX: Swift::Double, deltaY: Swift::Double)
+public typealias IsiXPlanarCalibration = (regions: [IsiXPluginKit::IsiXUltrasoundCalibration], view: Swift::String, orientation: [Swift::String], apertures: [Swift::String : [Swift::Int]])
+extension IsiXPluginKit::IsiXViewer {
+  @_alwaysEmitIntoClient @_Concurrency::MainActor final public func planarCalibration(slice: Swift::Int? = nil, phase: Swift::Int? = nil) throws -> IsiXPluginKit::IsiXPlanarCalibration? {
+        guard let access = NSClassFromString("IsiXPlanarCalibrationAccess") as? NSObject.Type else { return nil }
+        let box = NSMutableDictionary()
+        box["viewer"] = self
+        box["slice"] = slice
+        box["phase"] = phase
+        _ = access.perform(NSSelectorFromString("read:"), with:box)
+        if let error = box["failure"] as? any Error { throw error }
+        return box["result"] as? IsiXPlanarCalibration
+    }
 }
 extension IsiXPluginKit::IsiXCommandInvocation : Swift::Sendable {}
 extension IsiXPluginKit::IsiXTask : Swift::Sendable {}

@@ -162,11 +162,12 @@ enum AutomaticFetch {
     func arriving(_ added: IsiXImagesAdded) -> Set<String> {
         Self.arrivingStudies(added).filter { study in
             if isArriving(study) { return true }
-            let own = Set(((try? context.database().series(inStudy: study)) ?? [])
-                .filter { $0.seriesDescription?.hasPrefix("NeuroLaudo") == true }.map(\.seriesInstanceUID))
-            return added.images.contains {
-                $0.studyInstanceUID == study && !own.contains($0.seriesInstanceUID)
-                    && !ProtocolCommands.nonImageModalities.contains(($0.modality ?? "").uppercased())
+            let images = added.images.filter {
+                $0.studyInstanceUID == study && !ProtocolCommands.nonImageModalities.contains(($0.modality ?? "").uppercased())
+            }
+            return Set(images.map(\.seriesInstanceUID)).contains { uid in
+                let series = (try? context.database()).flatMap { try? HeaderReader.info(ofSeries: uid, database: $0) }
+                return series?.description.hasPrefix("NeuroLaudo") != true
             }
         }
     }

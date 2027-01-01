@@ -6,6 +6,7 @@
 
 #if canImport(AppKit)
 import AppKit
+import CoreData
 
 @MainActor final class AppKitDesk: NSObject, DeskManaging {
     /// Uma janela de imagens e a série que ela mostra.
@@ -424,12 +425,13 @@ import AppKit
         return kind.perform(current)?.takeUnretainedValue() as? NSObject
     }
 
-    /// Outra série do exame que a janela mostra.
-    private static func series(_ uid: String, beside controller: NSWindowController) -> NSObject? {
+    /// Outra série do exame que a janela mostra: pelo identificador dela ou, se o IsiX a partiu em várias, pelo da parte (`SeriesParts`).
+    private static func series(_ id: String, beside controller: NSWindowController) -> NSObject? {
         guard controller.responds(to: seriesSelector), let shown = controller.perform(seriesSelector)?.takeUnretainedValue() as? NSObject,
               shown.responds(to: NSSelectorFromString("study")), let study = shown.value(forKey: "study") as? NSObject,
               study.responds(to: NSSelectorFromString("series")), let all = study.value(forKey: "series") as? Set<NSObject> else { return nil }
-        return all.first { text($0, "seriesDICOMUID") == uid || text($0, "seriesInstanceUID") == uid }
+        return all.first { ($0 as? NSManagedObject)?.objectID.uriRepresentation().absoluteString == id }
+            ?? all.first { text($0, "seriesDICOMUID") == id || text($0, "seriesInstanceUID") == id }
     }
 
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) {

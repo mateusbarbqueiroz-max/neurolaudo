@@ -85,9 +85,8 @@ import IsiXPluginKit
 
     /// A série de `prior` equivalente à série `current`. `height`: a altura do corte à mostra.
     static func plan(for current: SeriesPlace, at height: Double? = nil, inPrior prior: String, database: IsiXDatabase) throws -> Plan {
-        var info = try database.series(withInstanceUID: current.series).map(SeriesInfo.init)
+        let info = try HeaderReader.info(ofSeries: current.series, database: database)
             ?? SeriesInfo(uid: current.series, description: "", modality: "", imageCount: 0, seriesNumber: nil)
-        info.header = HeaderReader.header(ofSeries: current.series, database: database)
         let study = try studyInfo(prior, database)
         guard let match = counterpart(of: info, at: height, among: try HeaderReader.series(inStudy: current.study, database: database),
                                       in: try HeaderReader.series(inStudy: prior, database: database), study: study, database: database) else {
@@ -98,7 +97,7 @@ import IsiXPluginKit
 
     /// O par com a série do exame anterior que o usuário escolheu.
     static func plan(for current: SeriesPlace, with prior: SeriesPlace, database: IsiXDatabase) throws -> Plan {
-        guard let series = try database.series(withInstanceUID: prior.series).map(SeriesInfo.init) else {
+        guard let series = try HeaderReader.info(ofSeries: prior.series, database: database) else {
             throw PluginFailure("Não encontrei a série do exame anterior no banco de dados local.")
         }
         return Plan(current: current, prior: prior, priorStudy: try studyInfo(prior.study, database), priorSeries: series)

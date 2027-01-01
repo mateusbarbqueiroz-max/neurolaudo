@@ -29,6 +29,8 @@ enum ImagePlane: String, CaseIterable, Sendable {
 struct DicomHeader: Equatable, Sendable {
     var imageType: [String] = []
     var manufacturer: String?
+    /// O nome da série. O IsiX entrega no lugar dele o do protocolo do aparelho, que em muitos exames é o mesmo em todas as séries.
+    var seriesDescription: String?
     var contrastAgent: String?
     /// Muitos aparelhos deixam vazio o nome do contraste e preenchem estes: o ingrediente, a via e o volume (ml) ou a dose, o maior deles.
     var contrastIngredient: String?
@@ -119,6 +121,7 @@ extension DicomHeader {
         switch tag {
         case 0x0008_0008: imageType = parts.filter { !$0.isEmpty }
         case 0x0008_0070: manufacturer = first
+        case 0x0008_103E: seriesDescription = text.isEmpty ? nil : text
         case 0x0018_0010: contrastAgent = first
         case 0x0018_0015: bodyPart = first
         case 0x0018_0020: isEchoPlanar = parts.contains("EP")

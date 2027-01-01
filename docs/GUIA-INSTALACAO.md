@@ -20,7 +20,7 @@ o botão no mesmo Mac. Esse teste é o seu.
 ## Passo 1 — Instalar o IsiX
 
 1. Abra <https://github.com/ThalesMMS/IsiX-DICOM-Viewer-macOS/releases>.
-2. Na versão mais recente (6.1.8 ou mais nova), abra **Assets** e baixe o
+2. Na versão mais recente (6.1.9 ou mais nova), abra **Assets** e baixe o
    arquivo `.zip` de **Apple Silicon** (tem `Apple-Silicon` no nome).
    Em um Mac com chip Intel, baixe o que tem `Intel-Macs` no nome. Nos dois casos
    é preciso o macOS 15 ou mais novo.
@@ -34,7 +34,7 @@ O IsiX cria um banco de dados próprio (pasta `IsiX Data`). Se ele avisar que
 encontrou um banco do Horos ou do OsiriX, é só um aviso: ele não abre nem
 altera esse banco.
 
-Use a 6.1.8 ou mais nova: o NeuroLaudo precisa dela, e o instalador confere. A partir da 6.0.4 o IsiX passou a entender o link do
+Use a 6.1.9 ou mais nova: o NeuroLaudo precisa dela, e o instalador confere. A partir da 6.0.4 o IsiX passou a entender o link do
 botão do PACS como o OsiriX MD, e na 6.0.7 os links deixaram de abrir uma porta
 de rede (os dois foram pedidos nossos ao autor, atendidos em 19 e 20/11/2026).
 

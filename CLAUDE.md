@@ -72,7 +72,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     e o que não conta: `Core/ExamList.swift` e `PriorStudies.isOld`. Com a busca automática do IsiX (`AutomaticFetch`), nada se abre sozinho.
   - `Glue/Presenting.swift`: o que as telas precisam fazer (avisos, painéis, `DeskManaging` para as janelas), com versões
     silenciosas para os testes; `UI/AppKitDesk.swift` faz isso no Mac com os comandos de menu do IsiX.
-  - `SDK/`: kit do IsiX 6.1.8 (`kit.yml` busca um mais novo). Não editar. Trocar o kit pode exigir um IsiX mais novo:
+  - `SDK/`: kit do IsiX 6.2.2 (`kit.yml` busca um mais novo). Não editar. Trocar o kit pode exigir um IsiX mais novo:
     ajustar `MINIMA` em `mac/instalar.sh`.
   - `LinuxCheck/`: imitação do kit, só para conferir e testar em Linux.
   - `script/`, `Config/`, `NeuroLaudo.xcodeproj`: do modelo de plugin do IsiX.

@@ -299,7 +299,7 @@ enum Volumetry {
         guard let studyUID = summary.studyInstanceUID else {
             throw PluginFailure("Não consegui identificar o exame desta série.")
         }
-        let description = summary.seriesDescription ?? ""
+        let description = HeaderReader.name(of: viewer, database: try? context.database())
         let notes = try analysis.seriesNotes(description: description)
 
         let geometries = try (0..<summary.sliceCount).map { try viewer.geometry(slice: $0) }
