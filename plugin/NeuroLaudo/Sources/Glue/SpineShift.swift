@@ -109,7 +109,8 @@ import IsiXPluginKit
         func slices(_ files: [URL]) -> [PlacedSlice] { files.compactMap { PlacedSlice(file: bytes($0)) } }
         let own = slices(job.own)
         var best: SagittalMatch.Found?
-        for files in job.others where !own.isEmpty {
+        // Achada uma posição certa, as outras séries só gastariam tempo.
+        for files in job.others where !own.isEmpty && best?.isCertain != true {
             guard let match = SagittalMatch.find(own, in: slices(files), isCT: job.isCT) else { continue }
             guard let last = best else { best = match; continue }
             if match.isCertain != last.isCertain ? match.isCertain : match.score > last.score { best = match }

@@ -238,19 +238,24 @@ import IsiXPluginKit
             }
         }
         guard let (offset, level) = found, let slice = try? current.currentPosition().slice, here.indices.contains(slice) else { return (.unavailable, nil) }
-        let target = here[slice] + offset, twins = own.twins(in: other, direction: direction, offset: offset)
-        guard let best = twins[slice] ?? nearest(to: target, in: there, like: slice, of: here),
+        let target = here[slice] + offset
+        var twins: BlockTwins?
+        if case .found(let spine) = spine, spine.trust == .certain { twins = own.pairs(with: other, shift: spine.shift) }
+        if twins == nil {
+            let blocks = own.twins(in: other, direction: direction, offset: offset)
+            if !blocks.isEmpty { twins = BlockTwins(prior: blocks, current: other.twins(in: own, direction: direction, offset: -offset)) }
+        }
+        guard let best = twins?.prior[slice] ?? nearest(to: target, in: there, like: slice, of: here),
               (try? prior.setCurrentSlice(best)) != nil else { return (.unavailable, nil) }
-        let isOutside = twins[slice] == nil && abs(there[best] - target) > sameLevelMM
-        if twins.isEmpty, isOutside {
+        let isOutside = twins?.prior[slice] == nil && abs(there[best] - target) > sameLevelMM
+        if twins == nil, isOutside {
             // A trava do IsiX guardaria a distância errada: cada corte passa a ter o seu par, e os que sobram ficam com o da ponta.
             func pairs(_ from: [Double], _ to: [Double], _ offset: Double) -> [Int: Int] {
                 Dictionary(uniqueKeysWithValues: from.indices.compactMap { index in nearest(to: from[index] + offset, in: to, like: index, of: from).map { (index, $0) } })
             }
             return (.outside, BlockTwins(prior: pairs(here, there, offset), current: pairs(there, here, -offset)))
         }
-        return (isOutside ? .outside : level,
-                twins.isEmpty ? nil : BlockTwins(prior: twins, current: other.twins(in: own, direction: direction, offset: -offset)))
+        return (isOutside ? .outside : level, twins)
     }
 
     /// Onde a série `current`, na altura `height`, está no exame anterior, se for coluna.

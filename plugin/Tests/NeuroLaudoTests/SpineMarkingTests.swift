@@ -233,6 +233,107 @@ final class SpineMarkingTests: XCTestCase {
         }
     }
 
+    // MARK: a coluna em mais de uma janela
+
+    /// Os nomes escritos em uma janela sagital.
+    @MainActor private static func names(_ s: Scene, _ viewer: IsiXViewer) -> [String] { s.labels(viewer).filter { $0.style == .disc }.map(\.text) }
+
+    /// A cervical marcada até C7-T1 e a torácica em outra janela, com o meio dela 200 mm abaixo.
+    @MainActor private static func cervicalAndThoracic() throws -> (s: Scene, lower: IsiXViewer) {
+        let s = try Scene(exam: "RM COLUNA CERVICAL E TORACICA", sagittalName: "SAG T2 CERVICAL")
+        let lower = s.h.addSagittal(series: "series-sag-t")
+        lower.stubSeries.seriesDescription = "SAG T2 TORACICA"
+        try s.start()
+        for line in [100.0, 117, 134, 150, 166, 184] { s.h.context.stubClick(s.sagittal, 100, line) }
+        XCTAssertEqual(s.names().last, "C7-T1")
+        return (s, lower)
+    }
+
+    /// Quem passa da cervical para a torácica e pula o T1-T2 continua a mesma contagem, e o aviso diz que falta um disco.
+    func testSkippingTheFirstDiscOfTheNextWindow() throws {
+        try onMain {
+            let (s, lower) = try Self.cervicalAndThoracic()
+            s.h.context.stubClick(lower, 104, 184 + 39)
+            XCTAssertEqual(Self.names(s, lower).last, "T1-T2?")
+            XCTAssertEqual(s.hint()?.contains("entre C7-T1 e T1-T2"), true, s.hint() ?? "")
+            s.h.context.stubClick(lower, 104, 184 + 19)
+            XCTAssertEqual(Array(Self.names(s, lower).suffix(3)), ["C7-T1", "T1-T2", "T2-T3"])
+        }
+    }
+
+    /// Duas contagens que não combinam: entre o C7-T1 e o "T12-L1" só cabem cinco discos. Os nomes das duas ficam com "?".
+    func testTwoCountsThatDoNotAgree() throws {
+        try onMain {
+            let (s, lower) = try Self.cervicalAndThoracic()
+            s.h.context.stubClick(lower, 108, 184 + 105)
+            XCTAssertEqual(Self.names(s, lower), ["C2-C3?", "C3-C4?", "C4-C5?", "C5-C6?", "C6-C7?", "C7-T1?", "T12-L1?"])
+            XCTAssertEqual(s.hint()?.contains("não combinam"), true, s.hint() ?? "")
+            XCTAssertEqual(s.level(at: 16), "C7-T1?")
+            // Sete vezes para cima: é o T5-T6.
+            for _ in 0..<7 { s.h.context.stubPress("", code: 126, viewer: lower) }
+            XCTAssertEqual(Self.names(s, lower), ["C2-C3", "C3-C4", "C4-C5", "C5-C6", "C6-C7", "C7-T1", "T5-T6"])
+            XCTAssertEqual(s.level(at: 16), "C7-T1")
+            s.h.context.stubPress("", code: 125, viewer: lower)
+            s.h.context.stubPress("", code: 125, viewer: lower)
+            s.h.context.stubPress("\r", code: 36, viewer: lower)
+            XCTAssertEqual(s.h.presenter.shown.last?.text.contains("não combinam"), true, s.h.presenter.shown.last?.text ?? "")
+        }
+    }
+
+    /// Duas janelas de nome igual, que não dizem a parte da coluna, com a lombar já marcada na de baixo.
+    @MainActor private static func sameNames() throws -> (s: Scene, upper: IsiXViewer) {
+        let s = try Scene(exam: "RM COLUNA TOTAL")
+        let upper = s.h.addSagittal(series: "series-sag-c")
+        upper.stubSeries.seriesDescription = "SAG T2"
+        upper.stubGeometry.imagePosition.z = 200 + 470
+        try s.start()
+        s.click([5, 4, 3, 2])
+        XCTAssertEqual(s.names(), ["L2-L3", "L3-L4", "L4-L5", "L5-S1"])
+        return (s, upper)
+    }
+
+    /// C, com a cervical na frente, começa outra contagem: a lombar não muda de nome.
+    func testTheLetterStartsAnotherCountInTheOtherWindow() throws {
+        try onMain {
+            let (s, upper) = try Self.sameNames()
+            XCTAssertTrue(s.h.context.stubPress("c", code: 8, viewer: upper))
+            XCTAssertEqual(s.names(), ["L2-L3", "L3-L4", "L4-L5", "L5-S1"])
+            for line in [100.0, 117, 134] { s.h.context.stubClick(upper, 100, line) }
+            XCTAssertEqual(s.names(), ["L2-L3", "L3-L4", "L4-L5", "L5-S1", "C2-C3", "C3-C4", "C4-C5"])
+            // De volta à lombar: o disco seguinte é dela.
+            s.click([1])
+            XCTAssertEqual(s.names(), ["L1-L2", "L2-L3", "L3-L4", "L4-L5", "L5-S1", "C2-C3", "C3-C4", "C4-C5"])
+        }
+    }
+
+    /// O clique antes da letra: os nomes não combinam até ela dizer que disco é aquele.
+    func testTheClickBeforeTheLetter() throws {
+        try onMain {
+            let (s, upper) = try Self.sameNames()
+            s.h.context.stubClick(upper, 100, 100)
+            XCTAssertTrue(s.names().allSatisfy { $0.hasSuffix("?") }, "\(s.names())")
+            XCTAssertTrue(s.h.context.stubPress("c", code: 8, viewer: upper))
+            XCTAssertEqual(s.names(), ["L2-L3", "L3-L4", "L4-L5", "L5-S1", "C2-C3"])
+            // ⌫ tira o da janela de cima e, com ela vazia, o clique na lombar é da lombar.
+            s.h.context.stubPress("", code: 51, viewer: upper)
+            s.click([1])
+            XCTAssertEqual(s.names(), ["L1-L2", "L2-L3", "L3-L4", "L4-L5", "L5-S1"])
+        }
+    }
+
+    /// Terminada a marcação e começada outra vez, a seta muda os nomes que estão na janela da frente.
+    func testTheArrowChangesTheNamesInFront() throws {
+        try onMain {
+            let (s, upper) = try Self.sameNames()
+            s.h.context.stubPress("c", code: 8, viewer: upper)
+            for line in [100.0, 117] { s.h.context.stubClick(upper, 100, line) }
+            s.h.context.stubPress("\r", code: 36, viewer: upper)
+            try s.h.context.stubRun("niveis-coluna", viewer: upper)
+            s.h.context.stubPress("", code: 125, viewer: upper)
+            XCTAssertEqual(s.names().map { $0.replacingOccurrences(of: "?", with: "") }, ["L2-L3", "L3-L4", "L4-L5", "L5-S1", "C3-C4", "C4-C5"])
+        }
+    }
+
     /// Paciente reposicionado no meio do exame: as coordenadas de uma série não valem para a outra.
     func testAnotherFrameOfReference() throws {
         try onMain {

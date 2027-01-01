@@ -102,6 +102,9 @@ import IsiXPluginKit
         if let missing = marked.compactMap(\.levels.missing).first {
             text += "\nConfira: parece faltar um disco entre \(missing.above.name) e \(missing.below.name). Os níveis com “?” dependem dele."
         }
+        if marked.contains(where: \.levels.isDisputed) {
+            text += "\nConfira: a distância entre as duas partes e os nomes delas não combinam. R de novo, e ↑ ou ↓ trocam os da janela da frente."
+        }
         if slices.contains(where: { slice in !marked.contains { $0.place.isAligned(with: slice.place) } }) {
             text += "\nUm axial aberto foi feito com outro posicionamento do paciente: nele o nível não aparece."
         }
@@ -144,12 +147,13 @@ import IsiXPluginKit
         case _ where viewer.map({ !canMark(in: $0, study) }) ?? false:
             finish()
             return false
-        case (51, _): change { $0.undo() }
-        case (126, _): change { $0.shift(-1) }
-        case (125, _): change { $0.shift(1) }
-        case (_, "c"): change { $0.start(at: .c2c3) }
-        case (_, "t"), (_, "d"): change { $0.start(at: .t12l1) }
-        case (_, "l"): change { $0.start(at: .l5s1) }
+        // ⌫ desfaz o último clique, onde quer que ele esteja; as outras valem para os nomes da janela da frente.
+        case (51, _): change(in: marking?.current == nil ? viewer : nil) { $0.undo() }
+        case (126, _): change(in: viewer) { $0.shift(-1) }
+        case (125, _): change(in: viewer) { $0.shift(1) }
+        case (_, "c"): change(in: viewer) { $0.start(at: .c2c3) }
+        case (_, "t"), (_, "d"): change(in: viewer) { $0.start(at: .t12l1) }
+        case (_, "l"): change(in: viewer) { $0.start(at: .l5s1) }
         default: return false
         }
         refresh(study)
@@ -161,25 +165,59 @@ import IsiXPluginKit
         return place.study == study && isAlongTheSpine(geometry, in: place)
     }
 
-    /// Muda a coluna do último clique; antes dele, a da janela em que se vai clicar.
-    private func change(_ action: (inout SpineLevels) -> Void) {
+    /// Muda uma contagem com uma tecla.
+    private func change(in viewer: IsiXViewer?, _ action: (inout SpineLevels) -> Void) {
         guard let marking else { return }
-        let index = marking.current ?? spine(at: marking.place)
+        let index = spine(of: marking, in: viewer)
         action(&spines[index].levels)
+        self.marking?.place = spines[index].place
         self.marking?.current = index
         self.marking?.refused = false
     }
 
-    /// A coluna que começa neste lugar, já marcada ou nova.
-    private func spine(at place: Place) -> Int {
-        if let index = spines.firstIndex(where: { $0.place == place }) { return index }
+    /// A contagem que uma tecla muda: a do último clique ou, se ela não aparece na janela da frente, a que aparece. Uma janela sem nenhum disco
+    /// marcado começa outra: os nomes da outra parte da coluna não mudam.
+    private func spine(of marking: Marking, in viewer: IsiXViewer?) -> Int {
+        guard let viewer, let place = place(of: viewer), let geometry = try? viewer.geometry() else {
+            return marking.current ?? spines.firstIndex { $0.place == marking.place } ?? newSpine(at: marking.place)
+        }
+        let shown = spines.indices.filter { spines[$0].place.isAligned(with: place) && isShown(spines[$0].levels, in: geometry) }
+        if let current = marking.current, shown.contains(current) || shown.isEmpty && spines[current].levels.isEmpty { return current }
+        return shown.first ?? newSpine(at: place)
+    }
+
+    /// Uma contagem ainda sem discos neste lugar.
+    private func newSpine(at place: Place) -> Int {
+        if let index = spines.firstIndex(where: { $0.place == place && $0.levels.isEmpty }) { return index }
         spines.append(Spine(place: place, levels: SpineLevels(first: place.start)))
         return spines.count - 1
     }
 
-    /// A coluna em que um clique entra: a que tem um disco vizinho, para continuar a contagem dela, ou a desta janela.
-    private func spine(for point: Vec3, in place: Place) -> Int {
-        spines.firstIndex { $0.place.isAligned(with: place) && $0.levels.reaches(point) } ?? spine(at: place)
+    /// A contagem em que um clique entra: a de um disco vizinho, para continuá-la; a que uma tecla acabou de começar; a que já aparece nesta
+    /// janela; ou uma nova.
+    private func spine(for point: Vec3, in place: Place, _ geometry: IsiXImageGeometry) -> Int {
+        let near = spines.indices.filter { spines[$0].place.isAligned(with: place) }
+            .compactMap { index in spines[index].levels.distance(to: point).map { (index: index, levels: $0) } }.sorted { $0.levels < $1.levels }
+        if let first = near.first, first.levels <= SpineLevels.reach { return first.index }
+        if let current = marking?.current, spines[current].levels.isEmpty, spines[current].place.isAligned(with: place) { return current }
+        return near.first { spines[$0.index].place == place && isShown(spines[$0.index].levels, in: geometry) }?.index ?? newSpine(at: place)
+    }
+
+    /// Se algum disco marcado está no campo desta imagem.
+    private func isShown(_ levels: SpineLevels, in geometry: IsiXImageGeometry) -> Bool {
+        levels.clicks.contains { click in
+            let pixel = geometry.pixelPoint(of: IsiXVector3(x: click.x, y: click.y, z: click.z))
+            return pixel.x >= 0 && pixel.y >= 0 && pixel.x <= Double(geometry.columns) && pixel.y <= Double(geometry.rows)
+        }
+    }
+
+    /// Confere entre si as contagens de um exame.
+    private func compareSpines(of study: String) {
+        let mine = spines.indices.filter { spines[$0].place.study == study }
+        let disputed = mine.filter { index in
+            mine.contains { $0 != index && spines[$0].place.isAligned(with: spines[index].place) && spines[$0].levels.disagrees(with: spines[index].levels) }
+        }
+        for index in mine { spines[index].levels.isDisputed = disputed.contains(index) }
     }
 
     // MARK: o mouse
@@ -207,7 +245,7 @@ import IsiXPluginKit
                 finish()
                 return false
             }
-            let index = spine(for: point, in: place), isMarked = spines[index].levels.mark(point)
+            let index = spine(for: point, in: place, geometry), isMarked = spines[index].levels.mark(point)
             self.marking?.place = place
             self.marking?.current = index
             self.marking?.dragged = spines[index].levels.index(near: point)
@@ -236,7 +274,7 @@ import IsiXPluginKit
         var labels = spines.filter { $0.place.isAligned(with: place) }.flatMap { $0.levels.sideLabels(origin: plane.origin, normal: plane.normal) }.map {
             ImageLabel(text: $0.text, style: .disc, place: .beside(plane.pixel($0.disc), at: plane.pixel($0.place)), showsDot: isMarking)
         }
-        if isMarking, isAlongTheSpine(geometry, in: place) { labels.append(ImageLabel(text: hint(in: place), style: .hint, place: .top)) }
+        if isMarking, isAlongTheSpine(geometry, in: place) { labels.append(ImageLabel(text: hint(in: place, geometry), style: .hint, place: .top)) }
         return labels
     }
 
@@ -246,12 +284,14 @@ import IsiXPluginKit
             .compactMap { $0.levels.label(origin: plane.origin, normal: plane.normal, center: plane.center) }.first
     }
 
-    private func hint(in place: Place) -> String {
-        let index = marking?.place == place ? marking?.current : nil
-        let levels = (index.map { spines[$0] } ?? spines.first { $0.place == place })?.levels ?? SpineLevels(first: place.start)
+    private func hint(in place: Place, _ geometry: IsiXImageGeometry) -> String {
+        let current = (marking?.place == place ? marking?.current : nil).map { spines[$0].levels }
+        let levels = current.flatMap { $0.isEmpty || isShown($0, in: geometry) ? $0 : nil }
+            ?? spines.first { $0.place.isAligned(with: place) && isShown($0.levels, in: geometry) }?.levels ?? SpineLevels(first: place.start)
         if levels.isEmpty { return "Clique no disco \(levels.first.name)\n↑ ↓ trocam o nível" }
         if marking?.refused == true { return "Abaixo de S1-S2 não há disco\n↑ corrige os nomes" }
         if let missing = levels.missing { return "Parece faltar um disco\nentre \(missing.above.name) e \(missing.below.name)" }
+        if levels.isDisputed { return "As duas contagens não combinam\n↑ ↓ trocam o nível" }
         return "Clique nos outros discos\n⌫ desfaz, Enter termina"
     }
 
@@ -303,6 +343,7 @@ import IsiXPluginKit
     }
 
     private func redraw(_ study: String) {
+        compareSpines(of: study)
         for viewer in viewers(of: study) { viewer.setNeedsDisplay() }
         for item in reconstructions.values where item.place.study == study {
             for plane in Self.planes { item.window.setNeedsDisplay(on: plane) }
@@ -396,7 +437,7 @@ import IsiXPluginKit
         var center: Vec3 { Vec3(geometry.patientPoint(of: IsiXPixelPoint(x: Double(geometry.columns) / 2, y: Double(geometry.rows) / 2))) }
 
         /// Sagital ou coronal, e não axial.
-        var isLongitudinal: Bool { normal.length > 1e-9 && abs(normal.z) < 0.72 * normal.length }
+        var isLongitudinal: Bool { SpineLevels.isAlong(normal) }
 
         func pixel(_ point: Vec3) -> IsiXPixelPoint { geometry.pixelPoint(of: IsiXVector3(x: point.x, y: point.y, z: point.z)) }
     }

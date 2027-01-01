@@ -97,10 +97,10 @@ final class SpineLevelTests: XCTestCase {
         XCTAssertEqual(names(levels), ["C2-C3", "C3-C4"])
         levels.start(at: .l5s1)
         XCTAssertEqual(names(levels), ["L4-L5", "L5-S1"], "o primeiro clique é que é L5-S1")
-        XCTAssertTrue(levels.reaches(lumbar[3]))
-        XCTAssertTrue(levels.reaches(lumbar[3] + Vec3(x: 30, y: 0, z: 0)))
-        XCTAssertFalse(levels.reaches(lumbar[0]))
-        XCTAssertFalse(SpineLevels(first: .l5s1).reaches(lumbar[5]))
+        XCTAssertEqual(levels.distance(to: lumbar[3]) ?? 9, 1, accuracy: 0.15)
+        XCTAssertEqual(levels.distance(to: lumbar[3] + Vec3(x: 30, y: 0, z: 0)) ?? 9, 1, accuracy: 0.15, "em outro corte sagital")
+        XCTAssertEqual(levels.distance(to: lumbar[0]) ?? 0, 4, accuracy: 0.4)
+        XCTAssertNil(SpineLevels(first: .l5s1).distance(to: lumbar[5]))
     }
 
     // MARK: o nível de um corte
@@ -132,9 +132,9 @@ final class SpineLevelTests: XCTestCase {
     func testOnlyOneDisc() {
         let levels = marked([lumbar[5]])
         XCTAssertEqual(label(levels, z: 6), "L5-S1")
-        XCTAssertEqual(label(levels, z: 22), "L5")
+        XCTAssertEqual(label(levels, z: 18), "L5")
         XCTAssertNil(label(levels, z: 42), "o disco de cima não foi marcado")
-        XCTAssertEqual(label(levels, z: -10), "S1")
+        XCTAssertEqual(label(levels, z: -8), "S1")
     }
 
     func testAboveC2C3() {
@@ -154,10 +154,10 @@ final class SpineLevelTests: XCTestCase {
         XCTAssertEqual(beside.map(\.text), ["T12-L1", "L1-L2", "L2-L3", "L3-L4", "L4-L5", "L5-S1"])
         XCTAssertEqual(beside[4].disc, Vec3(x: 12, y: 6, z: 38), "no plano do corte")
         XCTAssertEqual(beside[4].place.x, 12, accuracy: 1e-9)
-        XCTAssertEqual(beside[4].place.y, 6 - 22, accuracy: 1, "na frente do disco")
+        XCTAssertEqual(beside[4].place.y, 6 - 20.5, accuracy: 1, "na frente do disco")
         XCTAssertEqual(beside[4].place.z, 38, accuracy: 1e-9)
         let across = levels.sideLabels(origin: coronal.origin, normal: coronal.normal)
-        XCTAssertEqual(across[4].place.x, 31, accuracy: 1, "ao lado do corpo vertebral")
+        XCTAssertEqual(across[4].place.x, 28, accuracy: 1, "ao lado do corpo vertebral")
         XCTAssertTrue(levels.sideLabels(origin: Vec3(x: 0, y: 0, z: 38), normal: Vec3(x: 0, y: 0, z: 1)).isEmpty, "no axial, não")
     }
 

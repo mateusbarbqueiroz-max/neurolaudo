@@ -80,6 +80,73 @@ final class TiltedPairTests: XCTestCase {
         XCTAssertEqual(misses, [Int](repeating: 0, count: 20))
     }
 
+    // MARK: um exame em blocos e o outro em uma pilha reta
+
+    /// Uma pilha reta, de 5 em 5 mm, com o meio da imagem `front` mm na frente da coluna.
+    private static func straight(_ heights: ClosedRange<Double>, front: Double, table: Vec3) -> SlicePlanes {
+        let all = Array(stride(from: heights.lowerBound, through: heights.upperBound, by: 5))
+        return SlicePlanes(centers: all.map { Vec3(x: 0, y: -front, z: $0) + table }, normals: all.map { _ in Vec3(x: 0, y: 0, z: 1) })
+    }
+
+    private static func blocks(_ tilts: [Double], table: Vec3) -> SlicePlanes {
+        var planes = SlicePlanes(centers: [], normals: [])
+        for (disc, tilt) in zip(discs, tilts) {
+            let angle = tilt * .pi / 180, up = Vec3(x: 0, y: -sin(angle), z: cos(angle))
+            for step in steps {
+                planes.centers.append(Vec3(x: 0, y: disc.y, z: disc.z) + up * step + table)
+                planes.normals.append(up)
+            }
+        }
+        return planes
+    }
+
+    /// O meio da pilha reta está longe da coluna: a altura dele, na direção dos blocos, é a de outro lugar.
+    func testBlocksAndAStraightStack() throws {
+        let table = Vec3(x: 3, y: 12, z: 41), zero = Vec3(x: 0, y: 0, z: 0)
+        let blocks = Self.blocks([32, 23, 14, 5, -4], table: zero), stack = Self.straight(-95...90, front: 45, table: table)
+        let pairs = try XCTUnwrap(blocks.pairs(with: stack, shift: table))
+        for slice in blocks.centers.indices {
+            let twin = try XCTUnwrap(pairs.prior[slice], "corte \(slice)")
+            XCTAssertEqual(stack.centers[twin].z - table.z, blocks.centers[slice].z, accuracy: 2.6, "corte \(slice)")
+        }
+        // O contrário: o corte reto que passa em um disco leva ao meio do bloco dele; entre dois blocos, sem par.
+        for (index, disc) in Self.discs.enumerated() {
+            let slice = try XCTUnwrap(stack.centers.indices.min { abs(stack.centers[$0].z - table.z - disc.z) < abs(stack.centers[$1].z - table.z - disc.z) })
+            let twin = try XCTUnwrap(pairs.current[slice], "disco \(index)")
+            XCTAssertTrue([4 * index + 1, 4 * index + 2].contains(twin), "disco \(index): \(twin)")
+        }
+        XCTAssertNil(pairs.current[stack.centers.count - 1].flatMap { $0 < 16 ? $0 : nil }, "acima de L1-L2, nunca o bloco de outro disco")
+        // Visto do outro exame, é o mesmo par.
+        let other = try XCTUnwrap(stack.pairs(with: blocks, shift: table * -1))
+        XCTAssertEqual(other.prior, pairs.current)
+        XCTAssertEqual(other.current, pairs.prior)
+        // Dois exames do mesmo tipo seguem como antes.
+        XCTAssertNil(stack.pairs(with: stack, shift: zero))
+        XCTAssertNil(blocks.pairs(with: blocks, shift: zero))
+    }
+
+    /// U com o atual em blocos e o anterior reto: o nível é o do disco, e o aviso diz "no mesmo nível".
+    func testLevelWithAStraightPrior() async throws { try await Self.levelWithAStraightPrior() }
+
+    @MainActor private static func levelWithAStraightPrior() async throws {
+        let table = Vec3(x: 3, y: 12, z: 41), now = try axial([32, 23, 14, 5, -4], table: Vec3(x: 0, y: 0, z: 0), aim: 0)
+        let planes = straight(-95...90, front: 45, table: table), before = try axial([0, 0, 0, 0, 0], table: table, aim: 0)
+        before.stubSlices = planes.centers.map { center in
+            var geometry = before.stubSlices[0].geometry
+            geometry.imagePosition = IsiXVector3(x: center.x - Double(side) / 2 * spacing, y: center.y - Double(side) / 2 * spacing, z: center.z)
+            return (geometry, before.stubSlices[0].pixels)
+        }
+        before.stubSeries.sliceCount = before.stubSlices.count
+        let spine = SpineShift.Answer.found(SpineShift.Found(shift: table, trust: .certain))
+        for (index, disc) in discs.enumerated() {
+            try now.setCurrentSlice(4 * index + 1)
+            let (level, twins) = await CompareCommand.align(before, to: now, spine: spine)
+            XCTAssertEqual(level, .matched)
+            XCTAssertNotNil(twins, "rolar um leva o outro ao mesmo disco")
+            XCTAssertEqual(planes.centers[try before.currentPosition().slice].z - table.z, disc.z - 2.5, accuracy: 3.2, "disco \(index)")
+        }
+    }
+
     // MARK: rolar o par
 
     /// A trava do IsiX mantém uma distância fixa, que só serve para um disco. Com o par na tela, rolar um dos dois leva o outro ao mesmo disco.

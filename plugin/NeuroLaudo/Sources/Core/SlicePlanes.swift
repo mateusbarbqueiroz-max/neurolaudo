@@ -66,6 +66,26 @@ struct SlicePlanes: Equatable, Sendable {
         }
     }
 
+    /// Se os cortes não são todos paralelos: um axial em blocos, cada um com a inclinação do seu disco.
+    private var isTilted: Bool { normals.contains { Self.tilt($0, normals[0]) > 3 } }
+
+    /// Os pares de cortes entre um axial em blocos e o de outro exame em uma pilha reta. O técnico centra cada bloco no disco, e dali se sabe
+    /// que corte da pilha passa no mesmo lugar; o meio da pilha pode estar longe da coluna. `shift`: quanto somar à posição de um ponto deste
+    /// exame para achar o mesmo ponto no outro. `nil` se os dois são do mesmo tipo.
+    func pairs(with other: SlicePlanes, shift: Vec3) -> BlockTwins? {
+        guard isTilted != other.isTilted else { return nil }
+        guard isTilted else { return other.pairs(with: self, shift: shift * -1).map { BlockTwins(prior: $0.current, current: $0.prior) } }
+        /// O mais perto, até 10 mm.
+        func nearest(_ count: Int, _ distance: (Int) -> Double) -> Int? {
+            (0..<count).map { (slice: $0, distance: distance($0)) }.filter { $0.distance <= 10 }.min { $0.distance < $1.distance }?.slice
+        }
+        func distance(_ slice: Int, _ plane: Int) -> Double { abs((centers[slice] + shift - other.centers[plane]).dot(other.normals[plane])) }
+        var twins = BlockTwins(prior: [:], current: [:])
+        for slice in centers.indices { twins.prior[slice] = nearest(other.centers.count) { distance(slice, $0) } }
+        for plane in other.centers.indices { twins.current[plane] = nearest(centers.count) { distance($0, plane) } }
+        return twins
+    }
+
     /// Para cada corte, o de `other` no mesmo lugar do bloco. O técnico centra cada bloco em um disco, nos dois exames; a inclinação e o
     /// centro da imagem variam, e com eles a posição em milímetros. `offset`: quanto o outro exame está adiante na `direction`, para achar
     /// o bloco. Sem os cortes de um disco que o outro exame não cobre; vazio se não são blocos.
