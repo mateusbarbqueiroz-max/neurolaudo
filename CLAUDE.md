@@ -173,8 +173,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   sessão (`republicar.yml` os copia para uma versão de teste).
 - AppleScript do teste: `repeat with e in (entire contents of window ...)` não acha nada (o erro some
   no `try`); ler a lista antes, `set todos to (get entire contents of window ...)`, como no ASPECTS de `isix.yml`.
-- O GitHub dá um servidor Mac por vez: um segundo teste na fila é cancelado em 15 min. Disparar um depois do outro. Quando o Mac de
-  sempre (`xcode-27`) não vem, `-f maquina=macos-26-intel` costuma abrir em segundos (`plugin.yml`, `mesa.yml` e `isix.yml`;
+- O GitHub dá um `xcode-27` por vez: um segundo teste na fila é cancelado em 15 min. Disparar um depois do outro. Quando ele não vem,
+  `-f maquina=macos-26-intel` costuma abrir em segundos, também dois ao mesmo tempo (`plugin.yml`, `mesa.yml` e `isix.yml`;
   umas quatro vezes mais lento: não serve para medir tempos, e o `isix.yml` ali triplica as esperas, `ESPERA` em `mac/teste/ui.sh`).
 - No Mac Intel do GitHub o serviço de ícones do macOS cai e trava o IsiX ao abrir: `sem_icones` em `mac/teste/ui.sh`.
 - O IsiX dos testes não pode ser aberto com `-hideListenerError YES`: é o "modo servidor", que esconde a lista de exames ao abrir.

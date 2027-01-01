@@ -7,6 +7,13 @@
 # A saída e as capturas (foto nome) ficam em $MESA/saida/NNN; MESA é /tmp/mesa se não for dado.
 REPO=mateusbarbqueiroz-max/neurolaudo; MESA="${MESA:-/tmp/mesa}"; RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
 mkdir -p "$MESA/saida"
+# Um passo mandado antes de a sessão abrir seria tomado por um de sessões anteriores e nunca rodaria.
+ID=$(gh api "repos/$REPO/actions/workflows/mesa.yml/runs?per_page=1" --jq '.workflow_runs[0] | select(.status != "completed") | .id')
+[ -n "$ID" ] || { echo "Nenhuma sessão aberta: gh workflow run mesa.yml --ref main"; exit 1; }
+for t in $(seq 1 200); do
+  curl -sfL -r 0-0 -o /dev/null "https://github.com/$REPO/releases/download/mesa/inicio-$ID.zip" && break
+  [ "$t" = 200 ] && { echo "a sessão $ID não abriu em 10 minutos"; exit 1; }; sleep 3
+done
 if [ ! -d "$MESA/ramo/.git" ]; then
   git init -q "$MESA/ramo" && git -C "$MESA/ramo" remote add origin "$(git -C "$RAIZ" remote get-url origin)" || exit 1
   git -C "$MESA/ramo" fetch -q origin refs/heads/mesa 2>/dev/null && git -C "$MESA/ramo" checkout -q -B mesa FETCH_HEAD \
