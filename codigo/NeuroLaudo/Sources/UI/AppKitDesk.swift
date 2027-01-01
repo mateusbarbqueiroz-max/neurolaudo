@@ -396,19 +396,21 @@ import CoreData
         }
     }
 
-    func restoreLayout() -> Bool {
+    func restoreLayout(focus: SeriesPlace?) -> Bool {
         settling?.cancel()
         let windows = shown, before = kept.filter { item in windows.contains { $0.window === item.window } }
         kept = []
         guard !before.isEmpty, windows.count == before.count else { return false }
+        let front = (windows.first { focus != nil && $0.place == focus } ?? windows[0]).window
         for item in before where Self.place(of: item.window) != item.place { load(item.place.series, into: item.window) }
         if isAreaNew {
             // O painel apareceu ou saiu enquanto o par estava à mostra: as mesmas séries, na mesma ordem, na área de agora.
-            tile(focus: before.first?.place, order: Self.reading(before.map(\.frame)).map { before[$0].place })
+            tile(focus: Self.place(of: front), order: Self.reading(before.map(\.frame)).map { before[$0].place })
             return true
         }
         // Arruma já, no lugar da arrumação que o IsiX marcou ao fechar a janela do exame anterior.
-        if let front = windows.first { hold(front.window, among: windows) }
+        front.makeKeyAndOrderFront(nil)
+        hold(front, among: windows)
         send("tileWindows:")
         settle {
             // O IsiX muda o zoom quando a janela muda de tamanho, às vezes só ao desenhar, e o zoom do par passa para as outras
