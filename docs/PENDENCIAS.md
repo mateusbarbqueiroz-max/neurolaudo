@@ -89,7 +89,7 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
 | Volumetria: medir o limite de repetição em idosos e em 1,5 T, se aparecer um banco público com exames repetidos nessas condições | dados públicos |
 | Lesões no FLAIR: ajustar o que o primeiro uso em exame real mostrar (tempo, memória, qualidade do mapa) | teste do usuário no Mac novo |
 | Tecla U na coluna em exame real: ver no registro (arquivo do Passo 3 do guia) se o PACS do hospital manda as imagens em JPEG-LS ("sagitais sem leitura"). Nesse caso o nível sai sempre "aproximado", e vale a pena ensinar o NeuroLaudo a lê-las (sem compressão, em JPEG sem perda e em JPEG 2000 ele já lê) | o primeiro uso no Mac novo |
-| Ler o teste completo de segunda-feira, 4 de janeiro, a primeira rodada automática depois da versão de 01/01 | a rodada automática |
+| Ler o teste completo de segunda-feira, 4 de janeiro, a primeira rodada automática depois da versão de 01/01. Ela é no macOS 27, onde ainda não foi visto se o JPEG 2000 é lido como no 26 ("U na coluna lê os sagitais também em JPEG 2000") | a rodada automática |
 | Apagar no GitHub os ramos `mesa` e `mesa-codigo` e a versão `mesa` (saídas dos testes, só exames sintéticos). Não atrapalham: `mesa.yml` os reaproveita | uma sessão com permissão para apagar |
 
 ## Feito
@@ -114,14 +114,15 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
   monitores, exames sintéticos e o IsiX 6.2.2 em português. Corrigido: o exame que abria com uma série por monitor e não era arrumado, o
   **U** que empurrava séries de um monitor para o outro, a série ativa que mudava sozinha e o **N Z** que trazia série já fechada. A mudança
   da série ativa acontecia também com um monitor só, com o Laudite na frente (`docs/ANALISE-PLANTAO.md`). Falta ver nos monitores do usuário.
-- **Versão publicada em 01/01/2027**: 667 testes do complemento e 76 do motor em Linux e, dentro do IsiX 6.2.2, o teste completo com
-  53 de 53 conferências (servidor com Apple Silicon, tela de 1024 x 768, agora também com os itens da coluna). O que mudou desde 30/12:
+- **Versão publicada em 01/01/2027**: 698 testes do complemento e 80 do motor em Linux e, dentro do IsiX 6.2.2, o teste completo com
+  77 de 77 conferências (servidor com chip da Apple, macOS 26). O que mudou desde 30/12:
   - a revisão do programa inteiro e o uso com exames reais públicos, também dentro do IsiX: erros corrigidos, medidas e limites em
     `docs/ANALISE-PLANTAO.md`;
   - coluna: o T2 adquirido abre no lugar do 3D ou da reformatação dele, e todos os sagitais começam na linha média, mesmo quando o
     localizador está longe dela;
   - volumetria: criança e adolescente sem percentis, aviso acima de 86 anos, um resultado antigo estragado não impede a comparação dos
-    outros, e a falta de espaço em disco é dita.
+    outros, e a falta de espaço em disco é dita;
+  - o que está nos seis itens acima.
   Falta o uso com exames do hospital.
 - **Conferência com exames reais de acervo público** (31/12/2026; Imaging Data Commons, anonimizados; nenhum entrou no repositório).
   Até aqui tudo tinha sido testado com exames sintéticos. Os números e os limites estão em `docs/ANALISE-PLANTAO.md`. O que mudou:
