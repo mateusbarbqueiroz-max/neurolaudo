@@ -443,7 +443,8 @@ import CoreData
             guard event.keyCode == right || event.keyCode == left,
                   event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
                   let window = NSApp.keyWindow, Self.place(of: window) != nil, !(window.firstResponder is NSText) else { return event }
-            handler(event.keyCode == right ? 1 : -1)
+            // Segurada, ela passaria por todas as séries.
+            if !event.isARepeat { handler(event.keyCode == right ? 1 : -1) }
             return nil
         }
     }
@@ -516,6 +517,10 @@ import CoreData
             } else {
                 for item in shown where item.place.study == study { item.window.close() }
             }
+        }
+        // As minimizadas no Dock não estão entre as da tela, e para o IsiX continuam abertas.
+        for window in NSApp.windows where window.isMiniaturized {
+            if let place = Self.place(of: window), studies.contains(place.study) { window.close() }
         }
     }
 

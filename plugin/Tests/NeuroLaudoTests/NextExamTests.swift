@@ -45,4 +45,19 @@ final class NextExamTests: XCTestCase {
         XCTAssertFalse(PriorStudies.isOld(night, among: [undated]), "sem data não dá para dizer")
         XCTAssertFalse(PriorStudies.isOld(undated, among: [night]))
     }
+
+    /// Os exames de um plantão que atravessa a meia-noite têm laudos próprios, qualquer que seja o primeiro a ser concluído.
+    func testExamsOfTheSameShiftAreStillPendingAcrossMidnight() {
+        let midnight = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 100 * 86_400))
+        func exam(_ uid: String, _ name: String, hours: Double) -> StudyInfo {
+            StudyInfo(uid: uid, date: midnight.addingTimeInterval(hours * 3_600), modalities: ["MR"], description: name)
+        }
+        let brain = exam("encefalo", "RM ENCEFALO", hours: 0.2), neck = exam("cervical", "RM COLUNA CERVICAL", hours: -0.2)
+        XCTAssertEqual(PriorStudies.pending(besides: brain, among: [neck]).map(\.uid), ["cervical"])
+        XCTAssertEqual(PriorStudies.pending(besides: neck, among: [brain]).map(\.uid), ["encefalo"])
+        let yesterday = exam("lombar", "RM COLUNA LOMBAR", hours: -20)
+        XCTAssertEqual(PriorStudies.pending(besides: brain, among: [yesterday]).map(\.uid), [], "de outro plantão: veio só para consulta")
+        let before = exam("controle", "RM ENCEFALO", hours: -4)
+        XCTAssertEqual(PriorStudies.pending(besides: brain, among: [before]).map(\.uid), [], "é o anterior deste")
+    }
 }

@@ -63,6 +63,36 @@ final class StudyRegionTests: XCTestCase {
         XCTAssertEqual(regions("TC REGIAO CERVICAL"), [.spine])
     }
 
+    /// Os nomes curtos da lista de trabalho.
+    func testShortNamesOfTheSpine() {
+        for name in ["RM COL CERV", "RM COL. LOMBAR", "TC COL CERV/DORS/LOMB", "RM COLUNA LS", "RM COL TOTAL", "RM LOMBOSSACRO", "RM TORACOLOMBAR", "RM CERV"] {
+            XCTAssertEqual(regions(name), [.spine], name)
+        }
+        // «Col» também é cor, e colo.
+        XCTAssertEqual(regions("ep2d_diff_ColFA"), [])
+        XCTAssertEqual(regions("RM COL UTERO"), [])
+        XCTAssertEqual(regions("TC COL FEMUR"), [])
+        for (one, other) in [("RM COLUNA CERV", "RM COLUNA LOMBAR"), ("RM COL CERV", "RM COL LOMBAR"), ("RM COL. CERV.", "RM COL. DORS."),
+                             ("RM COLUNA LS", "RM COLUNA CERVICAL"), ("TC COLUNA L-S", "TC COLUNA DORSAL"), ("RM COLUNA DORS", "RM COLUNA LOMB")] {
+            XCTAssertFalse(StudyRegion.canMatch(one, other), "\(one) e \(other)")
+            XCTAssertFalse(StudyRegion.canMatch(other, one), "\(other) e \(one)")
+        }
+        for (one, other) in [("RM COLUNA TORACOLOMBAR", "RM COLUNA LOMBAR"), ("RM COLUNA LS", "RM COLUNA LOMBOSSACRA"), ("RM COL CERV", "RM COLUNA CERVICAL"),
+                             ("RM LOMBOSSACRO", "RM COLUNA LOMBAR"), ("RM COLUNA CERV", "RM COLUNA"), ("RM COL DORSO LOMBAR", "RM COLUNA TORACICA")] {
+            XCTAssertTrue(StudyRegion.canMatch(one, other), "\(one) e \(other)")
+        }
+        XCTAssertEqual(StudyPart.firstDisc(series: "SAG T2", exam: "RM COL CERV"), .c2c3)
+        XCTAssertEqual(StudyPart.firstDisc(series: "SAG T2", exam: "RM COL DORS"), .t12l1)
+    }
+
+    func testOtherNamesOfTheHead() {
+        XCTAssertEqual(regions("RM FOSSA POSTERIOR"), [.brain])
+        XCTAssertEqual(regions("TC CRANIANA"), [.brain])
+        XCTAssertEqual(regions("TC DE CONDUTO AUDITIVO INTERNO"), [.ears])
+        XCTAssertEqual(regions("RM CONDUTOS AUDITIVOS"), [.ears])
+        XCTAssertEqual(regions("TC FOSSA ILIACA"), [])
+    }
+
     /// "Temporal" sozinho é o lobo, não o osso.
     func testTemporalLobeIsNotTemporalBone() {
         XCTAssertEqual(regions("RM ENCEFALO EPILEPSIA TEMPORAL"), [.brain])

@@ -106,7 +106,12 @@ final class DailyTests: XCTestCase {
             XCTAssertTrue(text.contains("Continua na tela: RM COLUNA CERVICAL"), text)
             XCTAssertEqual(h.desk.requests.suffix(3), [.close(["study-1", "study-0"]), .tile, .previousApp], "o que fica ocupa a tela")
             XCTAssertEqual(try state(h, "cervical"), 0)
+            // Logo em seguida, outro N X pode ser engano: ela ficaria na lista como ditada, sem laudo.
+            let warning = try h.problem(Command.finish, viewer: try viewer(h, "c-t2"))
+            XCTAssertTrue(warning.contains("RM COLUNA CERVICAL"), warning)
+            XCTAssertEqual(try state(h, "cervical"), 0)
             // Concluída também a cervical, não sobra nada.
+            h.advance(60)
             try h.context.stubRun(Command.finish, viewer: try viewer(h, "c-t2"))
             XCTAssertTrue(onScreen(h).isEmpty)
             XCTAssertEqual(h.plugin.dayCount?.today, 2)
@@ -281,6 +286,46 @@ final class DailyTests: XCTestCase {
         try open(h, "s1-flair")
         XCTAssertTrue(try h.problem(Command.next, viewer: try viewer(h, "s1-flair")).contains("Nenhum outro exame por laudar"))
         XCTAssertEqual(onScreen(h), ["s1-flair"])
+        }
+    }
+
+    /// Do exame seguinte só veio o relatório de dose: não há o que ler nele.
+    func testNextSkipsTheExamWithoutImages() throws {
+        try onMain { h in
+        fillList(h)
+        h.context.stubDatabase.stubStudies.append(IsiXStudy(stubUID: "vazio", patientID: "P5", studyDescription: "TC CRANIO",
+                                                            studyDate: Date(timeIntervalSince1970: 100 * 86_400), modalities: ["SR"]))
+        h.context.stubDatabase.stubSeries.append(IsiXSeries(stubUID: "vazio-dose", studyUID: "vazio", description: "Dose Report", modality: "SR",
+                                                            number: 1, imageCount: 1))
+        h.desk.list = ["study-1", "vazio", "ct"]
+        try open(h, "s1-flair")
+        try h.context.stubRun(Command.next, viewer: try viewer(h, "s1-flair"))
+        XCTAssertEqual(onScreen(h), ["ct-cranio"])
+        }
+    }
+
+    /// O IsiX não abre o exame seguinte: a tela volta a ser a de antes, e P de novo passa ao outro.
+    func testNextThatCannotBeOpenedBringsTheScreenBackAndIsSkipped() throws {
+        try onMain { h in
+        fillList(h)
+        h.context.stubDatabase.stubStudies.append(IsiXStudy(stubUID: "ct2", patientID: "P5", studyDescription: "TC FACE",
+                                                            studyDate: Date(timeIntervalSince1970: 100 * 86_400), modalities: ["CT"]))
+        h.context.stubDatabase.stubSeries.append(IsiXSeries(stubUID: "ct2-face", studyUID: "ct2", description: "Face 1.0", modality: "CT", number: 1,
+                                                            imageCount: 90))
+        h.desk.list = ["study-1", "ct", "ct2"]
+        h.context.stubDatabase.stubUnopenable = ["ct-cranio"]
+        try open(h, "s1-flair", "s1-dwi")
+        let warning = try h.problem(Command.next, viewer: try viewer(h, "s1-dwi"))
+        XCTAssertTrue(warning.contains("TC CRANIO de 11/04/1970"), warning)
+        XCTAssertEqual(Set(onScreen(h)), ["s1-flair", "s1-dwi"])
+        try h.context.stubRun(Command.next, viewer: try viewer(h, "s1-dwi"))
+        XCTAssertEqual(onScreen(h), ["ct2-face"])
+        // Chegaram as imagens que faltavam: ele volta a contar.
+        h.context.stubDatabase.stubUnopenable = []
+        h.desk.list = ["ct2", "ct"]
+        h.context.stubEmit(h.arrival([("ct", "ct-cranio")]), kind: .imagesAdded)
+        try h.context.stubRun(Command.next, viewer: try viewer(h, "ct2-face"))
+        XCTAssertEqual(onScreen(h), ["ct-cranio"])
         }
     }
 

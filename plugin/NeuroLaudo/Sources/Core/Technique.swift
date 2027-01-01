@@ -252,13 +252,11 @@ enum ExamName {
         case .spine:
             guard !StudyRegion.offersOptions(description) else { return "da coluna" }
             var levels: [String] = []
-            if words.contains("CERVICAL") { levels.append("cervical") }
-            if words.contains("TORACICA") || words.contains("DORSAL") { levels.append("torácica") }
-            if !words.isDisjoint(with: ["LOMBOSSACRA", "LOMBOSACRA", "LOMBO"]) {
-                levels.append("lombossacra")
-            } else if words.contains("LOMBAR") {
-                levels.append("lombar")
-            }
+            let said = StudyPart.spineLevels(in: StudyRegion.words(description))
+            if said.contains(0) { levels.append("cervical") }
+            if said.contains(1) { levels.append("torácica") }
+            if said.contains(2) { levels.append(said.contains(3) ? "lombossacra" : "lombar") }
+            if levels == ["cervical"], words.contains("CRANIOCERVICAL") { return "da transição craniocervical" }
             return "da coluna" + (levels.isEmpty ? "" : " " + Technique.joined(levels))
         case .vessels: return nil
         }

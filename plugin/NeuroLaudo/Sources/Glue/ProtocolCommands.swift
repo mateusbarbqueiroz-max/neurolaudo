@@ -96,6 +96,13 @@ struct ArrangedExam: Sendable {
         series.filter { $0.imageCount > 0 }.min { ($0.seriesNumber ?? Int.max) < ($1.seriesNumber ?? Int.max) }
     }
 
+    /// O exame tem alguma série de imagens neste Mac? Um relatório de dose não conta.
+    static func hasImages(_ study: String, database: IsiXDatabase) -> Bool {
+        ((try? database.series(inStudy: study)) ?? []).contains {
+            $0.imageCount > 0 && !nonImageModalities.contains(($0.modality ?? "").uppercased())
+        }
+    }
+
     /// Quantas séries sem posição no protocolo abrem de cada vez.
     static let extraSeriesAtOnce = 4
 

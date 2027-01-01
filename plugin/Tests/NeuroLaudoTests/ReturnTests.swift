@@ -10,28 +10,7 @@ final class ReturnTests: XCTestCase {
         try MainActor.assumeIsolated { try body(try Harness()) }
     }
 
-    /// Três exames de um paciente (hoje, o do ano passado e um mais antigo) e um de outro paciente.
-    @MainActor private func load(_ h: Harness, auto: Bool = true) {
-        func study(_ uid: String, _ patient: String, _ day: Double, _ name: String = "RM ENCEFALO", _ modality: String = "MR") -> IsiXStudy {
-            IsiXStudy(stubUID: uid, patientID: patient, studyDescription: name, studyDate: Date(timeIntervalSince1970: day * 86_400), modalities: [modality])
-        }
-        h.context.stubDatabase.stubStudies = [
-            study("hoje", "P1", 700), study("antes", "P1", 300), study("antigo", "P1", 100), study("coluna", "P1", 200, "RM COLUNA LOMBAR"),
-            study("outro", "P2", 700),
-        ]
-        func series(_ uid: String, _ study: String, _ name: String, _ number: Int) -> IsiXSeries {
-            IsiXSeries(stubUID: uid, studyUID: study, description: name, modality: "MR", number: number, imageCount: 30)
-        }
-        h.context.stubDatabase.stubSeries = [("h", "hoje"), ("a", "antes"), ("v", "antigo"), ("o", "outro")].flatMap { code, uid in
-            [series(code + "-loc", uid, "localizer", 1), series(code + "-dwi", uid, "ep2d_diff_TRACEW", 2), series(code + "-flair", uid, "Ax T2 FLAIR", 3)]
-        } + [series("h-t1", "hoje", "t1_mprage_sag", 4), series("c-t2", "coluna", "t2_tse_sag", 1)]
-        h.settings.set(auto, forKey: AutoOpen.settingsKey)
-        h.desk.onSwap = { [weak h] place, series in
-            guard let h, let viewer = h.context.stubViewers.first(where: { $0.stubSeries.seriesInstanceUID == place.series }) else { return false }
-            h.replace(viewer, series: series, study: place.study)
-            return true
-        }
-    }
+    @MainActor private func load(_ h: Harness, auto: Bool = true) { h.loadPatients(auto: auto) }
 
     /// O usuário vai até o PACS e clica no exame: o IsiX fecha todas as janelas e abre a primeira série dele.
     @MainActor private func link(_ h: Harness, _ series: String, after seconds: TimeInterval = 2) throws {

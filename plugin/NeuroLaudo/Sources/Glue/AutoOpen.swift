@@ -94,6 +94,14 @@ enum AutomaticFetch {
     var didArrive: ((_ study: String) -> Void)?
     /// Um exame da tela terminou de chegar. Verdadeiro se ele está em uma comparação, que se completa sozinha.
     var didComplete: ((_ study: String) -> Bool)?
+    /// Chegaram mais séries de um exame da tela, já arrumado.
+    var didGrow: ((_ study: String, _ series: Set<String>) -> Void)?
+    /// O exame ficou como o IsiX o abriu: não havia o que arrumar.
+    var didLeaveAsOpened: ((_ study: String) -> Void)?
+    /// Chegaram mais imagens de um exame que não está na tela. Verdadeiro se ele já foi concluído: não volta sozinho.
+    var didArriveLate: ((_ study: String) -> Bool)?
+    /// Na frente está o exame de outro paciente: o usuário já passou a ele.
+    var isBehind: ((_ study: String) -> Bool)?
 
     /// O que o IsiX sabe da transferência de um exame.
     var transfer: ((_ study: String) -> Transfer?)?
@@ -115,6 +123,10 @@ enum AutomaticFetch {
     private var openedWhileArriving: Set<String> = []
     /// Exames com janela aberta sobre os quais já se decidiu.
     private var settled: Set<String> = []
+    /// Exames prontos para arrumar que esperam o de outro paciente sair da frente, e se já eram lidos.
+    private var behind: [String: Bool] = [:]
+    /// As séries que chegaram de cada exame desde a última vez em que ele terminou de chegar.
+    private var newSeries: [String: Set<String>] = [:]
     private var quietDepth = 0
 
     init(store: SettingsStore, context: IsiXPluginContext, timing: Timing) {
@@ -173,9 +185,12 @@ enum AutomaticFetch {
     }
 
     /// Entraram imagens nestes exames (`arriving`); `isComplete`: todas as que o IsiX leu desta vez.
-    func imagesAdded(to studies: Set<String>, isComplete: Bool) {
+    func imagesAdded(_ added: IsiXImagesAdded, to studies: Set<String>, isComplete: Bool) {
         let moment = now()
         for study in studies { lastImage[study] = moment }
+        for image in added.images where studies.contains(image.studyInstanceUID) {
+            newSeries[image.studyInstanceUID, default: []].insert(image.seriesInstanceUID)
+        }
         guard isComplete, !studies.isEmpty else { return }
         for study in studies { transferChanged(study) }
         after(timing.quiet) { [weak self] in self?.checkArrivals() }
@@ -223,10 +238,15 @@ enum AutomaticFetch {
     /// Uma série mudou de corte. Enquanto as imagens entram, o IsiX recarrega a série: o corte muda de número, ou o aviso se
     /// repete, sem ninguém rolar. Só conta outro corte com o mesmo número de cortes da última vez.
     func scrolled(_ id: IsiXViewerID, to slice: Int) {
-        guard !openedWhileArriving.isEmpty, let viewer = try? context.viewer(withID: id), let count = try? viewer.series().sliceCount,
+        guard !openedWhileArriving.isEmpty || !behind.isEmpty, let viewer = try? context.viewer(withID: id), let count = try? viewer.series().sliceCount,
               let study = ReportCommands.study(of: viewer) else { return }
         guard let last = lastSlices.updateValue((slice, count), forKey: id), last.count == count, last.slice != slice else { return }
         startedReading(study)
+        // Esperava a vez atrás de outro paciente, e o usuário veio a ele: as janelas ficam como estão.
+        if behind[study] != nil, isBehind?(study) != true {
+            behind[study] = nil
+            didArrange?(study, nil)
+        }
     }
 
     /// Ainda está chegando: a última imagem veio há pouco, ou o PACS ainda está mandando.
@@ -234,19 +254,41 @@ enum AutomaticFetch {
 
     private func arrived(_ study: String, isAlone: Bool) {
         let wasOpened = openedWhileArriving.remove(study) != nil, isBeingRead = started.remove(study) != nil
-        let wasClosed = dismissed.remove(study) != nil
-        if openedWhileArriving.isEmpty { lastSlices = [:] }
+        let wasClosed = dismissed.remove(study) != nil, series = newSeries.removeValue(forKey: study) ?? []
+        if openedWhileArriving.isEmpty, behind.isEmpty { lastSlices = [:] }
         let viewers = (try? context.openViewers()) ?? [], isShown = viewers.contains { ReportCommands.study(of: $0) == study }
         if isShown, didComplete?(study) == true { return }
         if !isShown, !viewers.isEmpty { didArrive?(study) }
+        if !isShown, didArriveLate?(study) == true { return }
         guard isEnabled else { return }
         if isShown {
-            guard wasOpened else { return }
+            guard wasOpened else { return didGrow?(study, series) ?? () }
             PluginLog.note("exame completo\(isBeingRead ? ", já em leitura: as janelas ficam como estão" : "")")
-            if isBeingRead { didArrange?(study, nil) } else { arrange(study) }
+            settle(study, isBeingRead: isBeingRead)
         } else if isAlone, !wasClosed, viewers.isEmpty {
             if fetchesAlone?() == true { return PluginLog.note("exame da busca automática do IsiX: fica na lista") }
             open(study)
+        }
+    }
+
+    /// O exame está inteiro: é arrumado ou, se já era lido, só vale o aviso. Atrás do de outro paciente, espera a vez: as janelas
+    /// dele viriam por cima do que se lê.
+    private func settle(_ study: String, isBeingRead: Bool) {
+        if isBehind?(study) == true {
+            behind[study] = isBeingRead
+            PluginLog.note("exame pronto atrás do de outro paciente: espera a vez")
+        } else if isBeingRead {
+            didArrange?(study, nil)
+        } else {
+            arrange(study)
+        }
+    }
+
+    /// Um exame saiu da tela: os que esperavam atrás dele têm a vez.
+    private func settleThoseBehind() {
+        for (study, isBeingRead) in behind where isBehind?(study) != true {
+            behind[study] = nil
+            settle(study, isBeingRead: isBeingRead)
         }
     }
 
@@ -269,7 +311,7 @@ enum AutomaticFetch {
     func studyOpened(_ study: String) {
         guard isEnabled, quietDepth == 0, !settled.contains(study) else { return }
         settled.insert(study)
-        guard isArriving(study) else { return after(timing.window) { [weak self] in self?.arrange(study) } }
+        guard isArriving(study) else { return after(timing.window) { [weak self] in self?.settle(study, isBeingRead: false) } }
         openedWhileArriving.insert(study)
         dismissed.remove(study)
         if lastImage[study] == nil {
@@ -286,14 +328,19 @@ enum AutomaticFetch {
     func expectAside(_ study: String) { dismissed.insert(study) }
 
     /// Este exame não deve ser arrumado sozinho enquanto estiver na tela.
-    func leaveAlone(_ study: String) { settled.insert(study) }
+    func leaveAlone(_ study: String) {
+        settled.insert(study)
+        behind[study] = nil
+    }
 
     /// A última janela do exame fechou: aberto de novo, é arrumado de novo.
     func studyClosed(_ study: String) {
         settled.remove(study)
         openedWhileArriving.remove(study)
         started.remove(study)
+        behind[study] = nil
         if isArriving(study) { dismissed.insert(study) }
+        if !behind.isEmpty { after(timing.window) { [weak self] in self?.settleThoseBehind() } }
     }
 
     /// O outro exame do paciente saiu da tela, concluído: este é arrumado como se fosse aberto agora.
@@ -306,12 +353,14 @@ enum AutomaticFetch {
         guard isEnabled, takeOver?(study) != true else { return }
         // Com mais de uma janela, o IsiX (ou o usuário) já escolheu como abrir.
         let viewers = ((try? context.openViewers()) ?? []).filter { ReportCommands.study(of: $0) == study }
-        guard viewers.count == 1 else { return }
+        guard !viewers.isEmpty else { return }
+        guard viewers.count == 1 else { return didLeaveAsOpened?(study) ?? () }
         do {
             let exam = try quietly { try ProtocolCommands.apply(context: context, studyUID: study, onlyRecognized: true, store: store, swap: swap) }
             didArrange?(study, exam)
         } catch {
             PluginLog.note("exame aberto não foi arrumado: \(NeuroLaudoPlugin.describe(error))")
+            didLeaveAsOpened?(study)
         }
     }
 }

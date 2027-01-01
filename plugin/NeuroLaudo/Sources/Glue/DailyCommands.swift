@@ -18,6 +18,8 @@ extension NeuroLaudoPlugin {
     static let globalKeysOption = "teclas-no-laudo"
     /// Por quanto tempo o segundo X conclui o exame com séries por abrir.
     static let finishConfirmSeconds: TimeInterval = 20
+    /// Um N X logo depois de outro pode ser engano: o exame que ficou na tela só é concluído com mais um.
+    static let finishAgainSeconds: TimeInterval = 5
     /// Ao rolar, de quanto em quanto tempo se pergunta ao IsiX qual é a janela da frente.
     static let frontCheckSeconds: TimeInterval = 0.25
 
@@ -38,10 +40,11 @@ extension NeuroLaudoPlugin {
         ViewerMeasures.viewersOfSameStudy(as: viewer, among: (try? context?.openViewers()) ?? [viewer])
     }
 
-    /// Com o par do U na tela, a janela do exame anterior responde pelo exame atual, que é o do laudo.
+    /// Com os dois exames do U na tela, a janela do anterior responde pelo exame atual, que é o do laudo.
     func examViewer(_ viewer: IsiXViewer?) -> IsiXViewer? {
-        guard let pair = pairShown, viewer?.id == pair.priorViewer else { return viewer }
-        return (try? context?.openViewers())?.first { $0.id == pair.viewer } ?? viewer
+        guard let viewer, let roles, place(of: viewer)?.study == roles.prior else { return viewer }
+        let open = ((try? context?.openViewers()) ?? []).filter { !closingViewers.contains($0.id) }
+        return open.first { $0.id == pairShown?.viewer } ?? open.first { place(of: $0)?.study == roles.current } ?? viewer
     }
 
     /// A janela que responde pelo exame da frente.
@@ -299,8 +302,17 @@ extension NeuroLaudoPlugin {
     func nextSeries(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
         guard let context, let autoOpen else { return }
         let study = try targetStudy(viewer, try context.database())
+        levelTask?.cancel()
         pairShown = nil
         autoOpen.leaveAlone(study)
+        // O link do PACS fechou este exame, que voltou só em parte para a comparação: antes de séries novas, ele volta inteiro.
+        if let rest = memory.takeRest(of: study), bring(rest, of: study) {
+            tile(study, focus: place(of: viewer)?.series)
+            noteFront(isCertain: true)
+            presenter?.show(MeasureOutcome(title: "Todas as janelas", text: "O exame voltou como estava. K de novo abre as outras séries.",
+                                           copyText: ""), in: nil)
+            return
+        }
         let exam = try autoOpen.quietly {
             try ProtocolCommands.apply(context: context, studyUID: study, seen: tracker.seenSeries(of: study),
                                        store: settingsInUse, swap: autoOpen.swap, turn: autoOpen.turn)
@@ -374,6 +386,41 @@ extension NeuroLaudoPlugin {
         notes.removeAll(where: \.isEmpty)
         guard !notes.isEmpty else { return }
         tell(MeasureOutcome(title: exam?.title ?? "Exame completo", text: notes.joined(separator: "\n"), copyText: ""), about: study)
+    }
+
+    /// O exame ficou como o IsiX o abriu (uma série só, ou várias janelas): resta dizer com que dá para comparar.
+    func leftAsOpened(_ study: String) {
+        // O joelho não tem linha média.
+        let window = ((try? context?.openViewers()) ?? []).first { place(of: $0)?.study == study }
+        if let window, !regions(of: window).isEmpty { startAtMidline(study) }
+        let note = comparisonNote(study)
+        if !note.isEmpty { tell(MeasureOutcome(title: "Exame anterior", text: note, copyText: ""), about: study) }
+    }
+
+    /// Chegaram mais séries de um exame já arrumado: as que mostram algo novo e não estão na tela.
+    func grew(_ study: String, with series: Set<String>) {
+        guard isInFront(study) else { return }
+        let new = missedSeries(of: study).filter { series.contains($0.uid) }
+        guard !new.isEmpty else { return }
+        let names = new.prefix(5).map { $0.description.isEmpty ? "sem nome" : $0.description }.joined(separator: "; ")
+        tell(MeasureOutcome(title: "Chegaram mais séries", text: "\(names)\(new.count > 5 ? " e mais \(new.count - 5)" : ""). K abre.", copyText: ""),
+             about: study)
+    }
+
+    /// Chegaram mais imagens de um exame já concluído. Ele não volta sozinho para a tela, mas quem laudou precisa saber.
+    func arrivedLate(_ study: String) -> Bool {
+        guard finished.contains(study) else { return false }
+        PluginLog.note("chegaram mais imagens de um exame já concluído")
+        noticeStudy = nil
+        presenter?.show(MeasureOutcome(title: "Exame já concluído", text: "Chegaram mais imagens de \(owner(of: study)). Abra-o pela lista para conferir.",
+                                       copyText: ""), in: nil)
+        return true
+    }
+
+    /// Na frente está o exame de outro paciente.
+    func isBehindAnotherPatient(_ study: String) -> Bool {
+        guard let front = ReportCommands.study(of: frontExamViewer), front != study else { return false }
+        return !patient(of: front).isSame(as: patient(of: study))
     }
 
     /// Com que exame dá para comparar este.
@@ -486,8 +533,11 @@ extension NeuroLaudoPlugin {
             guard let self, self.studiesOnScreen().contains(study) else { return }
             switch answer {
             case .found(let remote): self.fetch(remote, for: study, here: nil)
-            case .nothing: self.problem(Self.noPriorAnywhere)
-            case .silent: self.problem(Self.noPriorHere + ", e o PACS não respondeu. Traga o exame anterior pelo sistema do hospital.")
+            // Com outro paciente na frente, o aviso pareceria falar dele. De volta ao exame, U responde na hora.
+            case .nothing where self.isInFront(study): self.problem(Self.noPriorAnywhere)
+            case .silent where self.isInFront(study):
+                self.problem(Self.noPriorHere + ", e o PACS não respondeu. Traga o exame anterior pelo sistema do hospital.")
+            case .nothing, .silent: break
             }
         }
         guard isAsking == true else { throw PluginFailure(Self.noPriorHere + ". Traga o exame anterior do PACS e repita o comando.") }
@@ -506,7 +556,7 @@ extension NeuroLaudoPlugin {
             desk?.retrieve(remote.info.uid, from: remote.server)
         }
         priors?.requested(remote, for: study, isQuiet: isQuiet)
-        if isQuiet { return }
+        guard !isQuiet, isInFront(study) else { return }
         let name = ExamName.text(description: remote.info.description, modalities: remote.info.modalities)
         var text = "\(name)\(CompareCommand.dateText(remote.info.date)), do PACS. Entra ao lado quando chegar; pode seguir lendo."
         if let here { text += " U de novo compara com o\(CompareCommand.dateText(here.date)), que já está neste Mac." }
@@ -520,9 +570,14 @@ extension NeuroLaudoPlugin {
         guard pairShown == nil, brings || received.contains(study), let priors, !priors.asked.contains(study),
               studiesOnScreen().contains(study) else { return }
         priors.search(study) { [weak self] answer in
-            guard let self, case .found(let remote) = answer, self.pairShown == nil, self.isInFront(study) else { return }
+            guard let self, case .found(let remote) = answer, self.isInFront(study) else { return }
             if brings { self.fetch(remote, for: study, here: nil, isQuiet: true) }
-            if self.lastArranged?.study == study {
+            if let pair = self.pairShown {
+                // U veio antes da resposta. Se o mais recente já está vindo, quem conta é o aviso da chegada dele.
+                guard !brings, pair.current.study == study, pair.prior.study != remote.info.uid else { return }
+                self.tell(MeasureOutcome(title: "Exame anterior", text: "Há um mais recente no PACS,\(CompareCommand.dateText(remote.info.date)). U volta ao "
+                    + "exame inteiro, e U de novo o traz.", copyText: ""), about: study)
+            } else if self.lastArranged?.study == study {
                 self.tellArranged()
             } else if self.autoOpen?.isEnabled != true || self.autoOpen?.isArriving(study) != true {
                 self.tell(MeasureOutcome(title: "Exame anterior", text: self.comparisonNote(study), copyText: ""), about: study)
@@ -561,6 +616,7 @@ extension NeuroLaudoPlugin {
         if let closes { memory.openedAside(closes) }
         pairShown = ShownPair(viewer: current.id, priorViewer: prior.id, current: plan.current, prior: plan.prior, closes: closes,
                               isWaiting: !plan.isMatched)
+        roles = (prior: plan.prior.study, current: plan.current.study)
         memory.focus(on: current.id, reading: plan.current.study, at: now(), isCertain: true)
         guard plan.isMatched else {
             return tell(MeasureOutcome(title: "O exame anterior está chegando", text: "A série equivalente entra ao lado quando ele terminar de "
@@ -661,6 +717,7 @@ extension NeuroLaudoPlugin {
         let slices = [pair.viewer, pair.priorViewer].compactMap { try? context?.viewer(withID: $0)?.currentPosition().slice }
         if slices.count == 2 { PluginLog.note("comparação encerrada nos cortes \(slices[0] + 1) e \(slices[1] + 1)") }
         pairShown = nil
+        roles = nil
         let study = pair.current.study, rest = memory.takeRest(of: study)
         if let rest { _ = bring(rest, of: study) }
         if let closes = pair.closes { desk?.close(studies: [closes]) }
@@ -707,9 +764,7 @@ extension NeuroLaudoPlugin {
         // O que está na tela sai antes: com os dois exames abertos, o IsiX leva o triplo do tempo para abrir cada janela.
         if !here.isEmpty { desk?.close(studies: here) }
         guard bring(exam.windows, of: exam.study) else {
-            for study in here {
-                if let left = memory.gone(study), bring(left.windows, of: study) { tile(study, focus: left.focus?.series) }
-            }
+            bringBack(here)
             throw PluginFailure("O IsiX não conseguiu abrir de novo as séries do exame.")
         }
         tile(exam.study, focus: exam.focus?.series)
@@ -717,6 +772,13 @@ extension NeuroLaudoPlugin {
         PluginLog.note("exame de volta: \(exam.windows.count) janela(s)")
         presenter?.show(MeasureOutcome(title: "Exame de volta", text: (ReportCommands.examLabel(exam.study, database: database) ?? "O último que saiu da tela")
             + "." + (here.isEmpty ? "" : " Repita para voltar ao outro."), copyText: ""), in: nil)
+    }
+
+    /// Os exames que acabaram de sair da tela voltam como estavam: o que entraria no lugar deles não abriu.
+    private func bringBack(_ studies: Set<String>) {
+        for study in studies {
+            if let left = memory.gone(study), bring(left.windows, of: study) { tile(study, focus: left.focus?.series) }
+        }
     }
 
     /// Anota em que janela o usuário está, para o exame voltar nela. Quando o IsiX fecha tudo, já é tarde para perguntar.
@@ -815,12 +877,16 @@ extension NeuroLaudoPlugin {
         }
         let left = missedSeries(of: study)
         let isConfirmed = finishWarning.map { $0.study == study && now().timeIntervalSince($0.at) <= Self.finishConfirmSeconds } ?? false
-        if !left.isEmpty, !isConfirmed {
+        // O segundo N X, dado por engano, cai no exame que ficou na tela.
+        let isAnother = leftOnScreen.contains(study) && (finishedAt.map { now().timeIntervalSince($0) <= Self.finishAgainSeconds } ?? false)
+        if !isConfirmed, !left.isEmpty || isAnother {
             finishWarning = (study, now())
             let names = left.prefix(5).map { $0.description.isEmpty ? "sem nome" : $0.description }.joined(separator: "; ")
             let more = left.count > 5 ? " e mais \(left.count - 5)" : ""
-            presenter?.show(.problem(left.count == 1 ? "Falta abrir uma série" : "Faltam abrir \(left.count) séries",
-                                     "\(names)\(more). K abre; concluir de novo fecha assim mesmo."), in: window)
+            let missing = left.isEmpty ? "Concluir de novo fecha este também." : "\(names)\(more). K abre; concluir de novo fecha assim mesmo."
+            // Com o nome do paciente, o aviso vai direto para a tela, e não como erro, que fica no registro.
+            presenter?.show(.problem(left.isEmpty ? "Este é outro exame" : left.count == 1 ? "Falta abrir uma série" : "Faltam abrir \(left.count) séries",
+                                     (isAnother ? owner(of: study) + ".\n" : "") + missing), in: window)
             return
         }
         finishWarning = nil
@@ -843,6 +909,7 @@ extension NeuroLaudoPlugin {
                                        text: [text, text == nil ? nil : "", count, note, hint].compactMap { $0 }.joined(separator: "\n"),
                                        copyText: text ?? ""), in: nil)
         memory.conclude(closing)
+        leftOnScreen = studiesOnScreen().subtracting(closing)
         desk?.close(studies: closing)
         markDictated(study)
         if let next = kept.first ?? studiesOnScreen().subtracting(closing).min() { tile(next) }
@@ -864,9 +931,9 @@ extension NeuroLaudoPlugin {
         let here = studiesOnScreen(), read = study.flatMap { (try? database.study(withInstanceUID: $0)) ?? nil }
         let date = read == nil ? now() : read?.studyDate
         return desk?.nextInList(after: study ?? "") { uid in
-            guard !finished.contains(uid), !here.contains(uid), let exam = (try? database.study(withInstanceUID: uid)) ?? nil,
+            guard !finished.contains(uid), !here.contains(uid), !unopenable.contains(uid), let exam = (try? database.study(withInstanceUID: uid)) ?? nil,
                   exam.state < Self.dictated, ListOrder.mayBeWaiting(exam.studyDate, after: date) else { return false }
-            return !CompareCommand.isOld(exam, database: database)
+            return !CompareCommand.isOld(exam, database: database) && ProtocolCommands.hasImages(uid, database: database)
         }
     }
 
@@ -877,16 +944,22 @@ extension NeuroLaudoPlugin {
         guard let next = waiting(after: ReportCommands.study(of: viewer) ?? memory.latest(where: { _ in true })?.study) else {
             throw PluginFailure("Nenhum outro exame por laudar na lista do IsiX.")
         }
+        guard let first = ProtocolCommands.firstSeries(try HeaderReader.series(inStudy: next, database: database)) else {
+            throw PluginFailure("O próximo exame da lista ainda não tem imagens neste Mac.")
+        }
         // Com o nome: o laudo aberto no outro programa pode ser o do paciente que acaba de sair.
         let whose = owner(of: next)
-        guard let first = ProtocolCommands.firstSeries(try HeaderReader.series(inStudy: next, database: database)) else {
-            throw PluginFailure("O próximo da lista ainda não tem imagens neste Mac: \(whose).")
-        }
         levelTask?.cancel()
         pairShown = nil
         if !here.isEmpty { desk?.close(studies: here) }
         desk?.releaseKeys()
-        try SeriesParts.open(first.uid, database: database)
+        do { try SeriesParts.open(first.uid, database: database) } catch {
+            PluginLog.note("próximo exame: o IsiX não abriu. \(Self.describe(error))")
+            unopenable.insert(next)
+            bringBack(here)
+            presenter?.show(.problem("Próximo exame", "O IsiX não conseguiu abrir o próximo da lista: \(whose). P passa ao seguinte."), in: nil)
+            return
+        }
         let left = here.isSubset(of: finished) ? "" : " O que estava na tela ficou por concluir: Z volta a ele."
         presenter?.show(MeasureOutcome(title: "Próximo exame", text: "\(whose).\(left)", copyText: ""), in: nil)
     }
@@ -978,7 +1051,8 @@ extension NeuroLaudoPlugin {
             techniqueCache = techniqueCache.filter { item in !patients.contains { $0.isSame(as: patient(of: item.key)) } }
             let arriving = autoOpen?.arriving(added) ?? []
             if !added.sopInstanceUIDsByCallingAETitle.isEmpty { received.formUnion(arriving) }
-            autoOpen?.imagesAdded(to: arriving, isComplete: added.isComplete)
+            unopenable.subtract(arriving)
+            autoOpen?.imagesAdded(added, to: arriving, isComplete: added.isComplete)
             arriving.forEach(searchPriorQuietly)
         case .viewerOpened(let id):
             viewerOpened(id)
@@ -986,6 +1060,10 @@ extension NeuroLaudoPlugin {
             // O IsiX ainda lista a janela por um instante depois deste aviso.
             closingViewers.insert(id)
             keeper?.closed(id)
+            if let pair = pairShown, id == pair.viewer || id == pair.priorViewer {
+                levelTask?.cancel()
+                pairShown = nil
+            }
             if let study = memory.close(id, at: now()) { left(study) }
             levels?.viewerClosed(id)
         case .sliceChanged(let id, let position):
@@ -1034,10 +1112,11 @@ extension NeuroLaudoPlugin {
         if settingsInUse?.bool(forKey: Self.panelOpenKey) == true, presenter?.isPanelVisible == false { openPanel() }
     }
 
-    /// Fecha os outros pacientes.
+    /// Fecha os outros pacientes, se este exame é mesmo o último que se pediu: um pesado, aberto antes, pode terminar de carregar
+    /// depois dele.
     private func closePrevious(than study: String) {
         soon { [weak self] in
-            guard let self, case let others = self.otherPatients(than: study), !others.isEmpty else { return }
+            guard let self, self.isInFront(study), case let others = self.otherPatients(than: study), !others.isEmpty else { return }
             self.desk?.close(studies: others)
         }
     }
@@ -1056,6 +1135,7 @@ extension NeuroLaudoPlugin {
         arrangedStudies.remove(study)
         startedAtMidline = startedAtMidline.filter { $0.study != study }
         if let pair = pairShown, pair.current.study == study || pair.prior.study == study { pairShown = nil }
+        if let roles, roles.current == study || roles.prior == study { self.roles = nil }
     }
 
     // MARK: opções

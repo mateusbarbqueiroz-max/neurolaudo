@@ -360,6 +360,28 @@ extension DeskManaging {
         #endif
     }
 
+    /// Há quanto tempo a tecla que se trata agora foi apertada: com o Mac ocupado, ela espera na fila.
+    static func keyAge() -> TimeInterval {
+        #if canImport(AppKit)
+        guard let event = NSApp.currentEvent, event.type == .keyDown else { return 0 }
+        let age = ProcessInfo.processInfo.systemUptime - event.timestamp
+        // Um evento sem hora, ou com outra contagem de tempo, conta como de agora.
+        return (0...60).contains(age) ? age : 0
+        #else
+        return 0
+        #endif
+    }
+
+    /// O macOS manda de novo, a cada instante, a tecla que continua apertada. Só vale durante o aviso da própria tecla.
+    static func isRepeatedKey() -> Bool {
+        #if canImport(AppKit)
+        guard let event = NSApp.currentEvent, event.type == .keyDown else { return false }
+        return event.isARepeat
+        #else
+        return false
+        #endif
+    }
+
     static func makeDesk() -> DeskManaging {
         #if canImport(AppKit)
         return AppKitDesk()

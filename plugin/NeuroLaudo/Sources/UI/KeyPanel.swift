@@ -36,6 +36,8 @@ final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 
     override func sendEvent(_ event: NSEvent) {
+        // Uma nota segurada valeria também para os campos seguintes; as setas podem se repetir.
+        if event.type == .keyDown, event.isARepeat, event.keyCode != Code.up, event.keyCode != Code.down { return }
         if event.type == .keyDown, event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
            onKey?((event.charactersIgnoringModifiers ?? "").lowercased(), event.keyCode) == true { return }
         super.sendEvent(event)

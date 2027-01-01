@@ -269,12 +269,12 @@ enum PriorStudies {
     }
 
     /// Dos outros exames do paciente que estão na tela, os que ainda pedem laudo: os do mesmo dia que não são o anterior deste
-    /// (cervical e encéfalo, TC e angio-TC) e os mais novos. Os mais antigos vieram só para consulta.
+    /// (cervical e encéfalo, TC e angio-TC), ou do mesmo plantão, e os mais novos. Os mais antigos vieram só para consulta.
     static func pending(besides study: StudyInfo, among others: [StudyInfo]) -> [StudyInfo] {
         let priors = Set(comparable(to: study, among: others).filter { isBefore($0, study) }.map(\.uid))
         return others.filter { other in
             guard other.uid != study.uid, !priors.contains(other.uid), let date = study.date, let its = other.date else { return false }
-            return its > date || Calendar.current.isDate(its, inSameDayAs: date)
+            return its > date || Calendar.current.isDate(its, inSameDayAs: date) || date.timeIntervalSince(its) < shiftSeconds
         }
     }
 

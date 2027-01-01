@@ -296,6 +296,73 @@ final class PriorSearchTests: XCTestCase {
         }
     }
 
+    /// Outro paciente, aberto enquanto o PACS não respondia.
+    @MainActor private func openOther(_ h: Harness) throws {
+        h.context.stubDatabase.stubStudies.append(IsiXStudy(stubUID: "outro", patientID: "P2", studyDescription: "RM ENCEFALO",
+                                                            studyDate: Date(timeIntervalSince1970: 700 * 86_400), modalities: ["MR"]))
+        h.context.stubDatabase.stubSeries += series("outro", "o")
+        _ = try h.context.stubDatabase.openViewer(forSeries: "o-loc")
+    }
+
+    /// «Não há exame anterior deste paciente» sobre a imagem de outro é um engano à espera de acontecer.
+    func testAnswerAboutAnotherPatientIsNotShownOverTheOneInFront() async throws {
+        let h = try await MainActor.run { () -> Harness in
+            let h = try Harness()
+            load(h, server: false, auto: false)
+            h.context.stubNetwork.stubAdd(IsiXDICOMNode(stubName: "PACS"), answer: [])
+            _ = try h.context.stubDatabase.openViewer(forSeries: "h-flair")
+            return h
+        }
+        try await ask(h) { h in
+            XCTAssertTrue(h.context.stubPress("u"))
+            try self.openOther(h)
+        }
+        await MainActor.run {
+            XCTAssertFalse(h.presenter.shown.contains { $0.text.contains("Não há exame anterior") }, h.presenter.shown.last?.text ?? "")
+        }
+    }
+
+    /// O exame achado é trazido do mesmo jeito, sem aviso sobre o outro paciente.
+    func testPriorFoundWithAnotherPatientInFrontIsBroughtQuietly() async throws {
+        let h = try await MainActor.run { () -> Harness in
+            let h = try Harness()
+            load(h, auto: false)
+            _ = try h.context.stubDatabase.openViewer(forSeries: "h-flair")
+            return h
+        }
+        try await ask(h) { h in
+            XCTAssertTrue(h.context.stubPress("u"))
+            try self.openOther(h)
+        }
+        await MainActor.run {
+            XCTAssertEqual(h.desk.requests.last, .retrieve("antes", "PACS"))
+            XCTAssertFalse(h.presenter.shown.contains { $0.title == "Buscando o exame anterior" })
+        }
+    }
+
+    /// U antes da resposta compara com o que já estava neste Mac; a resposta diz que há um mais recente.
+    func testAnswerThatComesAfterUTellsOfTheNewerPrior() async throws {
+        let h = try await MainActor.run { () -> Harness in
+            let h = try Harness()
+            load(h, old: true)
+            return h
+        }
+        try await ask(h) { h in
+            h.context.stubEmit(h.arrival([("hoje", "h-loc")]), kind: .imagesAdded)
+            XCTAssertTrue(h.context.stubPress("u"))
+            XCTAssertEqual(h.plugin.pairShown?.prior.study, "antigo")
+        }
+        try await MainActor.run {
+            let text = h.presenter.shown.first { $0.text.contains("mais recente") }?.text
+            XCTAssertEqual(text, "Há um mais recente no PACS, de 28/10/1970. U volta ao exame inteiro, e U de novo o traz.")
+            XCTAssertEqual(h.desk.requests.filter { $0 == .retrieve("antes", "PACS") }, [])
+            XCTAssertTrue(h.context.stubPress("u"))
+            XCTAssertNil(h.plugin.pairShown)
+            XCTAssertTrue(h.context.stubPress("u"))
+            XCTAssertEqual(h.desk.requests.last, .retrieve("antes", "PACS"))
+        }
+    }
+
     func testPACSThatDoesNotAnswerIsSaid() async throws {
         let h = try await MainActor.run { () -> Harness in
             let h = try Harness()

@@ -178,6 +178,8 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
    mesma sequência fica sempre no mesmo lugar. Se houver exame anterior, neste Mac ou no PACS, um aviso dá a data.
    Na coluna com o axial em partes (cervical e torácica, metade de cima e metade de baixo), só a primeira parte abre, com o
    sagital e o T1 dela, e o aviso diz quantas são. **K** passa para a parte seguinte nas mesmas janelas.
+   Se você passou a outro paciente enquanto ele chegava, as janelas dele esperam: só abrem quando o outro sair da tela. Séries
+   que chegam depois, com o exame já arrumado, são avisadas pelo nome.
 2. **N T** copia a linha da técnica e a do exame anterior. Cole no Laudite.
 3. **U** põe o exame anterior ao lado, na mesma sequência e no mesmo corte, com as duas rolando juntas.
    **⌘→** e **⌘←** passam os dois para a sequência seguinte ou a anterior. **U** de novo volta.
@@ -205,12 +207,15 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
    o outro fica, já arrumado, para o laudo seguinte. Se você trabalha pela lista, ela já fica com o próximo por laudar
    marcado, e **Enter** ou **⌃⌥P** o abre. O NeuroLaudo pula os que já estão "ditado", os antigos de quem tem exame mais novo e os
    de mais de três dias antes do que você acabou de laudar; quando a lista acaba, volta ao começo dela.
+   Outro **N X** logo em seguida, com mais um exame na tela, pergunta antes: o segundo toque pode ter sido engano, e o exame
+   ficaria como "ditado" sem laudo. Se o aparelho mandar mais imagens de um exame que você já concluiu, ele não volta sozinho
+   para a tela, mas um aviso diz de quem é.
 7. **N Z** traz de volta o exame que estava aberto antes, do mesmo jeito: serve para o que foi concluído cedo
    demais e para o que um link do PACS tirou da tela. Repita para alternar entre os dois. Sem exame na tela,
    use **⌃⌥Z** na lista de exames do IsiX.
 8. **N P** passa ao próximo por laudar da lista do IsiX sem concluir o que está na tela: serve para o exame que vai
    esperar (falta uma sequência, falta o pedido). **N Z** volta a ele. O aviso diz o nome do paciente que abriu, só na
-   tela: confira se é o mesmo do laudo antes de ditar.
+   tela: confira se é o mesmo do laudo antes de ditar. Exame que ainda não tem imagens neste Mac é pulado até elas chegarem.
 
 **N N** abre um painel fixo com as frases, a técnica e todos os comandos por clique. Ele flutua também
 sobre o Laudite e some quando não há exame na tela. Encostado em um lado da tela, ele não cobre as imagens:
