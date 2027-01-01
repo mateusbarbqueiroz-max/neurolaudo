@@ -16,6 +16,7 @@ foto() { screencapture -x -t jpg "${1:-tela}.jpg" || echo "captura falhou"; }
 fotos() { screencapture -x -t jpg "${1:-tela}-1.jpg" "${1:-tela}-2.jpg" || echo "captura falhou"; }
 # Liga uma segunda tela virtual, à direita da que o servidor tem (largura e altura em pontos; outro par, outra tela). O programa fica
 # rodando: é ele que as mantém. Chamada de novo, troca as que havia.
+# segunda_tela [retina] [so] LARGURA ALTURA: retina tem escala 2, como a tela de um MacBook; so a deixa como única.
 segunda_tela() {
     local aqui="${RAIZ:-$PWD}/mac/teste/tela.m" pronto="${RUNNER_TEMP:-/tmp}/tela"
     [ -x "$pronto" ] || clang -fobjc-arc -framework Foundation -framework CoreGraphics -o "$pronto" "$aqui" || return 1

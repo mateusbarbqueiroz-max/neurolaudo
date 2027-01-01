@@ -1,5 +1,7 @@
 // Telas virtuais para a mesa de leitura: o servidor Mac só tem uma, e muita gente lauda com dois monitores ou mais.
-// Uso: tela [largura altura]…, uma tela por par, cada uma à direita da anterior. Elas existem enquanto o programa roda.
+// Uso: tela [retina] [so] [largura altura]…, uma tela por par, cada uma à direita da anterior. Elas existem enquanto o programa roda.
+// retina: telas de escala 2, como as dos Macs novos; a largura e a altura são as que o macOS mostra (1512 982), com o dobro de pixels.
+// so: a primeira vira a única tela do Mac (a do servidor passa a repeti-la), como em um notebook sem monitor.
 // As classes são do próprio macOS, sem cabeçalho público; servem só ao teste.
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
@@ -23,32 +25,51 @@
 - (BOOL)applySettings:(CGVirtualDisplaySettings *)settings;
 @end
 
-static CGVirtualDisplay *create(unsigned int width, unsigned int height, unsigned int number) {
+static CGVirtualDisplay *create(unsigned int width, unsigned int height, unsigned int number, unsigned int scale) {
     CGVirtualDisplayDescriptor *descriptor = [NSClassFromString(@"CGVirtualDisplayDescriptor") new];
     if (!descriptor) { puts("este macOS não tem telas virtuais"); return nil; }
     descriptor.queue = dispatch_get_main_queue();
     descriptor.name = [NSString stringWithFormat:@"Tela virtual %u", number];
-    descriptor.maxPixelsWide = width;
-    descriptor.maxPixelsHigh = height;
+    descriptor.maxPixelsWide = width * scale;
+    descriptor.maxPixelsHigh = height * scale;
     descriptor.sizeInMillimeters = CGSizeMake(width * 0.233, height * 0.233);   // 2560 x 1440: um monitor de 27 polegadas
     descriptor.productID = 0x1234;
     descriptor.vendorID = 0x3456;
     descriptor.serialNum = number;
     CGVirtualDisplay *display = [[NSClassFromString(@"CGVirtualDisplay") alloc] initWithDescriptor:descriptor];
     CGVirtualDisplaySettings *settings = [NSClassFromString(@"CGVirtualDisplaySettings") new];
-    settings.hiDPI = 0;
-    settings.modes = @[[[NSClassFromString(@"CGVirtualDisplayMode") alloc] initWithWidth:width height:height refreshRate:60]];
+    settings.hiDPI = scale > 1;
+    settings.modes = @[[[NSClassFromString(@"CGVirtualDisplayMode") alloc] initWithWidth:width * scale height:height * scale refreshRate:60]];
     if (!display || ![display applySettings:settings] || display.displayID == 0) { puts("a tela virtual não foi criada"); return nil; }
     return display;
 }
 
+// O modo de escala 2 existe na lista do macOS, mas não é o que ele escolhe sozinho.
+static BOOL useRetina(CGDirectDisplayID display, size_t width, size_t height) {
+    NSArray *modes = CFBridgingRelease(CGDisplayCopyAllDisplayModes(display, (__bridge CFDictionaryRef)
+        @{(__bridge NSString *)kCGDisplayShowDuplicateLowResolutionModes: @YES}));
+    for (id item in modes) {
+        CGDisplayModeRef mode = (__bridge CGDisplayModeRef)item;
+        if (CGDisplayModeGetWidth(mode) == width && CGDisplayModeGetHeight(mode) == height && CGDisplayModeGetPixelWidth(mode) == 2 * width)
+            return CGDisplaySetDisplayMode(display, mode, NULL) == kCGErrorSuccess;
+    }
+    return NO;
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
+        unsigned int scale = 1;
+        BOOL only = NO;
+        while (argc > 1 && !isdigit(argv[1][0])) {
+            if (strcmp(argv[1], "retina") == 0) scale = 2; else if (strcmp(argv[1], "so") == 0) only = YES;
+            argv++; argc--;
+        }
+        CGDirectDisplayID real = CGMainDisplayID();
         NSMutableArray *displays = [NSMutableArray array];
         int32_t edge = (int32_t)CGDisplayBounds(CGMainDisplayID()).size.width;
         for (int i = 1; i == 1 || i < argc; i += 2) {
             unsigned int width = argc > i ? atoi(argv[i]) : 2560, height = argc > i + 1 ? atoi(argv[i + 1]) : 1440;
-            CGVirtualDisplay *display = create(width, height, (unsigned int)displays.count + 1);
+            CGVirtualDisplay *display = create(width, height, (unsigned int)displays.count + 1, scale);
             if (!display) return 1;
             [displays addObject:display];
             // Estendida, à direita, e não espelhada.
@@ -58,8 +79,19 @@ int main(int argc, char **argv) {
                 CGConfigureDisplayOrigin(change, display.displayID, edge, 0);
                 CGCompleteDisplayConfiguration(change, kCGConfigureForSession);
             }
+            if (scale > 1) {
+                BOOL found = NO;
+                for (int attempt = 0; attempt < 20 && !found; attempt++) { found = useRetina(display.displayID, width, height); usleep(250000); }
+                if (!found) { puts("a tela não aceitou a escala 2"); return 1; }
+            }
+            if (only && displays.count == 1 && CGBeginDisplayConfiguration(&change) == kCGErrorSuccess) {
+                CGConfigureDisplayOrigin(change, display.displayID, 0, 0);
+                CGConfigureDisplayMirrorOfDisplay(change, real, display.displayID);
+                CGCompleteDisplayConfiguration(change, kCGConfigureForSession);
+                edge = 0;
+            }
             edge += width;
-            printf("tela virtual %u: %u x %u\n", display.displayID, width, height);
+            printf("tela virtual %u: %u x %u%s\n", display.displayID, width, height, scale > 1 ? ", escala 2" : "");
         }
         fflush(stdout);
         [[NSRunLoop mainRunLoop] run];
