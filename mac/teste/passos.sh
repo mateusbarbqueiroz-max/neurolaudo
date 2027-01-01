@@ -158,3 +158,19 @@ preparar_limpo() {
   defaults write NSGlobalDomain AppleLanguages -array pt-BR en-US; defaults write NSGlobalDomain AppleLocale -string pt_BR
   sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize; ls /Applications | head -40; foto inicio
 }
+
+# O comando número N do guia, exatamente como está escrito (os blocos ```bash de docs/GUIA-INSTALACAO.md, na ordem); «guia» mostra a lista.
+guia() {
+  python3 - "$GITHUB_WORKSPACE/docs/GUIA-INSTALACAO.md" "${1:-}" <<'EOF'
+import re, sys
+blocos = re.findall(r"^```bash\n(.*?)^```", open(sys.argv[1], encoding="utf-8").read(), re.S | re.M)
+print(blocos[int(sys.argv[2]) - 1] if sys.argv[2] else "\n".join(f"{n}  {b.strip()[:150]}" for n, b in enumerate(blocos, 1)))
+EOF
+}
+# Cola o comando N do guia no Terminal de verdade e espera ele acabar (no máximo T s); mostra o que o Terminal escreveu.
+no_terminal() {
+  local i t="${2:-60}" f="$RUNNER_TEMP/terminal.txt"; rm -f "$f" "$f.fim"
+  { echo "#!/bin/zsh"; echo "exec > >(tee '$f') 2>&1"; guia "$1"; echo "echo \"(código \$?)\"; touch '$f.fim'"; } > "$RUNNER_TEMP/guia-$1.command"
+  chmod +x "$RUNNER_TEMP/guia-$1.command"; open -a Terminal "$RUNNER_TEMP/guia-$1.command"
+  for i in $(seq 1 "$t"); do [ -f "$f.fim" ] && break; sleep 1; done; sleep 1; echo "== guia, comando $1 (${i} s)"; cat "$f"
+}
