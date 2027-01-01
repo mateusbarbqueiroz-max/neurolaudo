@@ -113,6 +113,8 @@ enum AutomaticFetch {
     var releaseKeys: (() -> Void)?
     /// Um aviso do IsiX está na tela, à espera de resposta.
     var isAskingUser: (() -> Bool)?
+    /// Por causa dele, um exame vai esperar.
+    var isHeldByAlert: (() -> Void)?
 
     /// Exames chegando e a hora da última imagem de cada um.
     private var lastImage: [String: Date] = [:]
@@ -165,6 +167,7 @@ enum AutomaticFetch {
         waiting.append(work)
         guard waiting.count == 1 else { return }
         PluginLog.note("aviso do IsiX na tela: o exame espera a resposta")
+        isHeldByAlert?()
         wasFree = false
         lookAgain()
     }

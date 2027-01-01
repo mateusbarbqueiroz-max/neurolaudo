@@ -1210,15 +1210,15 @@ extension NeuroLaudoPlugin {
     func listenEverywhere() {
         let press: @MainActor @Sendable (UInt16) -> Void = { [weak self] code in
             guard let self, let id = GlobalKeys.commands[code] else { return }
-            // O aviso pode estar atrás do programa do laudo, e com ele na tela o IsiX não abre nem arruma nada.
-            guard self.desk?.isAskingUser != true else {
-                self.presenter?.show(.problem("O IsiX espera uma resposta",
-                                              "Há um aviso do IsiX na tela. Responda a ele e aperte a tecla de novo."), in: nil)
-                return
-            }
+            guard self.desk?.isAskingUser != true else { return self.tellIsiXIsWaiting("Responda a ele e aperte a tecla de novo.") }
             self.perform(id, viewer: nil, window: nil)
         }
         desk?.captureGlobalKeys(listensEverywhere ? press : nil)
+    }
+
+    /// Com um aviso do IsiX à espera de resposta nada se abre nem se arruma, e ele pode estar atrás do navegador ou do programa do laudo.
+    func tellIsiXIsWaiting(_ next: String) {
+        presenter?.show(.problem("O IsiX espera uma resposta", "Há um aviso do IsiX na tela. \(next)"), in: nil)
     }
 
     // MARK: painel

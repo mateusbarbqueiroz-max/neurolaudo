@@ -64,7 +64,7 @@ struct SagittalMap: Sendable {
             }
         }
         area = inside.reduce(0) { $0 + Int($1) }
-        cells = Self.leveled(values, inside: inside, rows: rows, columns: columns)
+        cells = Self.leveled(values, inside: inside, rows: rows, columns: columns, faint: isCT ? 0 : 0.06)
         guard cells.contains(where: { $0 != 0 }) else { return nil }
     }
 
@@ -80,10 +80,13 @@ struct SagittalMap: Sendable {
     var center: Vec3 { side.middle }
     func side(at point: Vec3) -> Double { side.middle.x + (point.y - side.middle.y) * side.back + (point.z - side.middle.z) * side.up }
 
-    /// Cada célula comparada com as vizinhas: quantos desvios padrão acima ou abaixo da média delas.
-    private static func leveled(_ values: [Float], inside: [Float], rows: Int, columns: Int) -> [Float] {
+    /// Cada célula comparada com as vizinhas: quantos desvios padrão acima ou abaixo da média delas. O brilho de referência é o do corpo:
+    /// o que é mais fraco que `faint` do sinal mais forte é ruído do ar, que em um campo grande passa da metade da imagem.
+    private static func leveled(_ values: [Float], inside: [Float], rows: Int, columns: Int, faint: Float) -> [Float] {
         let sorted = zip(values, inside).filter { $0.1 > 0 && $0.0 > 0 }.map(\.0).sorted()
-        guard let middle = sorted.isEmpty ? nil : sorted[sorted.count / 2], middle > 0 else { return [Float](repeating: 0, count: values.count) }
+        let noise = sorted.isEmpty ? 0 : faint * sorted[sorted.count * 99 / 100], body = sorted.drop { $0 <= noise }
+        guard !body.isEmpty else { return [Float](repeating: 0, count: values.count) }
+        let middle = body[body.startIndex + body.count / 2]
         let logs = values.map { log1p($0 / middle) }, weight = blurred(inside, rows, columns)
         let mean = zip(blurred(zip(logs, inside).map { $0 * $1 }, rows, columns), weight).map { $0 / max($1, 1e-3) }
         let deviations = logs.indices.map { (logs[$0] - mean[$0]) * (logs[$0] - mean[$0]) * inside[$0] }
@@ -130,7 +133,7 @@ enum SagittalMatch {
     private static let backMM = 36.0
     /// Sem certeza, vale a melhor posição até esta distância do que dizem os centros das imagens, em mm.
     private static let nearMM = 30.0
-    /// Escolhidos em 78 pares de RM públicos do mesmo paciente: os 44 que passam estão no nível certo. De pacientes diferentes, não passou
+    /// Escolhidos em 78 pares de RM públicos do mesmo paciente: os 45 que passam estão no nível certo. De pacientes diferentes, não passou
     /// nenhum em 465. Na TC, com sagitais reformatados de exames públicos, passam 10 de 17, todos certos; de pacientes diferentes, 1 em 272.
     private static let (enough, clear) = (0.4, 0.15)
 

@@ -106,7 +106,7 @@ import IsiXPluginKit
     /// Lê os arquivos e sobrepõe os sagitais.
     nonisolated private static func compute(_ job: Job) -> (found: Found?, note: String) {
         func bytes(_ file: URL) -> [UInt8] { (try? Data(contentsOf: file)).map { [UInt8]($0) } ?? [] }
-        func slices(_ files: [URL]) -> [PlacedSlice] { files.compactMap { PlacedSlice(file: bytes($0)) } }
+        func slices(_ files: [URL]) -> [PlacedSlice] { files.compactMap { PlacedSlice(file: bytes($0), jpeg2000: SystemImages.jpeg2000) } }
         let own = slices(job.own)
         var best: SagittalMatch.Found?
         // Achada uma posição certa, as outras séries só gastariam tempo.
