@@ -93,6 +93,12 @@ case "janelas":
 case "telas":
     let tela = CGMainDisplayID()
     print("atual: \(CGDisplayPixelsWide(tela))x\(CGDisplayPixelsHigh(tela))")
+    var ids = [CGDirectDisplayID](repeating: 0, count: 8), n: UInt32 = 0
+    CGGetActiveDisplayList(8, &ids, &n)
+    for id in ids.prefix(Int(n)) {
+        let r = CGDisplayBounds(id)
+        print("tela \(id): \(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))\(id == tela ? " principal" : "")")
+    }
     let modos = CGDisplayCopyAllDisplayModes(tela, nil) as? [CGDisplayMode] ?? []
     print("modos: " + Set(modos.map { "\($0.width)x\($0.height)" }).sorted().joined(separator: " "))
 case "resolucao":

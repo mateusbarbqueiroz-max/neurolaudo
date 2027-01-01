@@ -12,6 +12,16 @@ sem_icones() {
   launchctl bootout "$s" 2>/dev/null; launchctl disable "$s"
 }
 foto() { screencapture -x -t jpg "${1:-tela}.jpg" || echo "captura falhou"; }
+# As duas telas: NOME-1.jpg e NOME-2.jpg.
+fotos() { screencapture -x -t jpg "${1:-tela}-1.jpg" "${1:-tela}-2.jpg" || echo "captura falhou"; }
+# Liga uma segunda tela virtual, à direita da que o servidor tem (largura e altura em pontos). O programa fica rodando: é ele que a mantém.
+segunda_tela() {
+    local aqui="${RAIZ:-$PWD}/mac/teste/tela.m" pronto="${RUNNER_TEMP:-/tmp}/tela"
+    [ -x "$pronto" ] || clang -fobjc-arc -framework Foundation -framework CoreGraphics -o "$pronto" "$aqui" || return 1
+    ( nohup "$pronto" "${1:-2560}" "${2:-1440}" > "$pronto.txt" 2>&1 & )
+    for i in $(seq 1 20); do [ -s "$pronto.txt" ] && break; sleep 0.5; done
+    cat "$pronto.txt"; sleep 2; rato telas | grep "^tela"
+}
 teclar() { local com=""; [ -n "${2:-}" ] && com=" using {$2}"; /usr/bin/osascript -e "tell application \"System Events\" to keystroke \"$1\"$com" 2>&1 || true; }
 # ESPERA=3 (o teste completo no Mac Intel virtual, bem mais lento): as esperas e os trechos do registro ficam três vezes maiores.
 [ "${ESPERA:-1}" = 1 ] || sleep() { command sleep "$(awk "BEGIN { print $1 * $ESPERA }")"; }
