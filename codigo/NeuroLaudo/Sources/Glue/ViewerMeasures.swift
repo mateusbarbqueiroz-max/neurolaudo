@@ -17,6 +17,8 @@ struct MeasureOutcome: Equatable, Sendable {
     var isKnownMark = false
     /// Falso para o que chega sem ninguém ter pedido agora: a janela aparece, e as teclas continuam onde estavam.
     var takesKeys = true
+    /// O aviso não some sozinho: fica até outro tomar o lugar dele ou `hideNotice`.
+    var stays = false
 
     /// Como o resultado aparece.
     enum Style: Equatable, Sendable {
