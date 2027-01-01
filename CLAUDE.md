@@ -86,6 +86,9 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     e o que não conta: `Core/ExamList.swift` e `PriorStudies.isOld`. Com a busca automática do IsiX (`AutomaticFetch`), nada se abre sozinho.
   - `Glue/Presenting.swift`: o que as telas precisam fazer (avisos, painéis, `DeskManaging` para as janelas), com versões
     silenciosas para os testes; `UI/AppKitDesk.swift` faz isso no Mac com os comandos de menu do IsiX.
+  - Mais de um monitor: `Core/PairRoom.swift` diz onde fica o par do U. Ao arrumar, o macOS (com atraso) e o IsiX passam a vez a outra
+    janela, e a tecla seguinte valeria para ela: `hold`, `becameKey` e `keepTurn` (`AppKitDesk`, `Core/LeadWindow.swift`) a devolvem à
+    série que se lia, também com o Laudite na frente. Fatos em `docs/FATOS-ISIX.md`, "Mais de um monitor".
   - `SDK/`: kit do IsiX 6.2.2 (`kit.yml` busca um mais novo). Não editar. Trocar o kit pode exigir um IsiX mais novo:
     ajustar `MINIMA` em `mac/instalar.sh`.
   - `LinuxCheck/`: imitação do kit, só para conferir e testar em Linux.
@@ -105,6 +108,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   `mac/teste/`: a mesa de leitura, para usar o IsiX do servidor Mac passo a passo, com telas e registro (`mesa.sh` manda um
   passo e espera a resposta; `passos.sh` e `ui.sh` têm os comandos (clicar em um ponto da imagem: `na_imagem`; em que corte está cada janela: `cortes`), entre eles
   `plantao`, que lê vários exames seguidos pelo teclado e mede os tempos; exames sintéticos de `engine/scripts/make_worklist.py`).
+  O servidor só tem uma tela: `segunda_tela LARGURA ALTURA` liga outra, virtual (`tela.m`), e `monitores.sh` é a etapa de dois monitores.
 - `docs/VOLUMETRIA.md`: como a volumetria funciona, o que foi medido e o que falta conferir.
 - `docs/LESOES-FLAIR.md`: lesões no FLAIR (WMH-SynthSeg). O original passa de 16 GB; `engine/neurolaudo/lesions/wmh.py`
   calcula a mesma rede por fatias (cerca de 6 GB); `lesions/pipeline.py` faz relatório, mapa e comparação.
@@ -122,7 +126,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   `mesa.yml`: abre a mesa de leitura (até 170 min; termina após 25 min sem passo; não empurrar o complemento para `main` durante).
   `isix.yml`: complemento dentro do IsiX (cada `conferir` vira uma linha de `conferencias.txt`, e o último passo falha se
   alguma não passou; roda sozinho toda segunda, com o IsiX mais novo; ver a
-  última rodada antes de mexer no complemento); `-f etapa=hematoma` ou `-f etapa=coluna` roda só essa parte. `volumetria.yml -f onde=linux|miniatura|ambos|diagnostico|repeticao`:
+  última rodada antes de mexer no complemento); `-f etapa=hematoma`, `coluna` ou `monitores` roda só essa parte. `volumetria.yml -f onde=linux|miniatura|ambos|diagnostico|repeticao`:
   segmentação de verdade em exames públicos.
 - Ler o resultado: `gh api repos/DONO/REPO/actions/runs/ID/jobs` (passos), `.../actions/jobs/ID/logs`
   (registro) e os arquivos das versões `teste-isix` e `teste-volumetria` (baixar com `curl`).

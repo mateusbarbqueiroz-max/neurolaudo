@@ -94,6 +94,10 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
 
 ## Feito
 
+- **Mais de um monitor** (01/01/2027), nunca visto antes porque os servidores só têm uma tela. Conferido com telas virtuais, dois e três
+  monitores, exames sintéticos e o IsiX 6.2.2 em português. Corrigido: o exame que abria com uma série por monitor e não era arrumado, o
+  **U** que empurrava séries de um monitor para o outro, a série ativa que mudava sozinha e o **N Z** que trazia série já fechada. A mudança
+  da série ativa acontecia também com um monitor só, com o Laudite na frente (`docs/ANALISE-PLANTAO.md`). Falta ver nos monitores do usuário.
 - **Versão publicada em 01/01/2027**: 667 testes do complemento e 76 do motor em Linux e, dentro do IsiX 6.2.2, o teste completo com
   53 de 53 conferências (servidor com Apple Silicon, tela de 1024 x 768, agora também com os itens da coluna). O que mudou desde 30/12:
   - a revisão do programa inteiro e o uso com exames reais públicos, também dentro do IsiX: erros corrigidos, medidas e limites em
@@ -205,7 +209,7 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
   Com todos os servidores fora do ar, nada trava nem abre janela de erro. Com a busca automática ligada, o botão do PACS abre e
   arruma o exame, clicado antes ou depois de a busca trazê-lo. Com um editor na frente no lugar do Laudite, um exame atrás do
   outro foi aberto, comparado e concluído só com ⌃⌥ e a letra, sem o editor perder o cursor. Falta o uso em exame real, o PACS do hospital,
-  dois monitores, exames grandes em Apple Silicon e ligar a busca automática pela janela dela (pede a senha do Mac).
+  exames grandes em Apple Silicon e ligar a busca automática pela janela dela (pede a senha do Mac).
 
 - Lesões no FLAIR (22 e 23/12/2026), a pedido do usuário: comando **Lesões no FLAIR (pesquisa)…** com relatório,
   mapa das lesões em vermelho sobre o FLAIR, frase nos formatos DF Star e Sabin e comparação com o exame anterior.

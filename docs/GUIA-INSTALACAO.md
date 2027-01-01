@@ -262,6 +262,19 @@ bloco do axial tenha a sua inclinação; sozinho, o IsiX deixa um deles parado n
 A série que você abre em uma janela (clique na miniatura) entra onde você estava naquele plano. Do T2 para o T1 axial, fica no
 mesmo disco; do sagital para o axial e de volta, cada um volta ao seu corte, e as outras janelas não saem do lugar.
 
+### Mais de um monitor
+
+Com dois monitores, o IsiX deixa a lista de exames em um e abre as imagens no outro; com três, usa os outros dois. Para ter
+imagens também no monitor da lista, abra **Ajustes… > Janelas e telas** e ligue **Visualizadores 2D** naquela tela.
+
+Com imagens em mais de um monitor:
+
+- o exame abre repartido entre eles, e a primeira série fica ativa no da esquerda;
+- **U** põe os dois exames lado a lado no monitor em que você estava lendo, e o outro continua com as séries dele. Com dois
+  monitores em pé, cada exame ocupa um: o atual à esquerda, o anterior à direita. Se você lia na tela menor (a do MacBook, por
+  exemplo) e há uma bem maior, os dois vão para a maior. **U** de novo devolve tudo ao lugar;
+- **N O** guarda a arrumação dos dois monitores.
+
 ### Exames do dia já no Mac, sem esperar (do próprio IsiX)
 
 O IsiX pode buscar sozinho os exames novos no PACS, com o anterior de cada um. Quando você abre, já está tudo no Mac. Só dá

@@ -165,9 +165,28 @@ Limites que ficaram:
 - Com os ombros cortados pelo campo, no fim do pescoço, a segunda área pode não ser reconhecida como contralateral.
 - Se nem o nome nem o cabeçalho falam em contraste, a técnica diz "sem". Confira.
 
+## Com mais de um monitor (01/01/2027)
+
+Os servidores Mac só têm uma tela; liguei outras, virtuais, e li exames sintéticos com dois e com três monitores, com o IsiX como
+vem de fábrica (a lista em um monitor, as imagens nos outros) e com imagens em todos. O que estava errado e foi corrigido:
+
+- com imagens em dois monitores, o exame abria com uma série em cada um, e o NeuroLaudo o deixava assim, sem arrumar;
+- **U** empurrava as outras séries de um monitor para o outro e podia deixar um deles vazio. Agora os dois exames ficam lado a lado no
+  monitor em que você lia, e o outro não muda. Com monitores em pé, um exame em cada;
+- 1 a 2 segundos depois de abrir o exame ou de apertar U, a série ativa mudava sozinha para a última do outro monitor, e a tecla
+  seguinte valia para ela. Agora a série que você lia continua ativa;
+- com o Laudite na frente, **também com um monitor só**, sair da comparação deixava valendo outra série: o U seguinte respondia que
+  o exame anterior não tinha série equivalente. Corrigido;
+- **N Z** trazia de volta até a série que você tinha fechado segundos antes de concluir, e a deixava ativa. Agora volta só o que
+  estava na tela.
+
+Abrir, comparar, concluir, trazer de volta, guardar a arrumação (N O) e as teclas ⌃⌥ com um editor de texto na frente passaram nas duas
+configurações. A comparação com dois monitores passou a fazer parte do teste automático de toda segunda-feira.
+
 ## O que só dá para conferir no seu Mac
 
-Exames reais, o PACS do hospital, o próprio Laudite, dois monitores e o tempo de um exame grande em Apple Silicon.
+Os exames e o PACS do hospital, o próprio Laudite, os seus monitores (os do teste eram virtuais) e o tempo de um exame grande em Apple
+Silicon.
 
 ## Ligação com o PACS do hospital
 
