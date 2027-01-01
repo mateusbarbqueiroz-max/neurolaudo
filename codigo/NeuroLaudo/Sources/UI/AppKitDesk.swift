@@ -39,10 +39,62 @@ import CoreData
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged(_:)),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(becameKey(_:)), name: NSWindow.didBecomeKeyNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(ensaioAntes(_:)), name: NSApplication.willBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(ensaioDepois(_:)), name: NSApplication.didBecomeActiveNotification, object: nil)
     }
 
     @objc private func appActivated(_ note: Notification) {
         if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { remember(app) }
+    }
+
+    // ENSAIO: só na mesa.
+    private static func janelas() -> [(numero: Int, nossa: Bool, lugar: CGRect)] {
+        let todas = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let eu = ProcessInfo.processInfo.processIdentifier
+        return todas.compactMap { w in
+            guard (w[kCGWindowLayer as String] as? Int) == 0, let n = w[kCGWindowNumber as String] as? Int, let pid = w[kCGWindowOwnerPID as String] as? Int32,
+                  let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else { return nil }
+            return (n, pid == eu, r)
+        }
+    }
+    private static var lista: NSWindow? { browser.flatMap { $0.value(forKey: "window") as? NSWindow } }
+    private var porCima: Int?
+    private func anota(_ quando: String) {
+        guard let lista = Self.lista else { return PluginLog.note("ensaio \(quando): sem lista") }
+        let todas = Self.janelas(), i = todas.firstIndex { $0.numero == lista.windowNumber } ?? -1
+        let cobre = i < 0 ? [] : todas[..<i].filter { !$0.nossa && $0.lugar.intersects(todas[i].lugar) }.map(\.numero)
+        PluginLog.note("ensaio \(quando): lista \(lista.windowNumber) no lugar \(i) de \(todas.count), nível \(lista.level.rawValue), por cima \(cobre), ativa \(NSApp.keyWindow === lista ? "lista" : Self.place(of: NSApp.keyWindow ?? lista) != nil ? "imagem" : "outra"), botões \(NSEvent.pressedMouseButtons), clique há \(Int(CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) * 1000)) ms")
+    }
+    @objc private func ensaioAntes(_ note: Notification) {
+        let modo = UserDefaults.standard.string(forKey: "NeuroLaudoEnsaio") ?? ""
+        anota("antes [\(modo)]")
+        porCima = nil
+        guard let lista = Self.lista else { return }
+        let todas = Self.janelas()
+        guard let i = todas.firstIndex(where: { $0.numero == lista.windowNumber }) else { return }
+        porCima = todas[..<i].last { !$0.nossa && $0.lugar.intersects(todas[i].lugar) }?.numero
+        guard let porCima else { return }
+        if modo == "nivel" { lista.level = NSWindow.Level(rawValue: -1) }
+        if modo == "antes" { lista.order(.below, relativeTo: porCima) }
+    }
+    @objc private func ensaioDepois(_ note: Notification) {
+        let modo = UserDefaults.standard.string(forKey: "NeuroLaudoEnsaio") ?? ""
+        anota("depois")
+        guard let porCima, let lista = Self.lista, NSApp.keyWindow !== lista else {
+            Self.lista?.level = .normal
+            return
+        }
+        if modo == "ordem" || modo == "antes" { lista.order(.below, relativeTo: porCima); anota("posta embaixo") }
+        Task { @MainActor [weak self] in
+            for ms in [50, 100, 200, 300] {
+                try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
+                self?.anota("+\(ms)")
+                if modo == "ordem" || modo == "antes", let lista = Self.lista { lista.order(.below, relativeTo: porCima) }
+            }
+            if modo == "nivel", let lista = Self.lista { lista.level = .normal; lista.order(.below, relativeTo: porCima); self?.anota("nível normal") }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            self?.anota("fim")
+        }
     }
 
     /// O programa do laudo é o último usado que não é o IsiX nem o Finder.
