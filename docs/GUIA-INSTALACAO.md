@@ -186,6 +186,8 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
 1. **Abra o exame** (botão do PACS ou dois cliques na lista). As séries abrem lado a lado, na ordem do
    protocolo da região: encéfalo, coluna, sela, angio, órbitas, face, ouvidos ou pescoço, em RM ou TC. A
    mesma sequência fica sempre no mesmo lugar. Se houver exame anterior, neste Mac ou no PACS, um aviso dá a data.
+   As sagitais começam na linha média e as axiais no primeiro corte. Na coluna abre o T2 que o aparelho adquiriu, e não o 3D ou a
+   reformatação dele: **K** abre o resto.
    Na coluna com o axial em partes (cervical e torácica, metade de cima e metade de baixo), só a primeira parte abre, com o
    sagital e o T1 dela, e o aviso diz quantas são. **K** passa para a parte seguinte nas mesmas janelas.
    Se você passou a outro paciente enquanto ele chegava, as janelas dele esperam: só abrem quando o outro sair da tela. Séries
