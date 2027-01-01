@@ -330,19 +330,21 @@ enum PriorStudies {
     }
 
     /// A série do exame anterior que corresponde à série atual: mesmo plano e mesmo tipo e, de
-    /// preferência, mesmo nome. `stretch`: a faixa do corpo procurada, nas coordenadas do anterior; em uma coluna feita em
-    /// blocos, vem o bloco que a cobre, seja qual for o nome dele.
+    /// preferência, mesmo nome ou, com outro nome, cortes de leitura ao lado de cortes de leitura, e finos ao lado de finos.
+    /// `stretch`: a faixa do corpo procurada, nas coordenadas do anterior; em uma coluna feita em blocos, vem o bloco que a
+    /// cobre, seja qual for o nome dele.
     static func counterpart(of current: SeriesInfo, in prior: [SeriesInfo], covering stretch: ClosedRange<Double>? = nil) -> SeriesInfo? {
-        let name = SeriesClassifier.normalize(current.description), plane = current.plane
+        let name = SeriesClassifier.normalize(current.description), plane = current.plane, isThick = NeuroProtocols.isThick(current)
         func rank(_ s: SeriesInfo) -> [Int] {
             // Plano certo > plano desconhecido > outro plano.
             let planeScore = plane == nil || s.plane == plane ? 2 : (s.plane == nil ? 1 : 0)
             let sameName = SeriesClassifier.normalize(s.description) == name ? 1 : 0, images = min(s.imageCount, 10_000)
-            guard let stretch, let own = s.coverage else { return [planeScore, 0, sameName, 0, images] }
+            let sameSlice = NeuroProtocols.isThick(s) == isThick ? 1 : 0
+            guard let stretch, let own = s.coverage else { return [planeScore, 0, sameName, sameSlice, 0, images] }
             // Quanto os dois trechos têm em comum ou, com sinal trocado, a que distância um fica do outro.
             let shared = min(own.upperBound, stretch.upperBound) - max(own.lowerBound, stretch.lowerBound)
             let half = min(own.upperBound - own.lowerBound, stretch.upperBound - stretch.lowerBound) / 2
-            return [planeScore, shared >= half - 8 ? 1 : 0, sameName, Int((shared / 10).rounded()), images]
+            return [planeScore, shared >= half - 8 ? 1 : 0, sameName, sameSlice, Int((shared / 10).rounded()), images]
         }
         return candidates(for: current, in: prior).max { rank($0).lexicographicallyPrecedes(rank($1)) }
     }

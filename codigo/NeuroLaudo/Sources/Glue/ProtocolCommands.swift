@@ -29,6 +29,8 @@ struct ArrangedExam: Sendable {
     var focus: String?
     /// Em quantas partes o exame se divide (a coluna, em blocos de cortes axiais). Só uma delas está na tela.
     var parts = 1
+    /// As séries que abriram quando nenhuma outra do exame era lida (`uid`).
+    var atStart: [String] = []
 
     var outcome: MeasureOutcome {
         let said = [text ?? "Séries abertas: " + opened.joined(separator: "; ") + ".", missingText, text == nil ? partsText : ""].filter { !$0.isEmpty }
@@ -83,7 +85,7 @@ struct ArrangedExam: Sendable {
         // Se o protocolo abriu alguma série, mesmo falhando depois em outra, o exame já está aberto.
         if applied != nil || !opened.isEmpty {
             return ArrangedExam(title: title, opened: series.filter { opened.contains($0.uid) }.map(\.description),
-                                missing: applied?.missing ?? [], unopened: applied?.unopened ?? [], focus: applied?.focus)
+                                missing: applied?.missing ?? [], unopened: applied?.unopened ?? [], focus: applied?.focus, atStart: Array(opened))
         }
         if series.contains(where: { now.contains($0.uid) }) { return ArrangedExam(title: title) }
         guard let first = firstSeries(series) else { return ArrangedExam(title: title) }
@@ -149,8 +151,9 @@ struct ArrangedExam: Sendable {
             // por qual série abrir, continua nela.
             let started = onlyRecognized && !isSwapped ? series.first { alreadyOpen.contains($0.uid) } : nil
             let focus = started.map { isFirst($0, of: series) ? selection.series[0].uid : $0.uid } ?? first.uid
+            let isStart = onlyRecognized || !series.contains { alreadyOpen.contains($0.uid) && $0.uid != giver?.uid }
             return ArrangedExam(title: proto.title, opened: opened.map(\.description), missing: selection.missing,
-                                unopened: unopened.map(\.description), focus: focus, parts: parts.count)
+                                unopened: unopened.map(\.description), focus: focus, parts: parts.count, atStart: isStart ? opened.map(\.uid) : [])
         }
         if onlyRecognized { throw PluginFailure("As séries do protocolo já estão abertas.") }
         // Nada do protocolo por abrir (ou exame de outra região): as séries que faltam ver.

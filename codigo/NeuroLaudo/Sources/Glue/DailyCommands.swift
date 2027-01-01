@@ -319,7 +319,7 @@ extension NeuroLaudoPlugin {
         }
         var outcome = exam.outcome
         tile(study, focus: exam.focus)
-        startAtMidline(study)
+        startAtMidline(study, exam)
         if !otherPatients(than: study).isEmpty { outcome.text += " Há outro paciente na tela: J fecha." }
         presenter?.show(outcome, in: nil)
     }
@@ -342,31 +342,39 @@ extension NeuroLaudoPlugin {
     }
 
     /// As séries sagitais do exame arrumado, e as de outro aberto ao lado dele, começam no corte do meio: o primeiro costuma ser só ar,
-    /// e a leitura começa pela linha média. Só vale depois que a série termina de carregar, e uma vez por série.
-    private func startAtMidline(_ viewer: IsiXViewer, _ place: SeriesPlace) {
+    /// e a leitura começa pela linha média. Só vale depois que a série termina de carregar, e uma vez por série. `isKept`: ela já está
+    /// onde se lia em outra janela.
+    private func startAtMidline(_ viewer: IsiXViewer, _ place: SeriesPlace, isKept: Bool = false) {
         guard arrangedStudies.contains(place.study) || !arrangedStudies.isDisjoint(with: memory.studies), tracker.seenSeries(of: place.study).contains(place.series),
               startedAtMidline.insert(place).inserted, let count = try? viewer.series().sliceCount, count > 4,
-              // Mostrada da direita para a esquerda, a série começa no último índice. O plano é o do meio: nas reformatações da GE, a primeira
+              // Mostrada da direita para a esquerda, a série começa no último índice. Em um exame que acaba de abrir, a que toma a janela do
+              // localizador fica na altura da imagem dele, e as outras a acompanham. O plano é o do meio: nas reformatações da GE, a primeira
               // imagem é uma referência em outro plano.
-              let slice = try? viewer.currentPosition().slice, slice == 0 || slice == count - 1, let geometry = try? viewer.geometry(slice: count / 2),
+              let slice = try? viewer.currentPosition().slice, slice == 0 || slice == count - 1 || !isKept && openedAtStart.contains(place),
+              let geometry = try? viewer.geometry(slice: count / 2),
               ImagePlane.of(row: Vec3(geometry.rowDirection), column: Vec3(geometry.columnDirection)) == .sagittal else { return }
         try? viewer.setCurrentSlice(count / 2)
+        // As que ainda estão carregando vão para junto desta.
+        keeper?.settle([viewer])
     }
 
-    private func startAtMidline(_ study: String) {
+    private func startAtMidline(_ study: String, _ exam: ArrangedExam? = nil) {
         arrangedStudies.insert(study)
+        openedAtStart.formUnion((exam?.atStart ?? []).map { SeriesPlace(study: study, series: $0) })
         let viewers = ((try? context?.openViewers()) ?? []).filter { place(of: $0)?.study == study }
         for viewer in viewers {
             if let place = place(of: viewer) { startAtMidline(viewer, place) }
         }
-        keeper?.settle(viewers)
+        // As que ainda estão carregando não dizem onde a leitura começa: têm a vez quando terminam.
+        let seen = tracker.seenSeries(of: study)
+        keeper?.settle(viewers.filter { place(of: $0).map { seen.contains($0.series) } ?? false })
     }
 
     /// O exame aberto foi arrumado sozinho (`exam`) ou acabou de chegar com a leitura já começada (`nil`).
     func arranged(study: String, exam: ArrangedExam?) {
         if let exam {
             tile(study, focus: exam.focus)
-            startAtMidline(study)
+            startAtMidline(study, exam)
         }
         lastArranged = (study, exam)
         tellArranged()
@@ -1094,7 +1102,7 @@ extension NeuroLaudoPlugin {
         if let slice { try? viewer.setCurrentSlice(slice) }
         followPair(id, place)
         let isKept = keeper?.opened(viewer, place, isPlaced: slice != nil) == true
-        if slice == nil { startAtMidline(viewer, place) }
+        if slice == nil { startAtMidline(viewer, place, isKept: isKept) }
         let before = memory.show(place, in: id, at: now())
         if slice != nil || isKept, let shown = try? viewer.currentPosition().slice { memory.moved(to: shown, in: id) }
         guard before != place.study else { return }
@@ -1135,6 +1143,7 @@ extension NeuroLaudoPlugin {
         // Aberto de novo, o exame é arrumado de novo, e as sagitais voltam a começar no meio.
         arrangedStudies.remove(study)
         startedAtMidline = startedAtMidline.filter { $0.study != study }
+        openedAtStart = openedAtStart.filter { $0.study != study }
         if let pair = pairShown, pair.current.study == study || pair.prior.study == study { pairShown = nil }
         if let roles, roles.current == study || roles.prior == study { self.roles = nil }
     }

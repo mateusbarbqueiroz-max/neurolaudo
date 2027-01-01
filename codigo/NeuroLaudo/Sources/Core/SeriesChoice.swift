@@ -61,7 +61,7 @@ extension NeuroProtocols {
 
     /// Corte grosso, de leitura. Sem a espessura no cabeçalho, julga pelo número de imagens. A sequência 3D serve para reconstruir, mesmo
     /// gravada em cortes de 2 mm.
-    private static func isThick(_ s: SeriesInfo) -> Bool {
+    static func isThick(_ s: SeriesInfo) -> Bool {
         let isMR = s.modality.uppercased() == "MR"
         if isMR, s.header?.isVolumetric == true { return false }
         return s.header?.sliceThicknessMM.map { $0 >= (isMR ? 2 : 2.5) } ?? (s.imageCount <= 80)

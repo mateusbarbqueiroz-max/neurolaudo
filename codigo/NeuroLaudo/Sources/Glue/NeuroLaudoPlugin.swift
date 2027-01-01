@@ -121,6 +121,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     /// O último exame arrumado sozinho; sem `exam`, só avisado.
     var lastArranged: (study: String, exam: ArrangedExam?)?
     var startedAtMidline: Set<SeriesPlace> = []
+    /// Séries que abriram quando ninguém ainda lia o exame: o corte em que o IsiX as pôs não foi escolha do usuário.
+    var openedAtStart: Set<SeriesPlace> = []
     /// A tecla que se trata agora é a repetição de uma que continua apertada? Só o Mac sabe; trocado pelos testes.
     var isRepeatedKey: @MainActor () -> Bool = PresenterFactory.isRepeatedKey
     /// Há quanto tempo a tecla que se trata agora foi apertada; trocado pelos testes.
@@ -153,6 +155,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         arranger.now = { [weak self] in self?.now() ?? Date() }
         arranger.didArrange = { [weak self] study, exam in self?.arranged(study: study, exam: exam) }
         arranger.swap = { [weak self] place, series in
+            self?.keeper?.ignore(place)
             guard let self, self.swap(place, to: series) else { return false }
             self.tracker.forget(series: place.series, study: place.study)
             return true
