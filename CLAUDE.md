@@ -103,7 +103,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   servidores do OsiriX e do IsiX e testa a ligação; com `copiar`, leva os do OsiriX para o IsiX, e `desfazer` volta; a saída tem endereços
   do hospital e nunca entra no repositório).
   `mac/teste/`: a mesa de leitura, para usar o IsiX do servidor Mac passo a passo, com telas e registro (`mesa.sh` manda um
-  passo e espera a resposta; `passos.sh` e `ui.sh` têm os comandos (clicar em um ponto da imagem: `na_imagem`), entre eles
+  passo e espera a resposta; `passos.sh` e `ui.sh` têm os comandos (clicar em um ponto da imagem: `na_imagem`; em que corte está cada janela: `cortes`), entre eles
   `plantao`, que lê vários exames seguidos pelo teclado e mede os tempos; exames sintéticos de `engine/scripts/make_worklist.py`).
 - `docs/VOLUMETRIA.md`: como a volumetria funciona, o que foi medido e o que falta conferir.
 - `docs/LESOES-FLAIR.md`: lesões no FLAIR (WMH-SynthSeg). O original passa de 16 GB; `engine/neurolaudo/lesions/wmh.py`

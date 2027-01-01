@@ -22,7 +22,7 @@ fora do servidor). O IsiX dele está em português.
 | **O IsiX não alcança o PACS do hospital** ("Não há rota…", tempo esgotado), embora o OsiriX do mesmo Mac busque. Rodar no Terminal o comando do "jeito rápido" (`docs/GUIA-INSTALACAO.md`, Passo 2) e colar o resultado **na conversa**, nunca no GitHub: ele compara os servidores do OsiriX e do IsiX e testa cada um; com a palavra `copiar`, iguala o IsiX ao OsiriX. Se os dois estiverem iguais, conferir em **Ajustes > Privacidade e Segurança > Rede Local** se o IsiX está permitido; se estiver, o caminho é a informática do hospital | Quando estiver num Mac com o OsiriX e a VPN | Alta: sem isso o botão do PACS não funciona |
 | Testar o botão do PACS, seguindo `docs/GUIA-INSTALACAO.md`. Se o IsiX disser que o pedido não foi enviado, conferir no link se está escrito `StudyInstanceUID` (na transcrição de 15/11 veio `StudyInstancrUID`) | Depois do item acima | Alta |
 | Responder ao Thales (pedido 48 do IsiX, fechado por ele): só depois do teste do botão. O rascunho em inglês está na conversa de 18/12/2026; nada foi publicado | Depois do item acima | Média |
-| **Usar as teclas do dia a dia** em exames reais (`docs/atalhos.pdf`, uma folha para imprimir) e dizer o que atrapalha: o arranjo que se abre sozinho, as teclas 1 a 6 como janelas de TC, os avisos | Quando houver um Mac | Alta: as melhorias só foram usadas com exames sintéticos |
+| **Usar as teclas do dia a dia** em exames reais (`docs/atalhos.pdf`, uma folha para imprimir) e dizer o que atrapalha: o arranjo que se abre sozinho, as teclas 1 a 6 como janelas de TC, os avisos | Quando houver um Mac | Alta: eu só as usei com exames sintéticos e públicos, e nunca ao lado do Laudite |
 | **Ler as frases novas do laudo** (tabela abaixo) e dizer o que mudar | Quando puder; não precisa de Mac | Alta: elas vão para o laudo |
 | Dizer se sente falta da ideia que ficou em `docs/ANALISE-PLANTAO.md`: um clique só na coluna, e o NeuroLaudo acha os outros discos. O método simples trocaria um nome em 5 de 108 pacientes, e por isso não entrou | Depois de usar a tecla R em exames reais | Baixa: poupa uns quatro cliques por exame |
 | Responder às **escolhas** da lista abaixo, se alguma incomodar. Sem resposta, fica como está | Depois de usar em exames reais | Baixa |
@@ -90,11 +90,20 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
 | Volumetria: medir o limite de repetição em idosos e em 1,5 T, se aparecer um banco público com exames repetidos nessas condições | dados públicos |
 | Lesões no FLAIR: ajustar o que o primeiro uso em exame real mostrar (tempo, memória, qualidade do mapa) | teste do usuário no Mac novo |
 | Tecla U na coluna em exame real: ver no registro (arquivo do Passo 3 do guia) se o PACS do hospital manda as imagens em JPEG 2000 ou JPEG-LS ("sagitais sem leitura"). Nesse caso o nível sai sempre "aproximado", e vale a pena ensinar o NeuroLaudo a lê-las (JPEG sem perda ele já lê) | o primeiro uso no Mac novo |
-| Ler o teste completo de segunda-feira, 4 de janeiro (tela de 1024 x 768): é a primeira vez que os itens da coluna rodam nele | a rodada automática |
+| Ler o teste completo de segunda-feira, 4 de janeiro, a primeira rodada automática depois da versão de 01/01 | a rodada automática |
 | Apagar no GitHub os ramos `mesa` e `mesa-codigo` e a versão `mesa` (saídas dos testes, só exames sintéticos). Não atrapalham: `mesa.yml` os reaproveita | uma sessão com permissão para apagar |
 
 ## Feito
 
+- **Versão publicada em 01/01/2027**: 667 testes do complemento e 76 do motor em Linux e, dentro do IsiX 6.2.2, o teste completo com
+  53 de 53 conferências (servidor com Apple Silicon, tela de 1024 x 768, agora também com os itens da coluna). O que mudou desde 30/12:
+  - a revisão do programa inteiro e o uso com exames reais públicos, também dentro do IsiX: erros corrigidos, medidas e limites em
+    `docs/ANALISE-PLANTAO.md`;
+  - coluna: o T2 adquirido abre no lugar do 3D ou da reformatação dele, e todos os sagitais começam na linha média, mesmo quando o
+    localizador está longe dela;
+  - volumetria: criança e adolescente sem percentis, aviso acima de 86 anos, um resultado antigo estragado não impede a comparação dos
+    outros, e a falta de espaço em disco é dita.
+  Falta o uso com exames do hospital.
 - **Conferência com exames reais de acervo público** (31/12/2026; Imaging Data Commons, anonimizados; nenhum entrou no repositório).
   Até aqui tudo tinha sido testado com exames sintéticos. Os números e os limites estão em `docs/ANALISE-PLANTAO.md`. O que mudou:
   - nomes: mais séries reconhecidas, e o exame de coluna em partes abre uma de cada vez (**K** passa para a outra);
