@@ -4,13 +4,19 @@
 import Foundation
 
 enum Technique {
-    enum Contrast: Equatable, Sendable { case without, after, beforeAndAfter }
+    enum Contrast: Equatable, Sendable {
+        case without, after, beforeAndAfter
+        /// O nome do exame e as séries se contradizem: fica a lacuna da máscara.
+        case unknown
+    }
 
     struct Facts: Equatable, Sendable {
         var isMR: Bool
         /// Em tesla, já arredondado para o valor comercial.
         var fieldT: Double?
         var contrast: Contrast
+        /// O que conferir antes de assinar.
+        var doubt: String? = nil
         /// Sequências do exame, na ordem das máscaras.
         var sequences: [String] = []
         var hasDynamic = false
@@ -48,11 +54,12 @@ enum Technique {
         private var sabinCT: String {
             "Técnica: Aquisição volumétrica em equipamento de múltiplos detectores, com reconstruções \(hasAngio ? "3D e " : "")multiplanares"
                 + (hasPerfusion ? " e mapas de perfusão CBF, CBV, MTT e TTD" : "")
-                + ". Contraste: " + (contrast == .without ? "Não utilizado." : "IV não iônico.")
+                + ". Contraste: " + (contrast == .without ? "Não utilizado." : contrast == .unknown ? "___." : "IV não iônico.")
         }
 
         private var contrastWords: String {
             switch contrast {
+            case .unknown: return "___"
             case .without: return "sem"
             case .after: return "após"
             case .beforeAndAfter: return "antes e após"
@@ -72,16 +79,59 @@ enum Technique {
         let mr = images.filter { $0.modality.uppercased() == "MR" }
         let ct = images.filter { $0.modality.uppercased() == "CT" && !isScreen($0) }
         if mr.isEmpty, ct.isEmpty { return nil }
-        return mr.count >= ct.count ? mrFacts(mr) : ctFacts(ct)
+        return mr.count >= ct.count ? mrFacts(study, mr) : ctFacts(study, ct)
+    }
+
+    // MARK: contraste
+
+    /// O que as séries dizem do contraste.
+    private struct Evidence {
+        /// O nome de uma série, ou o contraste registrado pelo aparelho, não deixa dúvida.
+        var isSure = false
+        /// O aparelho registrou só a via.
+        var hasRoute = false
+        /// Só um "PÓS" no nome de uma série.
+        var hasAfter = false
+        /// O que costuma ser feito com contraste, mas nem sempre.
+        var hint: String?
+    }
+
+    /// O contraste do exame, juntando as séries e o nome dele. Quando se contradizem, quem lauda decide.
+    private static func contrast(_ study: String?, _ found: Evidence, used: Contrast) -> (Contrast, doubt: String?) {
+        let said = SeriesClassifier.contrast(inStudy: study)
+        if found.isSure || ((found.hasRoute || found.hasAfter) && said != false) || (found.hint != nil && said == true) { return (used, nil) }
+        let doubt: String
+        if found.hasRoute {
+            doubt = "o nome do exame diz que não houve, e o aparelho registrou injeção na veia"
+        } else if found.hasAfter {
+            doubt = "o nome do exame diz que não houve, e o de uma série diz que houve"
+        } else if said == true {
+            doubt = "o nome do exame diz que houve, e nenhuma série mostra isso"
+        } else if let hint = found.hint {
+            doubt = "há \(hint), e nada diz se houve injeção"
+        } else {
+            return (.without, nil)
+        }
+        return (.unknown, "Confira o contraste: \(doubt).")
     }
 
     // MARK: RM
 
-    private static func mrFacts(_ series: [SeriesInfo]) -> Facts {
+    private static func mrFacts(_ study: String?, _ series: [SeriesInfo]) -> Facts {
         let kinds = Set(series.map(SeriesClassifier.classify))
-        let isEnhanced = series.contains { [.t1Contrast, .dynamic].contains(SeriesClassifier.classify($0)) || agent($0) }
+        var found = Evidence()
+        for one in series {
+            let kind = SeriesClassifier.classify(one), mark = SeriesClassifier.contrastMark(one)
+            // A subtração, a difusão e o T2* de depois do gadolínio contam tanto quanto o T1.
+            if mark == .agent || (mark == .after && kind == .t1Contrast) || kind == .dynamic || isTimeResolved(one)
+                || SeriesClassifier.injection(one.header) == .injected { found.isSure = true }
+            if mark == .after { found.hasAfter = true }
+            if SeriesClassifier.usesContrast(one) { found.hasRoute = true }
+            if kind == .perfusion, !isSpinLabeled(one) { found.hint = "uma perfusão" }
+        }
         // As máscaras de RM só têm "sem" e "antes e após".
-        var facts = Facts(isMR: true, fieldT: field(of: series), contrast: isEnhanced ? .beforeAndAfter : .without)
+        let (contrast, doubt) = contrast(study, found, used: .beforeAndAfter)
+        var facts = Facts(isMR: true, fieldT: field(of: series), contrast: contrast, doubt: doubt)
         let order: [(kinds: Set<SequenceKind>, name: String)] = [
             ([.t1], "T1"), ([.t2, .cisternography], "T2"), ([.flair], "FLAIR"), ([.stir], "T2-FS/STIR"),
             ([.dwi, .adc], "difusão"), ([.swi], "SWI"), ([.t2Star], "T2*"), ([.t1Contrast, .dynamic], "T1 pós-gadolínio"),
@@ -93,19 +143,28 @@ enum Technique {
         return facts
     }
 
+    private static func words(_ s: SeriesInfo) -> [String] { SeriesClassifier.tokens(SeriesClassifier.normalize(s.description)) }
+
+    /// A perfusão sem contraste (ASL), que só dá o mapa de fluxo.
+    private static func isSpinLabeled(_ s: SeriesInfo) -> Bool { words(s).contains { $0.contains("ASL") || $0 == "CBF" || $0 == "RCBF" } }
+
+    /// A angio que acompanha a passagem do gadolínio.
+    private static func isTimeResolved(_ s: SeriesInfo) -> Bool { !Set(["TWIST", "TRICKS"]).isDisjoint(with: words(s)) }
+
     private static func angioSequences(_ series: [SeriesInfo]) -> [String] {
         var names: [String] = []
         for item in series {
-            let words = SeriesClassifier.tokens(SeriesClassifier.normalize(item.description))
+            let words = words(item)
             let name: String
-            if words.contains("TWIST") || words.contains("TRICKS") {
+            if isTimeResolved(item) {
                 name = "3D TWIST/TRICKS pós-gadolínio"
             } else if words.contains("TOF") {
                 name = "3D TOF"
             } else if words.contains("PC") || words.contains("VENC") {
                 name = "de contraste de fase (PC)"
             } else {
-                name = agent(item) ? "de angiorressonância pós-gadolínio" : "de angiorressonância"
+                let isAfter = SeriesClassifier.usesContrast(item) || SeriesClassifier.contrastMark(item) != nil
+                name = isAfter ? "de angiorressonância pós-gadolínio" : "de angiorressonância"
             }
             if !names.contains(name) { names.append(name) }
         }
@@ -124,17 +183,28 @@ enum Technique {
 
     // MARK: TC
 
-    private static func ctFacts(_ series: [SeriesInfo]) -> Facts {
-        func isEnhanced(_ s: SeriesInfo) -> Bool {
-            let words = SeriesClassifier.tokens(SeriesClassifier.normalize(s.description))
-            if words.contains("SEM") || words.contains("WITHOUT") || words.contains("WO") { return false }
-            return [.cta, .ctContrast, .mip, .perfusion].contains(SeriesClassifier.classify(s)) || agent(s)
+    private static func ctFacts(_ study: String?, _ series: [SeriesInfo]) -> Facts {
+        /// A série, pelo nome ou pelo contraste registrado, é de depois da injeção.
+        func isSure(_ s: SeriesInfo) -> Bool {
+            guard !SeriesClassifier.deniesContrast(SeriesClassifier.normalize(s.description)) else { return false }
+            let byName = SeriesClassifier.classify(description: s.description, modality: s.modality), mark = SeriesClassifier.contrastMark(s)
+            return mark == .agent || [.cta, .perfusion].contains(byName) || (byName == .ctContrast && mark == nil)
+                || SeriesClassifier.injection(s.header) == .injected
         }
-        // Osso não conta como fase sem contraste: é a mesma aquisição, com outro filtro.
-        let phases = series.filter { SeriesClassifier.classify($0) != .ctBone }
-        let enhanced = series.contains(where: isEnhanced)
-        let plain = phases.contains { !isEnhanced($0) }
-        var facts = Facts(isMR: false, fieldT: nil, contrast: enhanced ? (plain ? .beforeAndAfter : .after) : .without)
+        func isEnhanced(_ s: SeriesInfo) -> Bool { isSure(s) || SeriesClassifier.usesContrast(s) || SeriesClassifier.contrastMark(s) == .after }
+        var found = Evidence()
+        // Não há angio-TC sem contraste.
+        found.isSure = series.contains(where: isSure) || StudyRegion.found(in: study ?? "").contains(.vessels)
+        found.hasRoute = series.contains(where: SeriesClassifier.usesContrast)
+        found.hasAfter = series.contains { SeriesClassifier.contrastMark($0) == .after }
+        // O MIP do pulmão é feito sem contraste; o do crânio e o do pescoço quase nunca.
+        let hasBody = ([study ?? ""] + series.map(\.description)).contains { !StudyRegion.elsewhere(in: $0).isEmpty }
+        if !hasBody, series.contains(where: { SeriesClassifier.classify($0) == .mip }) { found.hint = "um MIP" }
+        // O filtro de osso, o MIP e as reformatações são da mesma aquisição: não contam como fase sem contraste.
+        let phases = series.filter { ![.ctBone, .mip].contains(SeriesClassifier.classify($0)) && [.axial, nil].contains($0.plane) }
+        let hasBoth = series.contains(where: isEnhanced) && phases.contains { !isEnhanced($0) }
+        let (contrast, doubt) = contrast(study, found, used: hasBoth ? .beforeAndAfter : .after)
+        var facts = Facts(isMR: false, fieldT: nil, contrast: contrast, doubt: doubt)
         let kinds = Set(series.map(SeriesClassifier.classify))
         facts.hasAngio = kinds.contains(.cta) || kinds.contains(.mip)
         facts.hasPerfusion = kinds.contains(.perfusion)
@@ -146,8 +216,6 @@ enum Technique {
         let text = SeriesClassifier.normalize(s.description)
         return ["DOSE", "PROTOCOL", "SCREEN"].contains(where: text.contains)
     }
-
-    private static func agent(_ s: SeriesInfo) -> Bool { s.header.map(SeriesClassifier.usesContrast) ?? false }
 }
 
 /// O nome de um exame por extenso, para a linha de exames anteriores.
@@ -184,13 +252,11 @@ enum ExamName {
         case .spine:
             guard !StudyRegion.offersOptions(description) else { return "da coluna" }
             var levels: [String] = []
-            if words.contains("CERVICAL") { levels.append("cervical") }
-            if words.contains("TORACICA") || words.contains("DORSAL") { levels.append("torácica") }
-            if !words.isDisjoint(with: ["LOMBOSSACRA", "LOMBOSACRA", "LOMBO"]) {
-                levels.append("lombossacra")
-            } else if words.contains("LOMBAR") {
-                levels.append("lombar")
-            }
+            let said = StudyPart.spineLevels(in: StudyRegion.words(description))
+            if said.contains(0) { levels.append("cervical") }
+            if said.contains(1) { levels.append("torácica") }
+            if said.contains(2) { levels.append(said.contains(3) ? "lombossacra" : "lombar") }
+            if levels == ["cervical"], words.contains("CRANIOCERVICAL") { return "da transição craniocervical" }
             return "da coluna" + (levels.isEmpty ? "" : " " + Technique.joined(levels))
         case .vessels: return nil
         }

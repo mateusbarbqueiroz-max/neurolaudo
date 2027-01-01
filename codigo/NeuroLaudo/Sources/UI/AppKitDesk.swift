@@ -6,6 +6,7 @@
 
 #if canImport(AppKit)
 import AppKit
+import CoreData
 
 @MainActor final class AppKitDesk: NSObject, DeskManaging {
     /// Uma janela de imagens e a série que ela mostra.
@@ -424,12 +425,13 @@ import AppKit
         return kind.perform(current)?.takeUnretainedValue() as? NSObject
     }
 
-    /// Outra série do exame que a janela mostra.
-    private static func series(_ uid: String, beside controller: NSWindowController) -> NSObject? {
+    /// Outra série do exame que a janela mostra: pelo identificador dela ou, se o IsiX a partiu em várias, pelo da parte (`SeriesParts`).
+    private static func series(_ id: String, beside controller: NSWindowController) -> NSObject? {
         guard controller.responds(to: seriesSelector), let shown = controller.perform(seriesSelector)?.takeUnretainedValue() as? NSObject,
               shown.responds(to: NSSelectorFromString("study")), let study = shown.value(forKey: "study") as? NSObject,
               study.responds(to: NSSelectorFromString("series")), let all = study.value(forKey: "series") as? Set<NSObject> else { return nil }
-        return all.first { text($0, "seriesDICOMUID") == uid || text($0, "seriesInstanceUID") == uid }
+        return all.first { ($0 as? NSManagedObject)?.objectID.uriRepresentation().absoluteString == id }
+            ?? all.first { text($0, "seriesDICOMUID") == id || text($0, "seriesInstanceUID") == id }
     }
 
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) {
@@ -441,7 +443,8 @@ import AppKit
             guard event.keyCode == right || event.keyCode == left,
                   event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
                   let window = NSApp.keyWindow, Self.place(of: window) != nil, !(window.firstResponder is NSText) else { return event }
-            handler(event.keyCode == right ? 1 : -1)
+            // Segurada, ela passaria por todas as séries.
+            if !event.isARepeat { handler(event.keyCode == right ? 1 : -1) }
             return nil
         }
     }
@@ -515,6 +518,14 @@ import AppKit
                 for item in shown where item.place.study == study { item.window.close() }
             }
         }
+        // As minimizadas no Dock não estão entre as da tela, e para o IsiX continuam abertas.
+        for window in NSApp.windows where window.isMiniaturized {
+            if let place = Self.place(of: window), studies.contains(place.study) { window.close() }
+        }
+    }
+
+    func close(_ place: SeriesPlace) {
+        for item in shown where item.place == place { item.window.close() }
     }
 
     func nextInList(after study: String, where isWaiting: (String) -> Bool) -> String? {

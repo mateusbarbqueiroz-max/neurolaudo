@@ -30,6 +30,11 @@ import IsiXPluginKit
         guard let entry = outcome.entry else { return outcome }
         var shown = outcome
         if let study {
+            // O texto guarda uma frase de hematoma só.
+            if entry.kind == .hematoma, let place = entry.place, let old = store.book(for: study)?.ordered.first(where: { $0.kind == .hematoma })?.place,
+               !place.isSame(as: old) {
+                shown.text += "\nO texto do exame (tecla F) guarda um hematoma só: este entrou no lugar do outro."
+            }
             store.record(entry, study: study)
         } else {
             shown.text += "\n" + notRecordedNote

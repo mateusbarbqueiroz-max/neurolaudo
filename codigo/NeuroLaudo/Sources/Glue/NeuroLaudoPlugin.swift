@@ -78,6 +78,10 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var finishWarning: (study: String, at: Date)?
     /// Quando o último exame foi concluído: um segundo N X que chega logo depois, já sem exame na tela, não é um erro.
     var finishedAt: Date?
+    /// Os outros exames que estavam na tela quando o último foi concluído.
+    var leftOnScreen: Set<String> = []
+    /// Exames da lista que o IsiX não conseguiu abrir: P passa por eles até chegarem mais imagens.
+    var unopenable: Set<String> = []
     var finished: Set<String> = []
     var dayCount: DayCount?
     var techniqueCache: [String: TechniqueLines] = [:]
@@ -93,6 +97,9 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             if pairShown == nil { desk?.captureSeriesKeys(nil) } else { desk?.captureSeriesKeys { [weak self] step in self?.stepPair(step) } }
         }
     }
+    /// Os exames que U pôs lado a lado, enquanto os dois estiverem na tela e ninguém desfizer: mesmo sem o par, a janela do
+    /// antigo que sobrou responde pelo atual, que é o do laudo.
+    var roles: (prior: String, current: String)?
     /// Os níveis da coluna, marcados no sagital e escritos nas janelas.
     private(set) var levels: LevelMarker?
     /// Procura o nível do exame anterior, em segundo plano.
@@ -114,6 +121,12 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     /// O último exame arrumado sozinho; sem `exam`, só avisado.
     var lastArranged: (study: String, exam: ArrangedExam?)?
     var startedAtMidline: Set<SeriesPlace> = []
+    /// A tecla que se trata agora é a repetição de uma que continua apertada? Só o Mac sabe; trocado pelos testes.
+    var isRepeatedKey: @MainActor () -> Bool = PresenterFactory.isRepeatedKey
+    /// Há quanto tempo a tecla que se trata agora foi apertada; trocado pelos testes.
+    var keyAge: @MainActor () -> TimeInterval = PresenterFactory.keyAge
+    /// O último comando e quando terminou.
+    private var lastRun: (id: String, end: Date)?
     /// A última tecla recebida e se era do complemento.
     private var lastKey: (time: TimeInterval, code: UInt16?, isTaken: Bool)?
     /// O relógio; trocado pelos testes.
@@ -140,9 +153,17 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         arranger.now = { [weak self] in self?.now() ?? Date() }
         arranger.didArrange = { [weak self] study, exam in self?.arranged(study: study, exam: exam) }
         arranger.swap = { [weak self] place, series in
-            guard let self, self.desk?.swap(place, to: series) == true else { return false }
+            guard let self, self.swap(place, to: series) else { return false }
             self.tracker.forget(series: place.series, study: place.study)
             return true
+        }
+        arranger.turn = { [weak self] place, series in
+            guard let self, let desk = self.desk else { return false }
+            guard let series else {
+                desk.close(place)
+                return true
+            }
+            return self.swap(place, to: series)
         }
         arranger.takeOver = { [weak self] in self?.joinReplaced($0) ?? false }
         arranger.releaseKeys = { [weak self] in self?.desk?.releaseKeys() }
@@ -151,6 +172,10 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         desk?.watchTransfers { [weak self] in self?.autoOpen?.transferChanged($0) }
         arranger.didArrive = { [weak self] in self?.arrivedAside($0) }
         arranger.didComplete = { [weak self] in self?.completeArrivedPair($0) ?? false }
+        arranger.didGrow = { [weak self] in self?.grew($0, with: $1) }
+        arranger.didLeaveAsOpened = { [weak self] in self?.leftAsOpened($0) }
+        arranger.didArriveLate = { [weak self] in self?.arrivedLate($0) ?? false }
+        arranger.isBehind = { [weak self] in self?.isBehindAnotherPatient($0) ?? false }
         autoOpen = arranger
         priors = PriorSearch(context: context, now: { [weak self] in self?.now() ?? Date() })
 
@@ -200,6 +225,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         reports = ReportStore()
         tracker = StudyTracker()
         memory = ScreenMemory()
+        roles = nil
         returning = [:]
         keeper = nil
         closingViewers = []
@@ -216,13 +242,30 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         let shortcut = letter?.first.map { IsiXKeyboardShortcut($0, modifiers: [.control, .option]) }
         try context.register(IsiXCommand(id: id, title: title, placement: placement, requirement: needsViewer ? .viewer : .none,
                                          shortcut: shortcut)) { [weak self] invocation in
-            self?.perform(id, viewer: invocation.viewer, window: invocation.parentWindow)
+            // O atalho segurado se repete.
+            guard let self, !self.isRepeatedKey() else { return }
+            self.perform(id, viewer: invocation.viewer, window: invocation.parentWindow, pressed: self.pressedAt())
         }
     }
 
+    /// Comandos que mudam a tela e podem demorar: K, U, X, P e Z.
+    private static let screenCommands: Set<String> = [Command.protocolAuto, Command.comparePrior, Command.finish, Command.next, Command.reopen]
+    /// Entre ver o que o comando fez e apertar de novo passa mais do que isto.
+    static let unseenSeconds: TimeInterval = 0.4
+
+    /// Quando foi apertada a tecla que se trata agora.
+    private func pressedAt() -> Date { now().addingTimeInterval(-keyAge()) }
+
     /// Executa um comando, venha ele do menu, de uma tecla ou do painel. Um erro vira aviso na tela, sem alerta do IsiX.
-    func perform(_ id: String, viewer given: IsiXViewer?, window: NSWindow?) {
+    /// `pressed`: quando a tecla foi apertada, se não foi agora.
+    func perform(_ id: String, viewer given: IsiXViewer?, window: NSWindow?, pressed: Date? = nil) {
         guard let entry = handlers[id], let context else { return }
+        // Enquanto as séries abriam, o usuário apertou de novo: ele ainda não tinha visto o que o primeiro toque fez.
+        if autoOpenTiming.window > 0, Self.screenCommands.contains(id), let last = lastRun, last.id == id,
+           (pressed ?? now()).timeIntervalSince(last.end) < Self.unseenSeconds {
+            return PluginLog.note("comando \(id): segundo toque antes de o primeiro terminar, sem efeito")
+        }
+        defer { lastRun = (id, now()) }
         PluginLog.note("comando \(id)")
         router.disarm()
         if id != Command.levels { levels?.finish(isQuiet: true) }
@@ -342,6 +385,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     private func handleKey(_ event: IsiXViewerInput) -> Bool {
         // O IsiX pode entregar a mesma tecla duas vezes (se uma janela fecha durante ela), e uma tecla segurada se repete:
         // nos dois casos, vale a primeira.
+        if isRepeatedKey(), let last = lastKey, last.code == event.keyCode { return last.isTaken }
         if let last = lastKey, last.code == event.keyCode, event.timestamp > 0, event.timestamp - last.time < Self.heldKeySeconds {
             if last.isTaken { lastKey?.time = event.timestamp }
             if last.isTaken || last.time == event.timestamp { return last.isTaken }
@@ -380,7 +424,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             togglePanel()
         case .run(let id):
             presenter?.showKeys(for: nil, in: window)
-            afterKey { [weak self] in self?.perform(id, viewer: viewer.isOpen ? viewer : nil, window: window) }
+            let pressed = pressedAt()
+            afterKey { [weak self] in self?.perform(id, viewer: viewer.isOpen ? viewer : nil, window: window, pressed: pressed) }
         case .window(let digit):
             presenter?.showKeys(for: nil, in: window)
             guard let preset = NeuroWindowPresets.preset(forDigit: digit) else { return false }
@@ -431,7 +476,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             // frente, não: o mapa entraria por cima dele.
             if isInFront(study), let map = stored.mapSeriesUID {
                 desk?.releaseKeys()
-                _ = try? context.database().openViewer(forSeries: map)
+                _ = try? SeriesParts.open(map, database: try context.database())
             }
         } else {
             PluginLog.note("\(tag): não concluída. \(outcome.text.prefix(300))")

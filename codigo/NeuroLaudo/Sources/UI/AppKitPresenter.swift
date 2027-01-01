@@ -193,7 +193,8 @@ import AppKit
     }
 
     private func buildContent(in panel: NSPanel) {
-        sidePopup.addItems(withTitles: ["Território da ACM direita", "Território da ACM esquerda"])
+        // Sem escolha, a frase sai com uma lacuna: um lado já marcado passaria despercebido.
+        sidePopup.addItems(withTitles: ["Escolha o lado (D ou E)", "Território da ACM direita", "Território da ACM esquerda"])
         sidePopup.target = self
         sidePopup.action = #selector(changed(_:))
 
@@ -251,7 +252,7 @@ import AppKit
         if code == KeyPanel.Code.escape { close(); return true }
         if KeyPanel.Code.enter.contains(code) { finish(nil); return true }
         if letter == "d" || letter == "e" {
-            sidePopup.selectItem(at: letter == "d" ? 0 : 1)
+            sidePopup.selectItem(at: letter == "d" ? 1 : 2)
         } else if let region = Self.regionKeys[letter], let box = boxes.first(where: { $0.code == region })?.button {
             box.state = box.state == .on ? .off : .on
         } else {
@@ -265,8 +266,12 @@ import AppKit
         Set(boxes.filter { $0.button.state == .on }.map(\.code))
     }
 
-    private var side: BrainSide {
-        sidePopup.indexOfSelectedItem == 1 ? .left : .right
+    private var side: BrainSide? {
+        switch sidePopup.indexOfSelectedItem {
+        case 1: return .right
+        case 2: return .left
+        default: return nil
+        }
     }
 
     private var choice: AspectsChoice { AspectsChoice(affected: affected, side: side) }

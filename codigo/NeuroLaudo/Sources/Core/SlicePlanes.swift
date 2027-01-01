@@ -9,12 +9,27 @@ struct SlicePlanes: Equatable, Sendable {
     var normals: [Vec3]
 
     /// A direção da pilha: a média das normais, porque na coluna cada bloco do axial tem a inclinação do seu disco.
-    var direction: Vec3? {
+    var direction: Vec3? { Self.mean(stack.map { normals[$0] }) }
+
+    private static func mean(_ normals: [Vec3]) -> Vec3? {
         let sum = normals.reduce(Vec3(x: 0, y: 0, z: 0), +)
         return sum.length > 0.1 * Double(normals.count) ? sum * (1 / sum.length) : nil
     }
 
-    func positions(along direction: Vec3) -> [Double] { centers.map { $0.dot(direction) } }
+    /// Os cortes da pilha. As reformatações da GE, de TC e de RM, trazem antes deles uma imagem de referência em outro plano, que não é um
+    /// nível. Com muitas imagens em outros planos (um localizador, um MIP que gira) não há uma pilha, e valem todas.
+    var stack: [Int] {
+        guard let main = Self.mean(normals) else { return Array(normals.indices) }
+        let own = normals.indices.filter { Self.tilt(normals[$0], main) < Self.sameWay }
+        return normals.count - own.count <= max(1, normals.count / 10) ? own : Array(normals.indices)
+    }
+
+    /// A altura de cada corte na direção dada, em mm; o que não é um corte da pilha fica longe de tudo.
+    func levels(along direction: Vec3) -> [Double] {
+        var levels = [Double](repeating: .infinity, count: centers.count)
+        for slice in stack { levels[slice] = centers[slice].dot(direction) }
+        return levels
+    }
 
     /// O corte no mesmo lugar que um de outra série do exame, que passa por `point` com a normal `normal`. `nil` se nenhum passa perto.
     func slice(through point: Vec3, like normal: Vec3) -> Int? {
@@ -47,7 +62,8 @@ struct SlicePlanes: Equatable, Sendable {
     /// Os blocos da série; um só se os cortes são todos paralelos e seguidos.
     var blocks: [Block] {
         var groups: [(normal: Vec3, slices: [Int])] = []
-        for (slice, normal) in normals.enumerated() {
+        for slice in stack {
+            let normal = normals[slice]
             if let same = groups.firstIndex(where: { $0.normal.dot(normal) > 0.9998 }) { groups[same].slices.append(slice) } else { groups.append((normal, [slice])) }
         }
         return groups.flatMap { group -> [Block] in
@@ -64,6 +80,30 @@ struct SlicePlanes: Equatable, Sendable {
                 return Block(slices: part.map(\.slice), depths: part.map { $0.depth - middle }, normal: group.normal)
             }
         }
+    }
+
+    /// Se os cortes não são todos paralelos: um axial em blocos, cada um com a inclinação do seu disco.
+    private var isTilted: Bool {
+        let own = stack
+        return own.contains { Self.tilt(normals[$0], normals[own[0]]) > 3 }
+    }
+
+    /// Os pares de cortes entre um axial em blocos e o de outro exame em uma pilha reta. O técnico centra cada bloco no disco, e dali se sabe
+    /// que corte da pilha passa no mesmo lugar; o meio da pilha pode estar longe da coluna. `shift`: quanto somar à posição de um ponto deste
+    /// exame para achar o mesmo ponto no outro. `nil` se os dois são do mesmo tipo.
+    func pairs(with other: SlicePlanes, shift: Vec3) -> BlockTwins? {
+        guard isTilted != other.isTilted else { return nil }
+        guard isTilted else { return other.pairs(with: self, shift: shift * -1).map { BlockTwins(prior: $0.current, current: $0.prior) } }
+        /// O mais perto, até 10 mm.
+        func nearest(_ slices: [Int], _ distance: (Int) -> Double) -> Int? {
+            slices.map { (slice: $0, distance: distance($0)) }.filter { $0.distance <= 10 }.min { $0.distance < $1.distance }?.slice
+        }
+        func distance(_ slice: Int, _ plane: Int) -> Double { abs((centers[slice] + shift - other.centers[plane]).dot(other.normals[plane])) }
+        var twins = BlockTwins(prior: [:], current: [:])
+        let own = stack, others = other.stack
+        for slice in own { twins.prior[slice] = nearest(others) { distance(slice, $0) } }
+        for plane in others { twins.current[plane] = nearest(own) { distance($0, plane) } }
+        return twins
     }
 
     /// Para cada corte, o de `other` no mesmo lugar do bloco. O técnico centra cada bloco em um disco, nos dois exames; a inclinação e o

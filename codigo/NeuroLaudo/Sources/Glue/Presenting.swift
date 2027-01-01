@@ -247,6 +247,8 @@ struct Transfer: Equatable, Sendable {
     func makeRoom(beside panel: CGRect?) -> Bool
     /// Fecha as janelas destes exames.
     func close(studies: Set<String>)
+    /// Fecha a janela que mostra `place`.
+    func close(_ place: SeriesPlace)
     /// Antes de abrir séries: para o IsiX, as teclas do atalho deixam de estar apertadas.
     func releaseKeys()
     /// Pede ao IsiX que traga um exame do servidor `server`, sem abri-lo.
@@ -278,7 +280,7 @@ extension DeskManaging {
 }
 
 @MainActor final class SilentDesk: DeskManaging {
-    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), swap(SeriesPlace, String), lock, close(Set<String>), select(String), previousApp, retrieve(String, String) }
+    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
     var requests: [Request] = []
     var takenKeys: Set<String> = []
     /// Chamado ao fechar exames, para o teste tirar as janelas.
@@ -325,6 +327,9 @@ extension DeskManaging {
         return room != panel
     }
     func close(studies: Set<String>) { requests.append(.close(studies)); onClose?(studies) }
+    /// Chamado ao fechar uma janela.
+    var onCloseWindow: ((SeriesPlace) -> Void)?
+    func close(_ place: SeriesPlace) { requests.append(.closeWindow(place)); onCloseWindow?(place) }
     /// O usuário ainda está com as teclas do atalho apertadas.
     var holdsKeys = false
     func releaseKeys() { holdsKeys = false }
@@ -352,6 +357,28 @@ extension DeskManaging {
         return AppKitPresenter()
         #else
         return SilentPresenter()
+        #endif
+    }
+
+    /// Há quanto tempo a tecla que se trata agora foi apertada: com o Mac ocupado, ela espera na fila.
+    static func keyAge() -> TimeInterval {
+        #if canImport(AppKit)
+        guard let event = NSApp.currentEvent, event.type == .keyDown else { return 0 }
+        let age = ProcessInfo.processInfo.systemUptime - event.timestamp
+        // Um evento sem hora, ou com outra contagem de tempo, conta como de agora.
+        return (0...60).contains(age) ? age : 0
+        #else
+        return 0
+        #endif
+    }
+
+    /// O macOS manda de novo, a cada instante, a tecla que continua apertada. Só vale durante o aviso da própria tecla.
+    static func isRepeatedKey() -> Bool {
+        #if canImport(AppKit)
+        guard let event = NSApp.currentEvent, event.type == .keyDown else { return false }
+        return event.isARepeat
+        #else
+        return false
         #endif
     }
 

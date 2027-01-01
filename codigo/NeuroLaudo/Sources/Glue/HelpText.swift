@@ -8,6 +8,7 @@ enum HelpText {
           G   medir: reconhece a medida pelas linhas desenhadas e copia o resultado
           F   copiar todas as frases do exame, para colar no laudo
           K   abrir as séries que faltam, na ordem do protocolo da região
+              coluna com o axial em partes: passa para a próxima parte, nas mesmas janelas
           U   exame anterior ao lado, no mesmo nível, rolando junto (U de novo: volta)
               se ele não está neste Mac, U o traz do PACS
           J   fechar as janelas de outros pacientes
@@ -43,8 +44,10 @@ enum HelpText {
           • uma oval (tecla E): densidade na TC, ADC no mapa da difusão. Outra no lado contralateral: compara as duas
         No MPR, os eixos prendem o clique: dois cliques no plano o ampliam, sem eles.
         Níveis da coluna (R): comece pelo disco que a imagem pede, L5-S1 ou C2-C3. ↑ e ↓ trocam o nível, C, T e L a região;
-        ⌫ desfaz, Enter ou um clique no axial termina, Esc desiste. Vale também no MPR.
+        ⌫ desfaz, Enter ou um clique no axial termina, Esc desiste. Vale também no MPR. Com a coluna em duas janelas, as
+        teclas valem para a da frente; um nome com "?" pede para conferir: pode faltar um disco, ou as duas contagens não combinam.
         Faltou um eixo, ou ficou ruim? Desenhe-o (ou apague e desenhe de novo) e G outra vez.
+        Mais de uma lesão no corte: G mede uma por vez. Para escolher as linhas, Shift e clique.
         H e S pedem a letra própria. H: três linhas, duas em um corte e uma em outro plano.
         S: a menor luz e o calibre distal da carótida interna.
         Com o exame anterior ao lado (U), meça nos dois e aperte G: a frase já sai comparada.

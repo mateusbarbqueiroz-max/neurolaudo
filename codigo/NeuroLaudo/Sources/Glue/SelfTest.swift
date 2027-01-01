@@ -195,11 +195,9 @@ import IsiXPluginKit
         guard let study = ReportCommands.study(of: front) else { throw PluginFailure("Exame não identificado.") }
         let database = try context.database()
         let open = ProtocolCommands.openSeriesUIDs(context)
-        let missing = try database.series(inStudy: study).filter {
-            !open.contains($0.seriesInstanceUID) && !ProtocolCommands.nonImageModalities.contains(($0.modality ?? "").uppercased())
-        }
+        let missing = try HeaderReader.series(inStudy: study, database: database).filter { !open.contains($0.uid) }
         if !missing.isEmpty {
-            for series in missing { try database.openViewer(forSeries: series.seriesInstanceUID) }
+            for series in missing { try SeriesParts.open(series.uid, database: database) }
             return Check(name: name, passed: false, detail: "séries abertas agora: \(missing.count); chame de novo")
         }
         let viewers = ViewerMeasures.viewersOfSameStudy(as: front, among: try context.openViewers())
@@ -225,7 +223,7 @@ import IsiXPluginKit
                 try draw(centre - Vec3(x: 0, y: 0, z: half.z / 2), centre + Vec3(x: 0, y: 0, z: half.z / 2), in: viewer)
             }
         }
-        let outcome = try ViewerMeasures.hematoma(in: viewers)
+        let outcome = try ViewerMeasures.hematoma(MeasureCommand.Scene(front: front, viewers: viewers, reconstructions: []))
         let expected = "Hematoma medindo 2,8 x 2,0 x 2,4 cm, com volume estimado de 7,0 mL"
         return Check(name: name, passed: outcome.text.hasPrefix(expected) && outcome.entry?.warning == nil,
                      detail: "\(viewers.count) janelas; \(outcome.text)")

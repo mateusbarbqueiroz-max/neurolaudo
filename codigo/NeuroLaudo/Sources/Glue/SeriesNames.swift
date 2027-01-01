@@ -8,24 +8,25 @@ import Foundation
 import IsiXPluginKit
 
 @MainActor enum SeriesNames {
-    /// Exames lidos por modalidade, os mais recentes. A leitura é feita na janela do IsiX, que fica
-    /// parada enquanto isso; 150 exames de cada bastam para ver as variações de nome de um serviço.
+    /// Exames lidos por modalidade, os mais recentes: 150 de cada bastam para ver as variações de nome de um serviço. O nome está no
+    /// arquivo de cada série, e o IsiX fica parado enquanto se lê: a leitura para no tempo abaixo, com os exames que deu para ler.
     static let studiesPerModality = 150
+    static let secondsPerModality = 6.0
 
     static func collect(database: IsiXDatabase, limit: Int = studiesPerModality) throws
         -> (entries: [CatalogEntry], studies: [CatalogStudy]) {
         var entries: [CatalogEntry] = []
         var studies: [CatalogStudy] = []
         for (code, _) in SeriesCatalog.modalities {
+            let end = Date().addingTimeInterval(secondsPerModality)
             for study in try database.studies(matching: IsiXStudyQuery(modality: code, limit: limit)) {
+                guard Date() < end else { break }
                 let description = study.studyDescription ?? ""
                 studies.append(CatalogStudy(modality: code, description: description))
-                for series in try database.series(inStudy: study.studyInstanceUID) {
-                    let modality = (series.modality ?? "").uppercased()
-                    let name = series.seriesDescription ?? ""
-                    // Só imagens da modalidade, e nada que o próprio NeuroLaudo gravou.
-                    guard modality == code, !name.hasPrefix("NeuroLaudo") else { continue }
-                    entries.append(CatalogEntry(modality: modality, studyDescription: description, seriesDescription: name))
+                // Só imagens da modalidade, e nada que o próprio NeuroLaudo gravou.
+                for series in try HeaderReader.series(inStudy: study.studyInstanceUID, database: database)
+                where series.modality.uppercased() == code && !series.description.hasPrefix("NeuroLaudo") {
+                    entries.append(CatalogEntry(modality: code, studyDescription: description, seriesDescription: series.description))
                 }
             }
         }

@@ -70,14 +70,15 @@ enum NeuroProtocols {
     static let mrSpine = NeuroProtocol(
         id: "protocolo-rm-coluna", title: "Protocolo: RM de coluna", modality: "MR", region: .spine,
         slots: [
-            slot("T2 sagital", [.t2], .sagittal),
-            slot("T1 sagital", [.t1], .sagittal),
-            slot("STIR sagital", [.stir], .sagittal),
-            slot("T2 axial", [.t2, .stir], .axial),
-            slot("T2* axial", [.t2Star], .axial, optional: true),
-            slot("T1 axial", [.t1], .axial, optional: true),
-            slot("T1 sagital pós-contraste", [.t1Contrast], .sagittal, optional: true),
-            slot("T1 axial pós-contraste", [.t1Contrast], .axial, optional: true),
+            slot("T2 sagital", [.t2], .sagittal, thick: true),
+            slot("T1 sagital", [.t1], .sagittal, thick: true),
+            slot("STIR sagital", [.stir], .sagittal, thick: true),
+            // Na cervical, às vezes só há o axial em gradiente ou em sequência balanceada.
+            slot("T2 axial", [.t2, .stir, .t2Star, .cisternography], .axial, thick: true),
+            slot("T2* axial", [.t2Star], .axial, optional: true, thick: true),
+            slot("T1 axial", [.t1], .axial, optional: true, thick: true),
+            slot("T1 sagital pós-contraste", [.t1Contrast], .sagittal, optional: true, thick: true),
+            slot("T1 axial pós-contraste", [.t1Contrast], .axial, optional: true, thick: true),
         ])
 
     static let mrSella = NeuroProtocol(
@@ -186,7 +187,7 @@ enum NeuroProtocols {
     static let ctNeck = NeuroProtocol(
         id: "protocolo-tc-pescoco", title: "Protocolo: TC de pescoço", modality: "CT", region: .neck,
         slots: [
-            slot("partes moles axial", [.ctContrast, .ctBrain], .axial, thick: true),
+            slot("partes moles axial", [.ctContrast, .ctBrain, .cta], .axial, thick: true),
             slot("partes moles coronal", [.ctContrast, .ctBrain], .coronal, optional: true),
             slot("partes moles sagital", [.ctContrast, .ctBrain], .sagittal, optional: true),
             slot("osso", [.ctBone], optional: true),
@@ -223,52 +224,6 @@ enum NeuroProtocols {
 
     static let all: [NeuroProtocol] = [mrBrain, mrSpine, mrSella, mrVessels, mrOrbits, mrFace, mrNeck, mrEars,
                                        ctHead, ctSpine, ctFace, ctEars, ctNeck, ctOrbits, ctSella, ctVessels]
-
-    /// Pontuação de uma série para ocupar uma posição: maior é melhor.
-    private static func rank(_ s: SeriesInfo, kindIndex: Int, slot: ProtocolSlot) -> [Int] {
-        let plane = s.plane
-        // 1º o plano pedido (ou o axial, se a posição não pede plano); 2º o tipo preferido; 3º a espessura de
-        // leitura, onde importa; 4º mais imagens; 5º número de série menor.
-        let rightPlane = plane == (slot.plane ?? .axial) ? 1 : 0
-        let thick = slot.prefersThick && isThick(s) ? 1 : 0
-        let order = slot.plane == nil ? [-kindIndex, rightPlane] : [rightPlane, -kindIndex]
-        return order + [thick, min(s.imageCount, 10_000), -(s.seriesNumber ?? 0)]
-    }
-
-    /// Corte grosso, de leitura. Sem a espessura no cabeçalho, julga pelo número de imagens.
-    private static func isThick(_ s: SeriesInfo) -> Bool {
-        s.header?.sliceThicknessMM.map { $0 >= 2.5 } ?? (s.imageCount <= 80)
-    }
-
-    /// Para cada posição do protocolo, a melhor série ainda não usada.
-    static func select(_ proto: NeuroProtocol, from series: [SeriesInfo]) -> ProtocolSelection {
-        var remaining = series.filter { $0.modality.uppercased() == proto.modality && $0.imageCount > 0 && !belongsElsewhere($0, proto) }
-        var chosen: [SeriesInfo] = []
-        var labels: [String] = []
-        var missing: [String] = []
-        for slot in proto.slots {
-            var best: (index: Int, rank: [Int])?
-            for (i, s) in remaining.enumerated() {
-                guard let kindIndex = slot.kindIndex(of: s) else { continue }
-                let r = rank(s, kindIndex: kindIndex, slot: slot)
-                if best == nil || best!.rank.lexicographicallyPrecedes(r) { best = (i, r) }
-            }
-            if let best {
-                chosen.append(remaining.remove(at: best.index))
-                labels.append(slot.label)
-            } else if !slot.isOptional {
-                missing.append(slot.label)
-            }
-        }
-        return ProtocolSelection(series: chosen, missing: missing, labels: labels)
-    }
-
-    /// Num exame de duas regiões, a série que se diz de outra delas.
-    private static func belongsElsewhere(_ s: SeriesInfo, _ proto: NeuroProtocol) -> Bool {
-        guard !proto.otherRegions.isEmpty else { return false }
-        let hint = StudyRegion.found(in: s.description).first ?? StudyRegion.bodyPart(s.header?.bodyPart)
-        return hint.map { $0 != proto.region && proto.otherRegions.contains($0) } ?? false
-    }
 
     /// Os protocolos de um exame, um por região reconhecida, na ordem do nome do exame.
     static func protocolsFor(study: String?, series: [SeriesInfo]) -> [NeuroProtocol] {
@@ -314,12 +269,12 @@ enum PriorStudies {
     }
 
     /// Dos outros exames do paciente que estão na tela, os que ainda pedem laudo: os do mesmo dia que não são o anterior deste
-    /// (cervical e encéfalo, TC e angio-TC) e os mais novos. Os mais antigos vieram só para consulta.
+    /// (cervical e encéfalo, TC e angio-TC), ou do mesmo plantão, e os mais novos. Os mais antigos vieram só para consulta.
     static func pending(besides study: StudyInfo, among others: [StudyInfo]) -> [StudyInfo] {
         let priors = Set(comparable(to: study, among: others).filter { isBefore($0, study) }.map(\.uid))
         return others.filter { other in
             guard other.uid != study.uid, !priors.contains(other.uid), let date = study.date, let its = other.date else { return false }
-            return its > date || Calendar.current.isDate(its, inSameDayAs: date)
+            return its > date || Calendar.current.isDate(its, inSameDayAs: date) || date.timeIntervalSince(its) < shiftSeconds
         }
     }
 
@@ -364,22 +319,31 @@ enum PriorStudies {
         return [.dfStar: "\(name) do dia \(Fmt.date(date)).", .sabin: "Exame comparativo: \(name) de \(Fmt.date(date))."]
     }
 
-    /// A série do exame anterior que corresponde à série atual: mesmo plano e mesmo tipo e, de
-    /// preferência, mesmo nome.
-    static func counterpart(of current: SeriesInfo, in prior: [SeriesInfo]) -> SeriesInfo? {
-        let kind = SeriesClassifier.classify(current)
-        let name = SeriesClassifier.normalize(current.description)
-        let plane = current.plane
-        let candidates = prior.filter { s in
+    /// As séries do exame anterior que podem corresponder à atual: do mesmo nome ou do mesmo tipo.
+    static func candidates(for current: SeriesInfo, in prior: [SeriesInfo]) -> [SeriesInfo] {
+        let kind = SeriesClassifier.classify(current), name = SeriesClassifier.normalize(current.description)
+        return prior.filter { s in
             guard s.modality.uppercased() == current.modality.uppercased(), s.imageCount > 0 else { return false }
             return SeriesClassifier.normalize(s.description) == name
                 || (kind != .other && kind != .localizer && SeriesClassifier.classify(s) == kind)
         }
+    }
+
+    /// A série do exame anterior que corresponde à série atual: mesmo plano e mesmo tipo e, de
+    /// preferência, mesmo nome. `stretch`: a faixa do corpo procurada, nas coordenadas do anterior; em uma coluna feita em
+    /// blocos, vem o bloco que a cobre, seja qual for o nome dele.
+    static func counterpart(of current: SeriesInfo, in prior: [SeriesInfo], covering stretch: ClosedRange<Double>? = nil) -> SeriesInfo? {
+        let name = SeriesClassifier.normalize(current.description), plane = current.plane
         func rank(_ s: SeriesInfo) -> [Int] {
             // Plano certo > plano desconhecido > outro plano.
             let planeScore = plane == nil || s.plane == plane ? 2 : (s.plane == nil ? 1 : 0)
-            return [planeScore, SeriesClassifier.normalize(s.description) == name ? 1 : 0, min(s.imageCount, 10_000)]
+            let sameName = SeriesClassifier.normalize(s.description) == name ? 1 : 0, images = min(s.imageCount, 10_000)
+            guard let stretch, let own = s.coverage else { return [planeScore, 0, sameName, 0, images] }
+            // Quanto os dois trechos têm em comum ou, com sinal trocado, a que distância um fica do outro.
+            let shared = min(own.upperBound, stretch.upperBound) - max(own.lowerBound, stretch.lowerBound)
+            let half = min(own.upperBound - own.lowerBound, stretch.upperBound - stretch.lowerBound) / 2
+            return [planeScore, shared >= half - 8 ? 1 : 0, sameName, Int((shared / 10).rounded()), images]
         }
-        return candidates.max { rank($0).lexicographicallyPrecedes(rank($1)) }
+        return candidates(for: current, in: prior).max { rank($0).lexicographicallyPrecedes(rank($1)) }
     }
 }
