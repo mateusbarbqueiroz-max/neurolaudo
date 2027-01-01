@@ -94,6 +94,13 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
 
 ## Feito
 
+- **Ensaio do primeiro dia no Mac novo** (01/01/2027): em um Mac do GitHub com chip da Apple, sem IsiX nem NeuroLaudo, segui o guia do
+  começo ao fim, com os comandos como estão escritos. Funcionaram a instalação do IsiX, do NeuroLaudo e da volumetria (2 minutos, 2,5 GB),
+  o botão do PACS (de teste) com o IsiX aberto e fechado, e passar o botão do OsiriX para o IsiX e de volta, agora pela tela do próprio
+  IsiX. O `conferir-pacs.sh` deixou de contar o servidor de exemplo que vem com o IsiX. O instalador passou a dizer de qual versão para
+  qual atualizou, e a versão é a data. No lugar do OsiriX MD havia um programa de mentira: falta ver com o verdadeiro.
+- **Tela Retina** (01/01/2027), como a do MacBook: conferida com uma tela virtual. Corrigidos os nomes dos discos no MPR, que encolhiam com
+  o Laudite na frente, e o tamanho das imagens do **U** quando cada exame fica em uma tela de tipo diferente.
 - **Mais de um monitor** (01/01/2027), nunca visto antes porque os servidores só têm uma tela. Conferido com telas virtuais, dois e três
   monitores, exames sintéticos e o IsiX 6.2.2 em português. Corrigido: o exame que abria com uma série por monitor e não era arrumado, o
   **U** que empurrava séries de um monitor para o outro, a série ativa que mudava sozinha e o **N Z** que trazia série já fechada. A mudança

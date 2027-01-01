@@ -63,7 +63,11 @@ if ! codesign --verify --deep --strict "$TEMP/aberto/$NOME" 2>/dev/null; then
 fi
 
 # A versão é a data em que foi publicada: 2027.1.1 é a de 1º de janeiro de 2027.
-versao_de() { /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist" 2>/dev/null || true; }
+# Sem o arquivo, o PlistBuddy não dá erro: responde "File Doesn't Exist, Will Create".
+versao_de() {
+    [[ -f "$1/Contents/Info.plist" ]] || return 0
+    /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist" 2>/dev/null || true
+}
 ANTES="$(versao_de "$DESTINO/$NOME")"
 
 # Copia ao lado e só então troca: interrompido no meio, o que estava instalado continua inteiro.

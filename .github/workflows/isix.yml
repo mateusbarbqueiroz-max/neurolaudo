@@ -63,7 +63,8 @@ jobs:
         run: |
           source mac/teste/ui.sh
           export ISIX_APP="$APP"
-          bash mac/instalar.sh
+          conferir "instalar.sh: na primeira vez, diz a versão que instalou" \
+            eval 'bash mac/instalar.sh | tee /dev/stderr | grep -E "^NeuroLaudo 20[0-9]+\.[0-9]+\.[0-9]+ instalado\."'
           conferir "instalar.sh: a versão é a data em que foi publicada" \
             eval '/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$HOME/Library/Application Support/IsiX/Plugins/NeuroLaudo.isixplugin/Contents/Info.plist" | grep -E "^20[0-9]+\.[0-9]+\.[0-9]+$"'
           conferir "instalar.sh de novo: diz que já era a mais nova" eval 'bash mac/instalar.sh | grep "já tinha esta versão"'

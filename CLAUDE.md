@@ -108,7 +108,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   `mac/teste/`: a mesa de leitura, para usar o IsiX do servidor Mac passo a passo, com telas e registro (`mesa.sh` manda um
   passo e espera a resposta; `passos.sh` e `ui.sh` têm os comandos (clicar em um ponto da imagem: `na_imagem`; em que corte está cada janela: `cortes`), entre eles
   `plantao`, que lê vários exames seguidos pelo teclado e mede os tempos; exames sintéticos de `engine/scripts/make_worklist.py`).
-  O servidor só tem uma tela: `segunda_tela LARGURA ALTURA` liga outra, virtual (`tela.m`), e `monitores.sh` é a etapa de dois monitores.
+  O servidor só tem uma tela: `segunda_tela [retina] LARGURA ALTURA` liga outra, virtual (`tela.m`; `retina 1512 982` é a de um MacBook), e
+  `monitores.sh` é a etapa de dois monitores e da tela Retina.
 - `docs/VOLUMETRIA.md`: como a volumetria funciona, o que foi medido e o que falta conferir.
 - `docs/LESOES-FLAIR.md`: lesões no FLAIR (WMH-SynthSeg). O original passa de 16 GB; `engine/neurolaudo/lesions/wmh.py`
   calcula a mesma rede por fatias (cerca de 6 GB); `lesions/pipeline.py` faz relatório, mapa e comparação.
@@ -121,7 +122,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
 
 - Testes do complemento em Linux: `cd plugin && swift test`.
 - Testes do motor: `cd engine && python -m pytest -q`.
-- Compilar o complemento: só em macOS, `plugin/script/build.sh --configuration Release`.
+- Compilar o complemento: só em macOS, `plugin/script/build.sh --configuration Release`. A versão é a data em que foi publicado (2027.1.1):
+  `plugin.yml` a escreve ao compilar; no repositório fica 0.1.0.
 - Acionar testes no GitHub: `gh workflow run ARQUIVO.yml --ref main [-f chave=valor]` (sem `--ref` falha).
   `mesa.yml`: abre a mesa de leitura (até 170 min; termina após 25 min sem passo; não empurrar o complemento para `main` durante).
   Com `-f limpo=sim`, um Mac sem IsiX nem NeuroLaudo, para ensaiar o guia: `guia` lista os comandos dele e `no_terminal N` roda um no

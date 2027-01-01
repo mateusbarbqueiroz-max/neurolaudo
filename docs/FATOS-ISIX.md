@@ -436,8 +436,11 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - O tempo de abrir é quase todo o de montar uma barra de ferramentas por janela, não o de ler as imagens: no Mac Intel virtual,
   a RM de 772 imagens de 512 x 512 levou o mesmo que a de 128 x 128. Memória do IsiX: 425 MB vazio, 1,2 GB com essa RM, 1,7 GB
   com uma angio-TC de 598 cortes e a anterior. Medido em 01/01/2027 no M1 virtual: 0,8 s por janela, e mais da metade é o painel da barra
-  (`ToolbarPanelController`) que cada janela cria. Nada do que se pode ajustar muda isso: 4, 9, 14 ou 17 botões, sem o do NeuroLaudo,
-  barra dentro da janela (`USEALWAYSTOOLBARPANEL2 NO`) ou escondida dão 6 a 6,5 s para 7 janelas.
+  (`ToolbarPanelController`) que cada janela cria. 4, 9, 14 ou 17 botões, sem o do NeuroLaudo ou com a barra dentro da janela
+  (`USEALWAYSTOOLBARPANEL2 NO`) dão 6 a 6,7 s para 7 janelas.
+- **Tela Retina** (01/01/2027): o desenho e o `scaleValue` são em pixels da tela, e não em pontos: o mesmo zoom em uma Retina dá metade do
+  tamanho. Na série o kit diz quanto vale um ponto (`pointSize`); no MPR, não (`addOverlay` só entrega o plano e o desenho), e
+  `NSApp.mainWindow` é nula com outro programa na frente: vale a escala da janela de MPR (`AppKitDesk.reconstructionScale`).
 - Com outro programa na frente, as janelas que o complemento abre ficam atrás dele, e o teclado continua com ele. A faixa de
   miniaturas só aparece quando o IsiX vem para a frente. O menu principal do IsiX 6.2.2 não usa ⌃⌥ com nenhuma tecla.
 - Na primeira abertura o IsiX pergunta se deve procurar atualizações, e a pergunta desliga todos os menus até ser respondida. Nos
