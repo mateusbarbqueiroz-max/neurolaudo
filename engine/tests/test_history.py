@@ -1,9 +1,11 @@
 """Histórico deste Mac e comparação com o exame anterior."""
+import errno
 import json
 import stat
 
 import pytest
 
+from neurolaudo.lesions import pipeline as lesion_pipeline
 from neurolaudo.volumetry import history, pipeline
 from neurolaudo.volumetry.norms import assess, load_norms
 from neurolaudo.volumetry.report import ReportHeader
@@ -40,6 +42,37 @@ def test_secret_is_created_once_and_private(tmp_path):
     first = history.load_secret(folder)
     assert len(first) == 32 and history.load_secret(folder) == first
     assert stat.S_IMODE((folder / history.KEY_FILE).stat().st_mode) == 0o600
+
+
+def test_secret_is_not_left_half_written(tmp_path, monkeypatch):
+    """Com o disco cheio, uma chave pela metade deixaria o histórico fora de uso para sempre."""
+    def full(*_):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(history.os, "fsync", full)
+    with pytest.raises(OSError):
+        history.load_secret(tmp_path)
+    monkeypatch.undo()
+    assert list(tmp_path.iterdir()) == []
+    assert len(history.load_secret(tmp_path)) == 32
+
+
+@pytest.mark.parametrize("damage", ["[]", "3", '"x"', "{", ""])
+def test_damaged_records_are_skipped(tmp_path, damage):
+    secret = history.load_secret(tmp_path)
+    history._file(tmp_path, record(secret, exam="antigo", date="20250310")).write_text(damage)
+    lesions = tmp_path / "lesoes"
+    lesions.mkdir()
+    for module, folder in ((history, tmp_path), (lesion_pipeline, lesions)):
+        current = dict(record(secret, exam="atual", date="20261110", age=71.7), lesoes_ml=3.0)
+        history._file(folder, record(secret, exam="antigo", date="20250310")).write_text(damage)
+        assert module.earlier_exams(folder, current) == ([], [])
+
+
+def test_damaged_age_does_not_lose_the_exam(tmp_path):
+    secret = history.load_secret(tmp_path)
+    history.save(tmp_path, dict(record(secret, exam="antigo", date="20250310"), idade="abc"))
+    found, notes = history.earlier_exams(tmp_path, record(secret, exam="atual", date="20261110", age=71.7))
+    assert len(found) == 1 and notes == []
 
 
 def test_record_keeps_no_identifiers(tmp_path):

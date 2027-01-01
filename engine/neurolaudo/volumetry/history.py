@@ -104,9 +104,25 @@ def load_secret(folder: Path) -> bytes:
             raise OSError(f"a chave do histórico em {path} está incompleta")
         return data
     data = secrets.token_bytes(32)
-    with os.fdopen(descriptor, "wb") as fh:
-        fh.write(data)
+    try:
+        with os.fdopen(descriptor, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+    except OSError:
+        # Uma chave pela metade deixaria o histórico fora de uso para sempre.
+        path.unlink(missing_ok=True)
+        raise
     return data
+
+
+def read_record(path: Path) -> dict:
+    """Um exame guardado; vazio se o arquivo estiver estragado."""
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return record if isinstance(record, dict) else {}
 
 
 def scramble(secret: bytes, kind: str, text: str) -> str:
@@ -153,9 +169,10 @@ def save(folder: Path, record: Mapping) -> Path:
 def _same_person(a: Mapping, b: Mapping) -> bool:
     if a.get("sexo") != b.get("sexo") and "all" not in (a.get("sexo"), b.get("sexo")):
         return False
-    if a.get("idade") is not None and b.get("idade") is not None:
+    before, after = _number(a.get("idade")), _number(b.get("idade"))
+    if before is not None and after is not None:
         expected = years_between(a["data"], b["data"])
-        if abs((b["idade"] - a["idade"]) - expected) > AGE_TOLERANCE_YEARS:
+        if abs((after - before) - expected) > AGE_TOLERANCE_YEARS:
             return False
     return True
 
@@ -164,10 +181,7 @@ def earlier_exams(folder: Path, record: Mapping) -> tuple[list[dict], list[str]]
     """Exames anteriores do mesmo paciente, do mais antigo ao mais recente, e avisos sobre os deixados de fora."""
     found, mismatched = [], 0
     for path in sorted(folder.glob(f"{record['paciente'][:24]}-*.json")):
-        try:
-            other = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
+        other = read_record(path)
         if other.get("paciente") != record["paciente"] or other.get("exame") == record["exame"]:
             continue
         if not str(other.get("data", "")) < record["data"] or not isinstance(other.get("volumes_mm3"), dict):

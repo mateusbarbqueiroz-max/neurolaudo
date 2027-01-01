@@ -4,6 +4,7 @@ Confere o encanamento (recorte, tabelas, relatório, mapa), não a segmentação
 A segmentação de verdade é testada no GitHub (.github/workflows/volumetria.yml).
 """
 import csv
+import errno
 import json
 import os
 import sys
@@ -140,6 +141,18 @@ def test_segmenter_failure_is_reported_with_its_log(fake_tools, tmp_path, monkey
     with pytest.raises(pipeline.PipelineError) as error:
         pipeline.run_exam(str(t1), str(tmp_path / "saida"), age=40, sex="F")
     assert "SynthSeg" in str(error.value) and "erro simulado do segmentador" in str(error.value)
+
+
+def test_full_disk_is_said_in_portuguese(monkeypatch, capsys):
+    from neurolaudo.lesions import cli as lesions_cli
+    from neurolaudo.volumetry import cli
+
+    def full(_):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    for module in (cli, lesions_cli):
+        monkeypatch.setattr(module, "run_check_command", full)
+        assert module.main(["verificar"]) == 1
+        assert capsys.readouterr().err == "Erro: O disco do Mac está cheio. Libere espaço e tente de novo.\n"
 
 
 def test_missing_engine_is_explained(tmp_path, monkeypatch):

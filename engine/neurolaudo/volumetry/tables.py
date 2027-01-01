@@ -78,6 +78,18 @@ def summary_lines(assessment: Assessment) -> list[str]:
     return lines
 
 
+def _no_percentiles(assessment: Assessment) -> str:
+    """Por que não há percentis, para o texto do laudo."""
+    if assessment.is_below_reference:
+        return f"a referência começa aos {assessment.norms.age_min:.0f} anos"
+    return "idade não informada"
+
+
+def _extrapolated(assessment: Assessment) -> str:
+    """A ressalva dos percentis de quem é mais velho que a referência: no laudo não há o aviso da tela."""
+    return f"extrapolados acima de {assessment.norms.age_max:.0f} anos" if assessment.is_above_reference else ""
+
+
 def report_sentence(assessment: Assessment) -> str:
     """Parágrafo pronto para colar no laudo, com a ressalva de uso em pesquisa."""
     parts = []
@@ -87,8 +99,10 @@ def report_sentence(assessment: Assessment) -> str:
             part += f" (percentil {percentile_text(r)})"
         parts.append(part)
     basis = "percentis para a idade e o sexo" if assessment.model_key != "all" else "percentis para a idade"
-    if assessment.age is None:
-        basis = "sem percentis, idade não informada"
+    if extrapolated := _extrapolated(assessment):
+        basis += f", {extrapolated}"
+    if assessment.age is None or assessment.is_below_reference:
+        basis = f"sem percentis, {_no_percentiles(assessment)}"
     text = (f"Volumetria cerebral automática (SynthSeg 2.0; {basis}; uso em pesquisa, não validada para diagnóstico): "
             + ", ".join(parts) + f"; volume intracraniano total {_volume(assessment.icv_mm3 / 1000.0)} mL.")
     asymmetry = hippocampal_asymmetry_text(assessment)
@@ -107,6 +121,8 @@ def clinic_sentences(assessment: Assessment) -> dict[str, str]:
     except (KeyError, ValueError):
         return {}
     note = "volumetria automatizada SynthSeg 2.0; uso em pesquisa, não validada para diagnóstico"
+    if extrapolated := _extrapolated(assessment):
+        note += f"; percentis {extrapolated}"
     group = "mesma faixa etária e sexo" if assessment.model_key != "all" else "mesma faixa etária"
     with_norms = left.percentile is not None and right.percentile is not None
     reduced = with_norms and (left.flag.startswith("abaixo") or right.flag.startswith("abaixo"))
@@ -124,9 +140,10 @@ def clinic_sentences(assessment: Assessment) -> dict[str, str]:
         dfstar = (f"Hipocampos: volume {state} para a {group_df} ({note}); "
                   f"esquerdo {side(left)}, direito {side(right)}.")
     else:
-        sabin = (f"A análise volumétrica quantitativa ({note}; sem comparação com a faixa etária, idade não informada) "
+        note += f"; sem comparação com a faixa etária, {_no_percentiles(assessment)}"
+        sabin = (f"A análise volumétrica quantitativa ({note}) "
                  f"mostra o hipocampo esquerdo com volume de {side(left)} e o direito de {side(right)}.")
-        dfstar = (f"Hipocampos ({note}; sem comparação com a faixa etária, idade não informada): "
+        dfstar = (f"Hipocampos ({note}): "
                   f"esquerdo {side(left)}, direito {side(right)}.")
     return {"sabin": sabin, "dfstar": dfstar}
 

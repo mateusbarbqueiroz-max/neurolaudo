@@ -17,6 +17,7 @@ Uso em pesquisa. Não validado para diagnóstico.
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
 import shlex
@@ -43,6 +44,13 @@ MAX_ATTEMPTS = 3             # segmentações por exame: em geral duas; a tercei
 MODEL_FILES = ("synthseg_2.0.h5", "synthseg_qc_2.0.h5")
 
 Progress = Callable[[float, str], None]
+
+
+def error_text(error: Exception) -> str:
+    """O erro como aparece na tela do IsiX."""
+    if getattr(error, "errno", None) == errno.ENOSPC:
+        return "O disco do Mac está cheio. Libere espaço e tente de novo."
+    return str(error)
 
 
 class PipelineError(RuntimeError):

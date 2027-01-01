@@ -89,6 +89,13 @@ class Norms:
     def scaled_age(self, age: float) -> float:
         return (age - self.age_center) / self.age_scale
 
+    def is_below(self, age: float) -> bool:
+        """Mais novo que os da referência. Os limites estão arredondados em um décimo: há quem tenha 19,98 anos nela."""
+        return round(age, 1) < self.age_min
+
+    def is_above(self, age: float) -> bool:
+        return round(age, 1) > self.age_max
+
     def structure(self, structure_id: str) -> Structure:
         for s in self.structures:
             if s.id == structure_id:
@@ -131,6 +138,16 @@ class Assessment:
     model_key: str
     results: tuple[StructureResult, ...]
     warnings: tuple[str, ...] = field(default_factory=tuple)
+
+    @property
+    def is_below_reference(self) -> bool:
+        """Criança ou adolescente: a curva dos adultos não vale, e não há percentil."""
+        return self.age is not None and self.norms.is_below(self.age)
+
+    @property
+    def is_above_reference(self) -> bool:
+        """Mais velho que os da referência: os percentis prolongam a curva."""
+        return self.age is not None and self.norms.is_above(self.age)
 
     def result(self, structure_id: str) -> StructureResult:
         for r in self.results:
@@ -179,8 +196,10 @@ def assess(norms: Norms, volumes: Mapping[str, float], age: float | None, sex: s
         warnings.append("Sexo desconhecido: usada a referência de mulheres e homens juntos.")
     if age is None:
         warnings.append("Idade desconhecida: sem percentis.")
-    elif not norms.age_min <= age <= norms.age_max:
-        warnings.append(f"Idade fora da faixa da referência ({norms.age_min:.0f} a {norms.age_max:.0f} anos): "
+    elif norms.is_below(age):
+        warnings.append(f"Idade abaixo da faixa da referência ({norms.age_min:.0f} a {norms.age_max:.0f} anos): sem percentis.")
+    elif norms.is_above(age):
+        warnings.append(f"Idade acima da faixa da referência ({norms.age_min:.0f} a {norms.age_max:.0f} anos): "
                         "percentis extrapolados.")
 
     results = []
@@ -193,7 +212,7 @@ def assess(norms: Norms, volumes: Mapping[str, float], age: float | None, sex: s
         if volume > 0:
             adjusted_log = math.log(volume) - model.icv_slope * math.log(icv / norms.reference_icv_mm3)
             adjusted = math.exp(adjusted_log)
-            z = None if age is None else model.z(norms.scaled_age(age), adjusted_log)
+            z = None if age is None or norms.is_below(age) else model.z(norms.scaled_age(age), adjusted_log)
         else:
             adjusted, z = 0.0, None
             warnings.append(f"{structure.title}: volume zero, sem percentil.")

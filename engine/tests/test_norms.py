@@ -6,6 +6,7 @@ import statistics
 import pytest
 
 from neurolaudo.volumetry.norms import assess, asymmetry_percent, load_norms, model_key_for
+from neurolaudo.volumetry.tables import clinic_sentences, report_sentence
 
 IXI_CSV = os.path.join(os.path.dirname(__file__), "data", "brainquant_ixi_volumes.csv")
 
@@ -80,6 +81,31 @@ def test_sex_and_age_handling(norms):
     assert any("extrapolados" in w for w in old.warnings)
     with pytest.raises(ValueError):
         assess(norms, {"left hippocampus": 4000.0}, age=60, sex="F")
+
+
+def test_ages_outside_the_reference_say_so_in_the_report_text(norms):
+    """A frase vai para o laudo sem os avisos da tela: numa criança não pode dizer "reduzido para a faixa etária"."""
+    volumes = {norms.icv_column: 1_500_000.0}
+    for st in norms.structures:
+        for c in st.columns:
+            volumes[c] = 2000.0
+    child = assess(norms, volumes, age=8.2, sex="M")
+    assert all(r.percentile is None and r.flag == "" for r in child.results)
+    assert child.warnings == ("Idade abaixo da faixa da referência (20 a 86 anos): sem percentis.",)
+    texts = [report_sentence(child), *clinic_sentences(child).values()]
+    for text in texts:
+        assert "a referência começa aos 20 anos" in text
+        assert "percentil " not in text and "reduzido" not in text and "não informada" not in text
+    assert "sem comparação com a faixa etária, a referência começa aos 20 anos" in texts[1]
+    old = assess(norms, volumes, age=91, sex="M")
+    assert all(r.percentile is not None for r in old.results)
+    for text in [report_sentence(old), *clinic_sentences(old).values()]:
+        assert "extrapolados acima de 86 anos" in text
+    for age in (19.98, 20.0, 86.3):  # a referência tem gente de 19,98 anos
+        inside = assess(norms, volumes, age=age, sex="M")
+        assert inside.warnings == ()
+        for text in [report_sentence(inside), *clinic_sentences(inside).values()]:
+            assert "referência" not in text and "extrapolad" not in text
 
 
 def test_asymmetry():

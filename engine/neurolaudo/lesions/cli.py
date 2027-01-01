@@ -67,7 +67,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return args.run(args)
     except (ValueError, OSError, RuntimeError) as error:
-        print(f"Erro: {error}", file=sys.stderr)
+        from neurolaudo.volumetry.pipeline import error_text
+
+        print(f"Erro: {error_text(error)}", file=sys.stderr)
         return 1
 
 

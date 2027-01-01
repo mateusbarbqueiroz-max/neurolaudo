@@ -177,10 +177,7 @@ def earlier_exams(folder: Path, record: Mapping) -> tuple[list[dict], list[str]]
     """Exames anteriores do mesmo paciente medidos do mesmo jeito, do mais antigo ao mais recente."""
     found, mismatched, other_method = [], 0, 0
     for path in sorted(folder.glob(f"{record['paciente'][:24]}-*.json")):
-        try:
-            other = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
+        other = history.read_record(path)
         if other.get("paciente") != record["paciente"] or other.get("exame") == record["exame"]:
             continue
         if not str(other.get("data", "")) < record["data"] or not isinstance(other.get("lesoes_ml"), (int, float)):
