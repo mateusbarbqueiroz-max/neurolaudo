@@ -21,8 +21,9 @@ final class TiltedHeadTests: XCTestCase {
         return 32
     }
 
-    /// `gantry`: graus. `table`: onde a mesa deixou o paciente. Os cortes seguem a mesa, a cada 5 mm.
-    @MainActor private static func axial(gantry: Double, table: Double) throws -> IsiXViewer {
+    /// `gantry`: graus. `table`: onde a mesa deixou o paciente. Os cortes seguem a mesa, a cada 5 mm. `reference`: a imagem sagital que a
+    /// GE põe antes dos cortes reformatados, com o meio na altura do corte 13.
+    @MainActor static func axial(gantry: Double, table: Double, reference: Bool = false) throws -> IsiXViewer {
         let angle = gantry * .pi / 180, right = Vec3(x: 1, y: 0, z: 0), behind = Vec3(x: 0, y: cos(angle), z: sin(angle))
         var slices: [(geometry: IsiXImageGeometry, pixels: IsiXPixelData)] = []
         for step in 0..<28 {
@@ -39,6 +40,15 @@ final class TiltedHeadTests: XCTestCase {
                                              columnDirection: IsiXVector3(x: behind.x, y: behind.y, z: behind.z), sliceThickness: 5, sliceInterval: 5,
                                              sliceLocation: corner.z + table)
             slices.append((geometry, .float32(try IsiXPixelBuffer(width: side, height: side, samples: samples))))
+        }
+        if reference {
+            let half = Double(side) / 2 * spacing
+            var samples: [Float] = []
+            for row in 0..<side { for column in 0..<side { samples.append(tissue(0, Double(column) * spacing - half, 10 + half - Double(row) * spacing)) } }
+            let geometry = IsiXImageGeometry(columns: side, rows: side, columnSpacing: spacing, rowSpacing: spacing,
+                                             imagePosition: IsiXVector3(x: 0, y: -half, z: 10 + half + table), rowDirection: IsiXVector3(x: 0, y: 1, z: 0),
+                                             columnDirection: IsiXVector3(x: 0, y: 0, z: -1), sliceThickness: 5, sliceInterval: 5, sliceLocation: 0)
+            slices.insert((geometry, .float32(try IsiXPixelBuffer(width: side, height: side, samples: samples))), at: 0)
         }
         let series = IsiXSeriesSummary(stubSliceCount: slices.count, studyInstanceUID: "e", seriesInstanceUID: "s", seriesDescription: "CRANIO 5.0", modality: "CT")
         let viewer = IsiXViewer(stubSeries: series, geometry: slices[0].geometry)

@@ -175,7 +175,7 @@ import IsiXPluginKit
     static func sample(_ positions: [Double]) -> [Int] {
         var chosen: [Int] = [], last = -Double.infinity
         for (index, position) in positions.enumerated().sorted(by: { ($0.element, $0.offset) < ($1.element, $1.offset) })
-        where position - last >= sampleMM - 0.05 {
+        where position.isFinite && position - last >= sampleMM - 0.05 {
             chosen.append(index)
             last = position
         }
@@ -207,7 +207,12 @@ import IsiXPluginKit
     static func align(_ prior: IsiXViewer, to current: IsiXViewer, spine: SpineShift.Answer = .notSpine) async -> (level: Level, twins: BlockTwins?) {
         guard let own = SlicePlanes(of: current), let other = SlicePlanes(of: prior), let direction = own.direction, let across = other.direction,
               abs(direction.dot(across)) >= (spine == .notSpine ? 0.85 : 0.9) else { return (.unavailable, nil) }
-        let here = own.positions(along: direction), there = other.positions(along: direction)
+        let here = own.levels(along: direction), there = other.levels(along: direction)
+        // A imagem de referência da GE, em que a série abre, não é um corte: a trava do IsiX guardaria uma distância sem sentido.
+        if let slice = try? current.currentPosition().slice, here.indices.contains(slice), !here[slice].isFinite {
+            let middle = own.centers[slice].dot(direction)
+            if let cut = here.indices.min(by: { abs(here[$0] - middle) < abs(here[$1] - middle) }) { try? current.setCurrentSlice(cut) }
+        }
         let isCT = (try? current.series().modality)?.uppercased() == "CT"
         /// A mesma imagem nos dois exames, pelo conteúdo dos cortes. `near`: só até `sameLevelMM` desta diferença.
         func content(near: Double? = nil, isSameTarget: Bool = false) async -> (offset: Double, level: Level)? {
@@ -247,6 +252,7 @@ import IsiXPluginKit
         }
         guard let best = twins?.prior[slice] ?? nearest(to: target, in: there, like: slice, of: here),
               (try? prior.setCurrentSlice(best)) != nil else { return (.unavailable, nil) }
+        PluginLog.note("comparação: corte \(best + 1) de \(there.count)")
         let isOutside = twins?.prior[slice] == nil && abs(there[best] - target) > sameLevelMM
         if twins == nil, isOutside {
             // A trava do IsiX guardaria a distância errada: cada corte passa a ter o seu par, e os que sobram ficam com o da ponta.

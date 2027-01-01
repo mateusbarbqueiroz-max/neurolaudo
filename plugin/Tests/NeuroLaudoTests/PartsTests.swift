@@ -13,6 +13,8 @@ final class PartsTests: XCTestCase {
         var images = 20
         /// Inclinação dos cortes axiais, em graus.
         var tilt = 0.0
+        /// Antes dos cortes axiais, a imagem de referência da GE: um sagital, que o IsiX põe na altura do lado do paciente em que ela está.
+        var reference: Double?
     }
 
     /// Os nomes das séries são únicos em cada teste: o leitor de cabeçalhos guarda o que já leu.
@@ -48,7 +50,7 @@ final class PartsTests: XCTestCase {
     }
 
     private func images(_ item: Item, in folder: URL) throws -> [IsiXDatabaseImage] {
-        try (0..<item.images).map { index in
+        let cuts = try (0..<item.images).map { index in
             var image = IsiXDatabaseImage(stubSOP: "\(mark)\(item.uid).\(index)", series: mark + item.uid, study: "study-1", modality: "MR")
             image.instanceNumber = index + 1
             let step = Double(index) / Double(max(item.images - 1, 1)), length = item.range.upperBound - item.range.lowerBound
@@ -63,6 +65,12 @@ final class PartsTests: XCTestCase {
             }
             return image
         }
+        guard let side = item.reference else { return cuts }
+        var image = IsiXDatabaseImage(stubSOP: "\(mark)\(item.uid).referencia", series: mark + item.uid, study: "study-1", modality: "MR")
+        image.instanceNumber = 0
+        image.file = try file(Vec3(x: side, y: -100, z: 120), [0, 1, 0, 0, 0, -1], rows: 201, in: folder)
+        image.sliceLocation = side
+        return [image] + cuts
     }
 
     @MainActor private func load(_ h: Harness, _ items: [Item]) throws {
@@ -101,13 +109,17 @@ final class PartsTests: XCTestCase {
 
     func testCoverageComesFromTheSlices() throws {
         try onMain { h in
-            var items = lumbar + [Item(uid: "inclinado", name: "AX T2 DISCOS", plane: .axial, range: -60...40, tilt: 25)]
+            var items = lumbar + [Item(uid: "inclinado", name: "AX T2 DISCOS", plane: .axial, range: -60...40, tilt: 25),
+                                  Item(uid: "ge-baixo", name: "AX RECON", plane: .axial, range: -60...40, reference: -125),
+                                  Item(uid: "ge-cima", name: "AX RECON 2", plane: .axial, range: -60...40, reference: 125)]
             try load(h, items)
             let database = try h.context.database()
             @MainActor func coverage(_ uid: String) throws -> ClosedRange<Double>? {
                 HeaderReader.measured(try HeaderReader.series(inStudy: "study-1", database: database), database: database).first { $0.uid == mark + uid }?.coverage
             }
             XCTAssertEqual(try coverage("cima"), 11...153)
+            XCTAssertEqual(try coverage("ge-baixo"), -60...40, "a imagem de referência não é um corte")
+            XCTAssertEqual(try coverage("ge-cima"), -60...40)
             XCTAssertEqual(try coverage("sag"), -120...190)
             let tilted = try XCTUnwrap(coverage("inclinado"))
             XCTAssertEqual(tilted.lowerBound, -60, accuracy: 0.01, "a altura é a do centro do corte, e não a do canto")

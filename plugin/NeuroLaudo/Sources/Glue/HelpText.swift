@@ -44,7 +44,8 @@ enum HelpText {
           • uma oval (tecla E): densidade na TC, ADC no mapa da difusão. Outra no lado contralateral: compara as duas
         No MPR, os eixos prendem o clique: dois cliques no plano o ampliam, sem eles.
         Níveis da coluna (R): comece pelo disco que a imagem pede, L5-S1 ou C2-C3. ↑ e ↓ trocam o nível, C, T e L a região;
-        ⌫ desfaz, Enter ou um clique no axial termina, Esc desiste. Vale também no MPR.
+        ⌫ desfaz, Enter ou um clique no axial termina, Esc desiste. Vale também no MPR. Com a coluna em duas janelas, as
+        teclas valem para a da frente; um nome com "?" pede para conferir: pode faltar um disco, ou as duas contagens não combinam.
         Faltou um eixo, ou ficou ruim? Desenhe-o (ou apague e desenhe de novo) e G outra vez.
         Mais de uma lesão no corte: G mede uma por vez. Para escolher as linhas, Shift e clique.
         H e S pedem a letra própria. H: três linhas, duas em um corte e uma em outro plano.

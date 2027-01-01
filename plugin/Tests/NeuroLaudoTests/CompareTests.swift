@@ -211,6 +211,30 @@ final class CompareTests: XCTestCase {
         }
     }
 
+    /// Nas reformatações da GE, a primeira imagem está em outro plano: a do sagital é um axial, e a do axial, um sagital.
+    func testTheReferenceImageDoesNotTellThePlane() throws {
+        try onMain { h in
+        load(h)
+        let viewer = try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "h-dwi"))
+        try h.context.stubRun(NeuroLaudoPlugin.Command.protocolAuto, viewer: viewer)
+        let corner = IsiXVector3(x: -90, y: -128, z: 128), across = IsiXVector3(x: 1, y: 0, z: 0), back = IsiXVector3(x: 0, y: 1, z: 0)
+        @MainActor func plane(_ row: IsiXVector3, _ column: IsiXVector3) -> IsiXImageGeometry {
+            IsiXImageGeometry(columns: 256, rows: 256, columnSpacing: 1, rowSpacing: 1, imagePosition: corner, rowDirection: row, columnDirection: column,
+                              sliceThickness: 1, sliceInterval: 1, sliceLocation: 0)
+        }
+        let sagittal = plane(back, IsiXVector3(x: 0, y: 0, z: -1)), axial = plane(across, back)
+        let pixels = IsiXPixelData.float32(try IsiXPixelBuffer(width: 1, height: 1, samples: [0]))
+        // O axial abre no primeiro corte, que é onde o outro axial está, e não no meio.
+        for (series, own, first, start) in [("h-t1-gd", sagittal, axial, 20), ("h-flair", axial, sagittal, 1)] {
+            let window = h.addViewer(modality: "MR", study: "hoje", series: series, description: series)
+            (window.stubGeometry, window.stubSlices) = (own, [(first, pixels)])
+            try window.setCurrentSlice(0)
+            h.context.stubEmit(.viewerOpened(window.id), kind: .viewerOpened)
+            XCTAssertEqual(try window.currentPosition().slice, start, series)
+        }
+        }
+    }
+
     /// Aberta à mão ao lado do exame arrumado, a sagital do anterior também começa na linha média: o primeiro corte é só ar.
     func testSagittalOfThePriorOpenedByHandStartsAtTheMiddleSlice() throws {
         try onMain { h in

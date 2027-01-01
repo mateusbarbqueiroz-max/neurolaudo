@@ -346,8 +346,9 @@ extension NeuroLaudoPlugin {
     private func startAtMidline(_ viewer: IsiXViewer, _ place: SeriesPlace) {
         guard arrangedStudies.contains(place.study) || !arrangedStudies.isDisjoint(with: memory.studies), tracker.seenSeries(of: place.study).contains(place.series),
               startedAtMidline.insert(place).inserted, let count = try? viewer.series().sliceCount, count > 4,
-              // Mostrada da direita para a esquerda, a série começa no último índice.
-              let slice = try? viewer.currentPosition().slice, slice == 0 || slice == count - 1, let geometry = try? viewer.geometry(slice: 0),
+              // Mostrada da direita para a esquerda, a série começa no último índice. O plano é o do meio: nas reformatações da GE, a primeira
+              // imagem é uma referência em outro plano.
+              let slice = try? viewer.currentPosition().slice, slice == 0 || slice == count - 1, let geometry = try? viewer.geometry(slice: count / 2),
               ImagePlane.of(row: Vec3(geometry.rowDirection), column: Vec3(geometry.columnDirection)) == .sagittal else { return }
         try? viewer.setCurrentSlice(count / 2)
     }

@@ -93,6 +93,9 @@ final class PlaceKeeperTests: XCTestCase {
         return isFromTheTop ? all.reversed() : all
     }
 
+    /// A imagem de referência que a GE põe antes dos cortes reformatados, em outro plano.
+    private static func reference() throws -> Slices { try slices([(Vec3(x: 0, y: 0, z: 0), Vec3(x: 0, y: 1, z: 0), Vec3(x: 0, y: 0, z: -1))]) }
+
     private static func sagittal(_ count: Int = 19) throws -> Slices {
         try slices((0..<count).map { (Vec3(x: Double($0) * 5 - 45, y: 0, z: 0), Vec3(x: 0, y: 1, z: 0), Vec3(x: 0, y: 0, z: -1)) })
     }
@@ -115,6 +118,17 @@ final class PlaceKeeperTests: XCTestCase {
             XCTAssertEqual(try end(from: [6, 0], to: axial, choice: 3), 0, "o usuário é que foi ao primeiro corte")
             // Com outra inclinação e numerada ao contrário, a que passa pelo mesmo ponto.
             XCTAssertEqual(try end(from: [13], to: try Self.axial([28, 20, 14, 8, 0], isFromTheTop: true), choice: 2), 6)
+        }
+    }
+
+    func testAReferenceImageBeforeTheSlicesChangesNothing() throws {
+        try onMain {
+            let axial = try Self.axial(), withReference = try Self.reference() + axial
+            let screen = try Screen(), window = try screen.open("t2", axial)
+            try screen.scroll(window, to: 13)
+            XCTAssertEqual(try screen.swap(window, to: "recon", withReference, choice: 11), 14)
+            try screen.scroll(window, to: 7)
+            XCTAssertEqual(try screen.swap(window, to: "t1", axial, choice: 11), 6, "e a série com ela também diz onde se estava")
         }
     }
 

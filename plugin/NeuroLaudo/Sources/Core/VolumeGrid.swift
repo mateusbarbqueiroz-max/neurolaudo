@@ -74,7 +74,20 @@ struct VolumeGrid: Equatable, Sendable {
         }.joined()
     }
 
-    static func make(_ slices: [SliceGeometry]) throws -> VolumeGrid {
+    /// Os cortes, sem a imagem de referência que as reformatações da GE trazem antes deles (ou depois), em outro plano.
+    private static func cuts(of slices: [SliceGeometry]) -> Range<Int> {
+        func normal(_ slice: SliceGeometry) -> Vec3 { slice.rowDirection.cross(slice.columnDirection) }
+        guard slices.count > 3 else { return slices.indices }
+        let main = normal(slices[slices.count / 2]), odd = slices.indices.filter { abs(normal(slices[$0]).dot(main)) < 0.7 }
+        switch odd {
+        case [0]: return 1..<slices.count
+        case [slices.count - 1]: return 0..<slices.count - 1
+        default: return slices.indices
+        }
+    }
+
+    static func make(_ all: [SliceGeometry]) throws -> VolumeGrid {
+        let kept = cuts(of: all), slices = all[kept]
         guard slices.count >= 2, let first = slices.first else { throw VolumeGridError.tooFewSlices(slices.count) }
         // O arquivo NIfTI guarda cada dimensão em 16 bits.
         let limit = Int(Int16.max)
@@ -86,7 +99,8 @@ struct VolumeGrid: Equatable, Sendable {
         let normal = Vec3(x: rowDir.y * colDir.z - rowDir.z * colDir.y,
                           y: rowDir.z * colDir.x - rowDir.x * colDir.z,
                           z: rowDir.x * colDir.y - rowDir.y * colDir.x)
-        for (index, slice) in slices.enumerated() {
+        for index in kept {
+            let slice = slices[index]
             guard slice.columns == first.columns, slice.rows == first.rows,
                   abs(slice.columnSpacing - first.columnSpacing) < 1e-3,
                   abs(slice.rowSpacing - first.rowSpacing) < 1e-3 else {
@@ -97,8 +111,8 @@ struct VolumeGrid: Equatable, Sendable {
             }
         }
         // Ordena pela posição ao longo da normal: o índice do corte passa a crescer nesse sentido.
-        let along = slices.map { $0.position.dot(normal) }
-        let order = slices.indices.sorted { along[$0] < along[$1] }
+        let along = all.map { $0.position.dot(normal) }
+        let order = kept.sorted { along[$0] < along[$1] }
         let gaps = (1..<order.count).map { along[order[$0]] - along[order[$0 - 1]] }
         // Posição repetida primeiro: é o sinal de série com mais de um volume (por exemplo, duas fases).
         if let repeated = gaps.firstIndex(where: { $0 < 1e-4 }) {

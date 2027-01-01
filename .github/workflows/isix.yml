@@ -539,11 +539,15 @@ jobs:
           teclar t "control down, option down"
           sleep 3
           pbpaste
-          conferir "nomes do protocolo: a técnica diz que houve contraste" copiado 'com injeção'
+          conferir "nomes do protocolo: a técnica diz que houve contraste" copiado 'antes e após injeção'
+          # No anterior, a primeira imagem de cada axial é um sagital que passa no meio da cabeça: nunca é ela que aparece.
+          outros "NeuroLaudo: corte do meio"
+          sleep 3
           teclar u "control down, option down"
           sleep 8
           screencapture -x "$SAIDA/5q-nomes-anterior.png" || echo "captura falhou"
           conferir "nomes do protocolo: U acha a mesma sequência no mesmo nível" anotado 1m 'comparação: mesmo nível a -\{0,1\}[23][0-9] mm'
+          conferir "imagem de referência em outro plano: U mostra um corte, e não ela" anotado 1m 'comparação: corte [1-3][0-9] de'
 
       - name: Volumetria dentro do IsiX (fantoma de T1 volumétrico)
         if: inputs.etapa != 'hematoma' && inputs.etapa != 'coluna'

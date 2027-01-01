@@ -70,9 +70,16 @@ private extension SeriesInfo {
         if let found = covered[series.uid], found.count == series.imageCount { return found.range }
         // O IsiX guarda a altura de um canto de cada corte; num corte inclinado, o centro está em outra.
         let images = (try? database.images(inSeries: SeriesParts.id(of: series.uid, database: database))) ?? []
-        let slices = images.compactMap { image in image.sliceLocation.map { (image: image, corner: $0) } }
-        guard let low = slices.min(by: { $0.corner < $1.corner }), let high = slices.max(by: { $0.corner < $1.corner }) else { return nil }
-        let ends = [low, high].map { $0.image.file.flatMap(read)?.heights?.center ?? $0.corner }.filter(\.isFinite).sorted()
+        let slices = images.compactMap { image in image.sliceLocation.map { (image: image, corner: $0) } }.sorted { $0.corner < $1.corner }
+        /// A altura do primeiro corte. A imagem de referência da GE, em outro plano, pode estar na ponta e não conta.
+        func height(_ slices: [(image: IsiXDatabaseImage, corner: Double)]) -> Double? {
+            for slice in slices.prefix(3) {
+                guard let header = slice.image.file.flatMap(read) else { return slice.corner }
+                if header.plane == .axial { return header.heights?.center ?? slice.corner }
+            }
+            return nil
+        }
+        let ends = [height(slices), height(slices.reversed())].compactMap { $0 }.filter(\.isFinite).sorted()
         let range = ends.count == 2 && (ends[1] > ends[0] || slices.count == 1) ? ends[0]...ends[1] : nil
         if covered.count > 2000 { covered.removeAll() }
         covered[series.uid] = (series.imageCount, range)

@@ -94,4 +94,5 @@ medida, e o aviso diz. Para escolher, selecione as que valem (Shift e clique).
 
 Nos níveis da coluna (**N R**) não se desenha nada: são cliques nos discos do sagital, a começar pelo que a imagem pede (L5-S1 ou
 C2-C3). Enquanto se marca, **↑ ↓** trocam o nível, **C T L** a região, **⌫** desfaz, **Enter** ou um clique no axial termina e **Esc**
-desiste.
+desiste. Com a coluna em duas janelas, as teclas valem para a da frente. Um nome com "?" pede para conferir: pode faltar um disco, ou as
+duas contagens não combinam.
