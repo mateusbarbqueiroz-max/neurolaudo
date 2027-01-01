@@ -5,8 +5,7 @@ Atualizado em 01/01/2027.
 ## Situação do Mac
 
 O Mac atual do usuário é antigo demais para o IsiX (que exige macOS 15 ou mais
-novo). O Mac novo, onde a esposa dele vai trabalhar, chega por volta de
-**4 de janeiro de 2027**. Antes disso, ele vai tentar o computador de um amigo.
+novo). O Mac novo chega por volta de **4 de janeiro de 2027**.
 
 Até lá, o único Mac disponível é o servidor do GitHub. Nele o complemento já é
 compilado, instalado e exercitado dentro do IsiX (`docs/FATOS-ISIX.md`, seção
@@ -23,7 +22,7 @@ fora do servidor). O IsiX dele está em português.
 | Testar o botão do PACS, seguindo `docs/GUIA-INSTALACAO.md`. Se o IsiX disser que o pedido não foi enviado, conferir no link se está escrito `StudyInstanceUID` (na transcrição de 15/11 veio `StudyInstancrUID`) | Depois do item acima | Alta |
 | Responder ao Thales (pedido 48 do IsiX, fechado por ele): só depois do teste do botão. O rascunho em inglês está na conversa de 18/12/2026; nada foi publicado | Depois do item acima | Média |
 | **Usar as teclas do dia a dia** em exames reais (`docs/atalhos.pdf`, uma folha para imprimir) e dizer o que atrapalha: o arranjo que se abre sozinho, as teclas 1 a 6 como janelas de TC, os avisos | Quando houver um Mac | Alta: eu só as usei com exames sintéticos e públicos, e nunca ao lado do Laudite |
-| **Ler as frases novas do laudo** (tabela abaixo) e dizer o que mudar | Quando puder; não precisa de Mac | Alta: elas vão para o laudo |
+| **Dizer o que mudar nas frases novas do laudo** (tabela abaixo), nas janelas de TC e nas páginas da volumetria: a lista seguiu por e-mail para revisão em 01/01/2027, numerada de 1 a 17 | Quando a resposta chegar; não precisa de Mac | Alta: elas vão para o laudo |
 | Dizer se sente falta da ideia que ficou em `docs/ANALISE-PLANTAO.md`: um clique só na coluna, e o NeuroLaudo acha os outros discos. O método simples trocaria um nome em 5 de 108 pacientes, e por isso não entrou | Depois de usar a tecla R em exames reais | Baixa: poupa uns quatro cliques por exame |
 | Responder às **escolhas** da lista abaixo, se alguma incomodar. Sem resposta, fica como está | Depois de usar em exames reais | Baixa |
 | Perguntar à informática do hospital se o IsiX pode buscar sozinho os exames do dia (guia, "Exames do dia já no Mac") | Depois que o IsiX alcançar o PACS | Média: acaba com a espera de cada exame |

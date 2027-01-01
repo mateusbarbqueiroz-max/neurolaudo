@@ -120,7 +120,7 @@ repositório.
 | **U**, um bloco fino e a cabeça inteira | 172 blocos recortados de exames reais | 23 % a mais de 10 mm, até 11 cm | 3,5 % a mais de 10 mm; "no mesmo nível" em 145, dos quais 6 a mais de 8 mm |
 | **U**, coluna, RM | 7 pacientes com mais de um exame, em todas as combinações | na torácica, 15 de 29 comparações a mais de 12 mm, até 12 cm fora; no resto da coluna, 1 de 23 | de 78 comparações, "no mesmo nível" em 44, todas certas; nas outras, "aproximado" |
 | **U**, coluna, TC (reformatada por mim de TC de tórax e abdome) | 17 pares do mesmo paciente | com um bloco de 10 cm, 5 em outra vértebra | altura certa nos 17; "no mesmo nível" em 10, "aproximado" em 7 |
-| Coluna: a série adquirida, e não o 3D nem a reformatação dele | 467 exames, 91 deles com anterior | em 4 exames (3 cervicais ou torácicos e uma lombar), abria o 3D ou a reformatação no lugar do T2 adquirido; em 1 par, **U** punha a reformatação ao lado do T2 | corrigido |
+| Coluna: a série adquirida, e não o 3D nem a reformatação dele | 467 exames e 91 pares com o anterior | em 4 exames (3 cervicais ou torácicos e uma lombar), abria o 3D ou a reformatação no lugar do T2 adquirido; em 1 par, **U** punha a reformatação ao lado do T2 | corrigido |
 | **N R**, nome dos discos, com cliques simulados em qualquer ponto do disco | 868 colunas lombares, 766 torácicas e 27 cervicais, de TC, com as vértebras já marcadas por outros | lombar: nome trocado em 8 pacientes; torácica: em 9 | nenhum nome trocado |
 | **N R**, nome escrito no corte axial | 797 colunas lombares | L5-S1 inclinado sem nome em 14 % dos cortes; com um só disco marcado, um em cada doze cortes retos com o nome vizinho | 1,5 % sem nome; um em cada setenta. Marque ao menos três discos |
 | **N R**, disco esquecido entre os marcados | cerca de 1.500 colunas | não avisava em gente pequena | avisa em 99,9 %, e sem motivo em 0,5 % |
@@ -141,8 +141,8 @@ foi copiado. Nenhuma tela foi guardada.
 
 | O que | Resultado |
 | --- | --- |
-| Abrir e arrumar | 2 a 7 janelas em 11 a 35 s (Mac Intel virtual, umas quatro vezes mais lento que o seu). Antes do conserto dos nomes, uma RM de encéfalo da Philips abria uma janela só |
-| Técnica (**N T**) | certa nos 8 exames em que pedi; uma TC de crânio com contraste, que antes saía "sem", agora sai "antes e após" |
+| Abrir e arrumar | 1 a 7 janelas em 11 a 35 s (Mac Intel virtual, umas quatro vezes mais lento que o seu). Antes do conserto dos nomes, uma RM de encéfalo da Philips abria uma janela só |
+| Técnica (**N T**) | certa nos 20 exames em que pedi, comparada com o campo e o contraste do cabeçalho de cada série; uma TC de crânio com contraste, que antes saía "sem", agora sai "antes e após" |
 | Exame anterior (**U**), 5 pares | a mesma sequência ao lado, também entre fabricantes diferentes. Encéfalo: 1 a 2 mm do nível. Coluna, pelos sagitais: 2 cervicais, 1 torácica e 1 lombar, todas com resposta pela imagem. **U** de novo devolveu as janelas iguais nas 5 |
 | Onde cada série começa | em uma cervical da Siemens, os sagitais abriam todos no corte 16 de 18, quase fora do canal, porque o IsiX os punha na altura da primeira imagem do localizador. Corrigido: nos 11 exames com sagital, todos abrem na linha média |
 | Memória do IsiX | 0,2 a 1,3 GB |
