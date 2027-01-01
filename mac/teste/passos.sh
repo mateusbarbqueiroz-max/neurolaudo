@@ -150,3 +150,11 @@ preparar() {
   open -a "$APP" "$EXAMES"/*/; sleep 4; clicar_isix "Copiar links"; sleep 14; permitir
   fechar; menu "Arquivo|File" "Mostrar janela do banco de dados|Show Database Window" >/dev/null; sleep 2; foto lista
 }
+
+# Um Mac recém-tirado da caixa, em português, sem o IsiX e sem o NeuroLaudo (mesa.yml -f limpo=sim): eles vêm pelos comandos do guia.
+preparar_limpo() {
+  local r; for r in 1920x1080 1680x1050 1600x900; do rato resolucao $r | grep -q "troca: 0" && { echo "tela: $r"; break; }; done
+  defaults write com.apple.dock autohide -bool true; killall Dock
+  defaults write NSGlobalDomain AppleLanguages -array pt-BR en-US; defaults write NSGlobalDomain AppleLocale -string pt_BR
+  sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize; ls /Applications | head -40; foto inicio
+}
