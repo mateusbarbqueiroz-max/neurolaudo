@@ -68,6 +68,13 @@ jobs:
           conferir "instalar.sh: a versão é a data em que foi publicada" \
             eval '/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$HOME/Library/Application Support/IsiX/Plugins/NeuroLaudo.isixplugin/Contents/Info.plist" | grep -E "^20[0-9]+\.[0-9]+\.[0-9]+$"'
           conferir "instalar.sh de novo: diz que já era a mais nova" eval 'bash mac/instalar.sh | grep "já tinha esta versão"'
+          # Como se o instalado fosse outro, publicado antes: só o rótulo muda, e o instalador troca tudo.
+          ROTULO="$HOME/Library/Application Support/IsiX/Plugins/NeuroLaudo.isixplugin/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 1" "$ROTULO"
+          conferir "instalar.sh: diz que saiu outro no mesmo dia" eval 'bash mac/instalar.sh | grep "saiu outro no mesmo dia"'
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 2026.12.1" "$ROTULO"
+          conferir "instalar.sh: diz de qual versão para qual atualizou" eval 'bash mac/instalar.sh | grep -E "era o 2026\.12\.1, agora é o 20"'
+          conferir "instalar.sh: o que ficou instalado está inteiro" codesign --verify --deep --strict "${ROTULO%/Contents/Info.plist}"
 
       - name: Script do botão do PACS (mac/botao-pacs.sh)
         run: |
