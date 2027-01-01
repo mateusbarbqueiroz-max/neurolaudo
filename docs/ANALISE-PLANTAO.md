@@ -66,6 +66,22 @@ se repete em todo exame, depois o que pode levar a erro.
 - Com a busca automática do IsiX, o NeuroLaudo abria sozinho o exame antigo, que chega por último. Agora não abre nenhum.
 - O mesmo número de paciente em duas clínicas misturava pacientes. Agora o nascimento ou o nome também precisa bater.
 
+**Em uma revisão do programa inteiro (31/12 e 01/01), achei mais estes, que já estavam em versões publicadas. Todos corrigidos:**
+
+- **Nome das séries.** O IsiX entrega ao complemento o nome do protocolo do aparelho, e não o da série. Em muitos exames reais todas têm
+  o mesmo nome ("BRAIN WO/W"), e disso dependem **K**, **U**, a técnica (com ou sem contraste) e a unidade do ADC. Os exames sintéticos
+  não mostravam isso. Agora o nome vem do arquivo.
+- **Exame errado.** Depois de **U**, com a janela do exame antigo na frente e a de hoje fechada, **N X** podia concluir o antigo, e
+  **N T** copiar a técnica dele. Um segundo **N X**, apertado antes de ver o resultado do primeiro, podia concluir outro paciente. Um
+  exame que acabava de chegar podia abrir por cima de outro paciente, e um já concluído podia voltar à tela.
+- **Medidas.** O Cobb acima de 90° saía como o suplementar. Uma linha longe da lesão virava o terceiro diâmetro. Com três janelas
+  abertas, o hematoma podia usar a linha de outra lesão. O ASPECTS saía "à direita" se o lado não fosse escolhido. Agora nenhuma linha
+  entra ou fica de fora calada, e o que está em dúvida é dito.
+- **Coluna.** Com o sacro inclinado, o nome do disco podia sair trocado (**N R**). Com a coluna em duas janelas, a letra C numa delas
+  trocava os nomes da outra. **U** entre um axial reto e um em blocos ficava até 15 mm fora dizendo "no mesmo nível".
+- **Privacidade.** Se **N P** achava um exame sem imagens, o nome do paciente ia para o arquivo de registro do complemento, no próprio Mac.
+  Agora o nome só aparece na tela.
+
 ## Recursos do próprio IsiX que valem a pena
 
 - **Visualizador 2D > Área da tela > Dois terços à esquerda** deixa as imagens de um lado e o Laudite do outro.
@@ -103,6 +119,9 @@ Foram as contas do programa, fora do IsiX; nenhuma imagem desses exames está no
 | **U**, um bloco fino e a cabeça inteira | 172 blocos recortados de exames reais | 23 % a mais de 10 mm, até 11 cm | 3,5 % a mais de 10 mm; "no mesmo nível" em 145, dos quais 6 a mais de 8 mm |
 | **U**, coluna, RM | 7 pacientes com mais de um exame, em todas as combinações | na torácica, 15 de 29 comparações a mais de 12 mm, até 12 cm fora; no resto da coluna, 1 de 23 | de 78 comparações, "no mesmo nível" em 44, todas certas; nas outras, "aproximado" |
 | **U**, coluna, TC (reformatada por mim de TC de tórax e abdome) | 17 pares do mesmo paciente | com um bloco de 10 cm, 5 em outra vértebra | altura certa nos 17; "no mesmo nível" em 10, "aproximado" em 7 |
+| **N R**, nome dos discos, com cliques simulados em qualquer ponto do disco | 868 colunas lombares, 766 torácicas e 27 cervicais, de TC, com as vértebras já marcadas por outros | lombar: nome trocado em 8 pacientes; torácica: em 9 | nenhum nome trocado |
+| **N R**, nome escrito no corte axial | 797 colunas lombares | L5-S1 inclinado sem nome em 14 % dos cortes; com um só disco marcado, um em cada doze cortes retos com o nome vizinho | 1,5 % sem nome; um em cada setenta. Marque ao menos três discos |
+| **N R**, disco esquecido entre os marcados | cerca de 1.500 colunas | não avisava em gente pequena | avisa em 99,9 %, e sem motivo em 0,5 % |
 | Séries com a primeira imagem em outro plano (reformatações da GE, de RM e de TC) | 8 de 182 séries em exames inteiros | **U** podia mostrar essa imagem no lugar do corte, na coluna em todos os níveis; a sagital não abria na linha média; a volumetria recusava a série | ela não conta como corte |
 | Técnica: campo magnético | 360 RM | 318 certos; nos outros 42 o exame não informa | igual |
 | Técnica: contraste | 360 RM e 233 TC | em 33 RM e 38 TC, a frase estava errada ou sem base | corrigida (36) ou "___" com aviso, quando o nome do exame e as séries se contradizem (35) |
@@ -143,5 +162,6 @@ tonsilas** em relação à linha de McRae e a **densidade ou o ADC** de uma áre
 tecla **N R**, o **nível da coluna** escrito em cada corte axial, a partir de um clique em cada disco do sagital (30/12).
 
 Da lista original não falta nenhuma. Uma que nasceu do uso: com **um clique só**, no L5-S1 ou no C2-C3, o NeuroLaudo achar os
-outros discos na imagem, para você conferir. Antes de oferecer isso, é preciso medir quantas vezes ele acerta. Os exames públicos de coluna
-que usei para a tecla U são de 7 pacientes, poucos para isso; seria preciso um banco maior.
+outros discos na imagem, para você conferir. Medi um método simples em 219 séries sagitais reais de lombar (108 pacientes, banco público
+SPIDER): em 8 delas (5 pacientes) o nome de algum disco sairia trocado. É erro demais para um laudo, e por isso não entrou. Um método
+melhor (uma rede treinada) é possível, mas poupa uns quatro cliques por exame de coluna: só vale se você sentir falta.

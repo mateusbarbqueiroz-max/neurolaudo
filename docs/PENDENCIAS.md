@@ -1,6 +1,6 @@
 # Pendências
 
-Atualizado em 31/12/2026.
+Atualizado em 01/01/2027.
 
 ## Situação do Mac
 
@@ -24,7 +24,8 @@ fora do servidor). O IsiX dele está em português.
 | Responder ao Thales (pedido 48 do IsiX, fechado por ele): só depois do teste do botão. O rascunho em inglês está na conversa de 18/12/2026; nada foi publicado | Depois do item acima | Média |
 | **Usar as teclas do dia a dia** em exames reais (`docs/atalhos.pdf`, uma folha para imprimir) e dizer o que atrapalha: o arranjo que se abre sozinho, as teclas 1 a 6 como janelas de TC, os avisos | Quando houver um Mac | Alta: as melhorias só foram usadas com exames sintéticos |
 | **Ler as frases novas do laudo** (tabela abaixo) e dizer o que mudar | Quando puder; não precisa de Mac | Alta: elas vão para o laudo |
-| Dizer se vale a pena a ideia que ficou em `docs/ANALISE-PLANTAO.md`: um clique só na coluna, e o NeuroLaudo acha os outros discos | Depois de usar a tecla R em exames reais | Média |
+| Dizer se sente falta da ideia que ficou em `docs/ANALISE-PLANTAO.md`: um clique só na coluna, e o NeuroLaudo acha os outros discos. O método simples trocaria um nome em 5 de 108 pacientes, e por isso não entrou | Depois de usar a tecla R em exames reais | Baixa: poupa uns quatro cliques por exame |
+| Responder às **escolhas** da lista abaixo, se alguma incomodar. Sem resposta, fica como está | Depois de usar em exames reais | Baixa |
 | Perguntar à informática do hospital se o IsiX pode buscar sozinho os exames do dia (guia, "Exames do dia já no Mac") | Depois que o IsiX alcançar o PACS | Média: acaba com a espera de cada exame |
 | Mandar ao Claude os nomes das séries do serviço: **Plug-ins > Banco de dados > Nomes das séries (para ensinar o NeuroLaudo)** já copia a lista; colar na conversa | Quando os primeiros exames tiverem passado pelo IsiX | Média: os nomes não reconhecidos são ensinados ao NeuroLaudo |
 | Conferir os valores das janelas de TC (encéfalo 40/80, AVC 40/40, subdural 75/215, osso 600/2800, angio-TC 200/700, partes moles 50/350) | Quando puder | Média |
@@ -61,6 +62,21 @@ Scheltens, volumetria e lesões no FLAIR já tinham sido aprovadas; as do ângul
 O contraste e o campo magnético vêm do cabeçalho das imagens e dos nomes; sem o campo, fica "___ T" para preencher. Quando o nome do
 exame e as séries se contradizem, a lacuna fica no contraste ("…, ___ injeção intravenosa de meio de contraste…"; no Sabin,
 "Contraste: ___."), e um aviso na tela diz por quê.
+
+Duas frases já aprovadas ganharam uma ressalva em casos especiais (01/01/2027): no ASPECTS, sem o lado escolhido, sai "___" no lugar do
+lado; na volumetria, abaixo de 20 anos a frase traz só os volumes ("sem comparação com a faixa etária, a referência começa aos 20
+anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
+
+### Escolhas que só quem usa pode fazer
+
+| Situação | Como está hoje |
+| --- | --- |
+| **N P** e **N X** pulam, sem dizer, um exame ainda não laudado quando o mesmo paciente tem outro 12 horas ou mais depois dele | o antigo continua na lista, mas não é oferecido |
+| **N X** com um exame antigo aberto sozinho na tela, sem **U** | conclui o exame antigo, como qualquer outro |
+| **K** com o exame anterior ao lado | arruma o de hoje e deixa aberta a janela do anterior |
+| Duas coleções no mesmo exame | o texto fala em um hematoma de cada vez, sem numerar |
+| Linha média desviada, com o lado não reconhecido | a frase sai sem o lado (poderia sair "___") |
+| Vértebra de transição (**N R**) | **↑** e **↓** trocam o nível; não há o nome "L6" |
 
 ## Do Claude
 

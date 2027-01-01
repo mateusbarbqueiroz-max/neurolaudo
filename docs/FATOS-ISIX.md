@@ -319,6 +319,10 @@ Visto no servidor Mac com exames públicos reais (Imaging Data Commons) e lido n
   localizador, o eco mais longo, a que tem mais imagens, a última que chegou. As outras continuam nas miniaturas do IsiX.
 - **Recusa sem erro.** `openViewer` pode devolver nada, sem erro (falta de memória, arquivo com defeito): o complemento diz qual
   série não abriu.
+- **Imagem de referência da GE.** As reformatações da GE, de RM e de TC ("COR CSP", "AX RECON"), começam por uma imagem de
+  referência em outro plano. O IsiX só separa o localizador pelo nome e pelo tipo da imagem (código: `DICOMImportRules.isLocalizer`),
+  e essa imagem fica dentro da série: a primeira não diz o plano da série, nem é um nível. Aqui: `SlicePlanes.stack`, e quem olha o
+  plano olha o meio da série. O `rm-nomes` anterior tem uma em cada série axial.
 
 ## O IsiX em uso contínuo (28 e 29/12/2026, IsiX 6.2.2 em português)
 
@@ -476,6 +480,13 @@ Lido no código e visto no servidor Mac, com o mouse:
 - O complemento não pode mudar o nome das marcas do MPR, mas cada uma tem um identificador fixo: ele guarda o nome que deu e não mede
   a mesma marca duas vezes. A janela de MPR não aparece no kit como "a da frente"; `AppKitDesk` olha a ordem das janelas.
 - Com o painel fixo aberto, a barra de ferramentas encolhe e os botões mudam de lugar (atenção nos testes com o mouse).
+
+## Marcas selecionadas (31/12/2026, lido no código do IsiX 6.2.2)
+
+- Um clique só tira a seleção das marcas da própria vista. Cada janela, e cada plano do MPR, continua com a última linha desenhada
+  ali selecionada. Por isso "selecionada" só vale como escolha de quem lê quando há duas na mesma imagem (Shift e clique).
+- A lista de marcas de um corte vem da última desenhada para a primeira, e um clique muda a ordem.
+- O primeiro clique em outra janela só a traz para a frente.
 
 ## Áreas, pontos e rótulos (30/12/2026, IsiX 6.2.2 em português)
 

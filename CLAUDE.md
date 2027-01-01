@@ -42,20 +42,30 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - A lista de ações e teclas é uma só, `Core/Palette.swift`: a mesma letra vale com N, com ⌃⌥ e no painel (e, com a opção ligada,
     ⌃⌥ com outro programa na frente: `Core/GlobalKeys.swift` e `UI/GlobalKeyListener.swift`). Ação nova entra
     ali, em `Glue/DailyCommands.swift`, em `Glue/HelpText.swift`, no guia e na folha de teclas.
+  - Nome da série: o do kit (`seriesDescription`) é o do protocolo do aparelho, muitas vezes igual em todas; o verdadeiro vem do arquivo
+    (`Glue/HeaderReader.swift`). Série que o IsiX guarda em partes (ecos): `Glue/SeriesParts.swift`. Exame sintético `rm-nomes`.
+  - De que exame um comando fala: `examViewer` e `roles` (`Glue/DailyCommands.swift`), nunca a janela da frente, que pode ser a do anterior.
+    Um segundo toque de K, U, X, P ou Z antes de se ver o resultado do primeiro não vale (`isRepeatedKey`, `keyAge`); exame que chega com
+    outro paciente na tela espera (`AutoOpen.behind`). Nome do paciente só na tela: nunca em erro, registro ou cópia. Testes: `FlowTests`.
   - Abrir séries sempre dentro de `AutoOpen.quietly` (sem as arrumações do IsiX e sem as teclas do atalho apertadas) e arrumar
     uma vez no fim. `Glue/ScreenMemory.swift` guarda o que saiu da tela, para as teclas U e N Z.
   - A tecla G: `Core/SmartMeasure.swift` diz que medida é e se as linhas completam ou refazem uma lesão já medida (`completes`,
     `MeasurePlace`); `Glue/MeasureCommand.swift` junta as marcas de todas as janelas do exame e do MPR (`Scene`, `Drawing`). O MPR
     não deixa dar nome às marcas: `ViewerMeasures` guarda os nomes na memória. O nome diz o papel da marca ("Área medida", "Lado
     contralateral"): a ordem em que o IsiX as lista muda a cada clique. Áreas só copiam o valor; não entram no texto do exame.
+    G mede uma lesão por vez: o que é dela (`LesionResult`, `passThrough`), o que foi escolhido (`isChoice`: duas marcas selecionadas na
+    mesma imagem) e o que fica de fora, que sempre sai no aviso (`leftOut`). Nunca deixar uma linha de fora calado. Testes: `MeasureSafetyTests`.
   - A tecla R, níveis da coluna: `Core/SpineLevels.swift` (nomes, nível de um corte, disco esquecido), `Glue/LevelMarker.swift` (cliques,
-    teclas e textos, na série e no MPR) e `UI/ImageLabelPainter.swift` (escreve por cima da imagem). Não usa marcas do IsiX. Os níveis
+    teclas e textos, na série e no MPR) e `UI/ImageLabelPainter.swift` (escreve por cima da imagem). Não usa marcas do IsiX. As distâncias e
+    inclinações habituais dos discos (`DiscLevel`) vêm de colunas reais públicas: mudá-las exige medir de novo (`docs/ANALISE-PLANTAO.md`). Os níveis
     só valem entre séries com o mesmo referencial (campo 0020,0052). O exame sintético `rm-lombar-curva` tem lordose e o axial em
     blocos inclinados, como os de verdade; `Glue/TiltedSlices.swift` faz T1 e T2 rolarem juntos entre esses blocos, e
     `Glue/PlaceKeeper.swift`, a série que entra em uma janela abrir onde se estava naquele plano (o lugar da própria janela, o das
     outras do exame, o último visto). `rm-coluna-partes` e o anterior dele têm o axial em dois blocos, com nomes e limites diferentes.
     `rm-lombar-curva-anterior` é o mesmo paciente meses antes, com outras inclinações: a tecla U
-    acerta o bloco e o corte por `Core/SlicePlanes.swift` (`twins`), e `followBlocks` os mantém ao rolar.
+    acerta o bloco e o corte por `Core/SlicePlanes.swift` (`twins`; entre blocos e um axial reto, `pairs`), e `followBlocks` os mantém ao rolar.
+  - As reformatações da GE começam por uma imagem de referência em outro plano: usar `SlicePlanes.stack` e olhar o plano no meio da série,
+    nunca na primeira imagem. Testes: `ReferenceImageTests`.
   - Tecla U, nível no exame anterior. Encéfalo: `Core/LevelMatch.swift` (conteúdo dos cortes; série com menos de 7 cm de altura também
     procura a cabeça no plano; nas outras, também o ângulo entre os cortes dos dois exames, `LevelFit.tilt`. Com o gantry inclinado cada
     corte anda no plano da imagem, `LevelStack.shear`; exame sintético `tc-gantry` e o anterior dele). Coluna: `Glue/SpineShift.swift` e `Core/SagittalMatch.swift` (os sagitais dos dois exames, lidos dos
@@ -75,7 +85,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - `SDK/`: kit do IsiX 6.2.2 (`kit.yml` busca um mais novo). Não editar. Trocar o kit pode exigir um IsiX mais novo:
     ajustar `MINIMA` em `mac/instalar.sh`.
   - `LinuxCheck/`: imitação do kit, só para conferir e testar em Linux.
-  - `script/`, `Config/`, `NeuroLaudo.xcodeproj`: do modelo de plugin do IsiX.
+  - `script/`, `Config/`, `NeuroLaudo.xcodeproj`: do modelo de plugin do IsiX. Permissão nova do kit em `Config/Info.plist` também entra na
+    lista de `script/verify_bundle.py`; sem isso a compilação no Mac falha no fim.
 - `engine/`: motor em Python.
   - `neurolaudo/volumetry/`: `pipeline.py` (recorte, SynthSeg, normas), `norms.py`,
     `report.py` e `overlay.py` (páginas), `volume.py` (NIfTI), `tables.py`, `cli.py`,
@@ -84,7 +95,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - `tests/fakes/`: segmentador de mentira no lugar do SynthSeg.
   - `scripts/`: fantomas (`make_phantom.py`, `--rm`, `--t1`), validação e diagnóstico da volumetria.
 - `mac/`: scripts para o Mac do usuário (`instalar.sh`, `botao-pacs.sh`, `instalar-volumetria.sh`, `conferir-pacs.sh`: compara os
-  servidores do OsiriX e do IsiX e testa a ligação; a saída tem endereços do hospital e nunca entra no repositório).
+  servidores do OsiriX e do IsiX e testa a ligação; com `copiar`, leva os do OsiriX para o IsiX, e `desfazer` volta; a saída tem endereços
+  do hospital e nunca entra no repositório).
   `mac/teste/`: a mesa de leitura, para usar o IsiX do servidor Mac passo a passo, com telas e registro (`mesa.sh` manda um
   passo e espera a resposta; `passos.sh` e `ui.sh` têm os comandos (clicar em um ponto da imagem: `na_imagem`), entre eles
   `plantao`, que lê vários exames seguidos pelo teclado e mede os tempos; exames sintéticos de `engine/scripts/make_worklist.py`).

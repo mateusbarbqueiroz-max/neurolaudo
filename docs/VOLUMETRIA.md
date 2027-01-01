@@ -151,6 +151,7 @@ Nenhum exame de paciente.
 | Instalador | Linux; Mac com Apple Silicon (macOS 27) com o compilador bloqueado, como no Mac sem Xcode | instala, e as bibliotecas carregam |
 | Comando do complemento dentro do IsiX 6.0.3 | servidor Mac, exame de teste | copia a série, chama o motor, grava relatório (2 imagens) e mapa (96 imagens) no exame, abre o mapa no mesmo corte do T1 e mostra o resumo |
 | Volume gravado pelo complemento | Linux, a cada envio | o motor lê a mesma forma, voxel, orientação e valores |
+| Entrega ao motor contra o `dcm2niix`, o conversor de referência | Linux, 33 séries 3D reais públicas (GE, Philips, Siemens e outras; 64 a 408 cortes, nos três planos) | as 33 com os mesmos valores, ponto a ponto (em 4 da Philips, a menos de uma escala fixa), e o mesmo lugar no paciente (até 0,13 mm; em uma, 0,24 mm) |
 
 No teste dentro do IsiX só a segmentação era uma imitação (rótulos por
 limiar); o restante do motor era o de verdade.
@@ -233,8 +234,11 @@ exemplo, 4 ou 6) deve ser lido como limítrofe.
 
 ## Limites do método
 
-- A referência cobre adultos de 20 a 86 anos. Fora disso o relatório avisa que
-  os percentis são extrapolados. Não serve para crianças.
+- A referência cobre adultos de 20 a 86 anos. Abaixo de 20 não há percentis: o
+  relatório e a frase do laudo trazem os volumes e dizem por quê (até 31/12/2026
+  os percentis saíam extrapolados, e o hipocampo de uma criança podia ser
+  descrito como "reduzido para a faixa etária"). Acima de 86, a frase diz que os
+  percentis são extrapolados.
 - Entre aparelhos diferentes o resultado pode deslocar até cerca de 0,5
   desvio-padrão (estimativa do Neurodesk).
 - Nas estruturas pequenas, o enquadramento da imagem muda o volume em 1 a 3 %
