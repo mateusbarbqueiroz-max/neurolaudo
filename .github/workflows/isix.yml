@@ -473,6 +473,12 @@ jobs:
           parte() { [ -n "$(janela "Ax T2 $1")" ] && [ -n "$(janela "Ax T1 $1")" ] && [ -z "$(janela "Ax T2 $2")" ] && [ -z "$(janela "Ax T1 $2")" ]; }
           conferir "coluna em partes: abre só a de cima" parte UPPER LOWER
           screencapture -x "$SAIDA/5k-coluna-parte-1.png" || echo "captura falhou"
+          # Por um link, o IsiX abre o exame pelo localizador, e a primeira imagem do deste fica longe do meio: as sagitais começavam ali.
+          fechar_tudo
+          sleep 3
+          open "isix://?methodName=DisplayStudy&AccessionNumber=PL14261229" || echo "open falhou"
+          sleep 25
+          for s in "Sag T2 FSE" "Sag T1 FSE" "Sag STIR"; do conferir "$s começa na linha média" no_meio "$s"; done
           teclar k "control down, option down"
           sleep 10
           screencapture -x "$SAIDA/5l-coluna-parte-2.png" || echo "captura falhou"

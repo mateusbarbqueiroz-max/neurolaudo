@@ -180,7 +180,7 @@ def _cortes(vol, plano, passo):
 def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", nascimento="19580301", fabricante="SIEMENS",
           campo=None, instituicao="CLINICA FANTOMA", hora="080000", sufixo="", escala=1, mesa=(0, 0, 0), protocolo=None):
     """Grava um exame. Cada série: (descrição, contraste, plano, passo em mm, extras do cabeçalho). `escala` multiplica a matriz;
-    `mesa`: quanto a mesa deslocou o paciente, em mm. `_faixa` nos extras: as alturas, em mm, entre as quais ficam os cortes axiais; `_ecos`:
+    `mesa`: quanto a mesa deslocou o paciente, em mm. `_faixa` nos extras: as alturas, em mm, entre as quais ficam os cortes axiais; `_lado`: o mesmo nos sagitais, de um lado ao outro; `_ecos`:
     (contraste, TE) de cada eco, todos na mesma série; `_referencia`: antes dos cortes, um sagital do meio, como nas reformatações da GE.
     `protocolo`: o nome do protocolo do aparelho, um só para o exame inteiro."""
     estudo, quadro = generate_uid(), generate_uid()
@@ -195,6 +195,8 @@ def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", n
             cortes = cortes[len(cortes) // 2:][:1]
         if "_faixa" in extras:
             cortes = [c for c in cortes if extras["_faixa"][0] <= c[1][2] <= extras["_faixa"][1]]
+        if "_lado" in extras:
+            cortes = [c for c in cortes if extras["_lado"][0] <= c[1][0] <= extras["_lado"][1]]
         if extras.get("_referencia"):
             lado = list(_cortes(vol, "sag", 5))
             cortes.insert(0, lado[len(lado) // 2])
@@ -293,7 +295,8 @@ EXAMES = {
     # O axial em dois blocos, o de baixo feito primeiro, como em tantos exames de verdade: a tecla K passa de um para o outro.
     "rm-coluna-partes": dict(vol=lambda: coluna(Lordose()), modalidade="MR", nome="RM COLUNA PARTES", ident="PL14", exame="RM COLUNA LOMBAR",
                              data="20261229", campo=1.5, fabricante="GE MEDICAL SYSTEMS", series=[
-        ("3-pl Loc", "t1", "sag", 30, {}), ("Sag T2 FSE", "t2", "sag", 5, {}), ("Sag T1 FSE", "t1", "sag", 5, {}), ("Sag STIR", "stir", "sag", 5, {}),
+        # A primeira imagem do localizador fica longe do meio, como em uma cervical real: o IsiX põe na altura dela a série que toma a janela.
+        ("3-pl Loc", "t1", "sag", 30, {"_lado": (20, 95)}), ("Sag T2 FSE", "t2", "sag", 5, {}), ("Sag T1 FSE", "t1", "sag", 5, {}), ("Sag STIR", "stir", "sag", 5, {}),
         ("Ax T2 LOWER", "t2", "ax", 5, {"_faixa": (-115, 10)}), ("Ax T2 UPPER", "t2", "ax", 5, {"_faixa": (0, 115)}),
         ("Ax T1 LOWER", "t1", "ax", 5, {"_faixa": (-115, 10)}), ("Ax T1 UPPER", "t1", "ax", 5, {"_faixa": (0, 115)})]),
     # O mesmo paciente meses antes, com a mesa em outro lugar e os blocos com outros nomes e outro corte entre eles: a tecla U tem de abrir o

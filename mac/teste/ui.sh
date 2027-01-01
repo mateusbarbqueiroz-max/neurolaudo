@@ -161,6 +161,39 @@ na_imagem() {
     printf "@%.0f,%.0f\n", $1 + $3 / 2 + (c - 64) * e, $2 + 47 + v / 2 + (r - 64) * e }'
 }
 
+# Em que corte está cada janela de imagem, pela barra dos cortes: "série : corte de último", contados de 0, na ordem da tela.
+cortes() {
+  /usr/bin/osascript 2>/dev/null <<'EOF' | sort
+set saida to ""
+tell application "System Events"
+  set isix to first process whose name is "IsiX DICOM Viewer"
+  repeat with w in (get windows of isix)
+    try
+      set nome to (name of w) as text
+      repeat with g in (get splitter groups of w)
+        set barras to (get sliders of g)
+        repeat with h in (get UI elements of g)
+          try
+            set barras to barras & (get sliders of h)
+          end try
+        end repeat
+        repeat with b in barras
+          try
+            set saida to saida & nome & " : " & (value of b as integer) & " de " & (value of attribute "AXMaxValue" of b as integer) & linefeed
+          end try
+        end repeat
+      end repeat
+    end try
+  end repeat
+end tell
+return saida
+EOF
+}
+# A série $1 está no corte do meio?
+no_meio() {
+  cortes | tee /dev/stderr | awk -F ' : ' -v n="$1" 'index($1, n) == 1 { split($2, c, " de "); d = 2 * c[1] - c[2]; if (d * d <= 4) certo = 1 } END { exit !certo }'
+}
+
 # O painel fixo está à mostra e nenhuma janela de imagem passa por baixo dele (painel encostado à direita)?
 ao_lado() {
   rato janelas | awk -F ' [|] ' '

@@ -66,6 +66,10 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     acerta o bloco e o corte por `Core/SlicePlanes.swift` (`twins`; entre blocos e um axial reto, `pairs`), e `followBlocks` os mantém ao rolar.
   - As reformatações da GE começam por uma imagem de referência em outro plano: usar `SlicePlanes.stack` e olhar o plano no meio da série,
     nunca na primeira imagem. Testes: `ReferenceImageTests`.
+  - Na coluna, a leitura é na série adquirida, e não no 3D nem na reformatação dele, mesmo que cubra mais (`isVolumetric`, `SeriesChoice.isThick`);
+    o mesmo ao escolher a série do anterior (`PriorStudies.counterpart`). Mudar isso exige medir de novo nos exames reais (`docs/ANALISE-PLANTAO.md`).
+  - Em um exame que acaba de abrir, o corte em que o IsiX pôs cada série não é escolha de ninguém (`ArrangedExam.atStart`): as sagitais vão
+    para o meio, mesmo que só carreguem depois. O localizador que dá a janela não diz onde se lia (`PlaceKeeper.ignore`).
   - Tecla U, nível no exame anterior. Encéfalo: `Core/LevelMatch.swift` (conteúdo dos cortes; série com menos de 7 cm de altura também
     procura a cabeça no plano; nas outras, também o ângulo entre os cortes dos dois exames, `LevelFit.tilt`. Com o gantry inclinado cada
     corte anda no plano da imagem, `LevelStack.shear`; exame sintético `tc-gantry` e o anterior dele). Coluna: `Glue/SpineShift.swift` e `Core/SagittalMatch.swift` (os sagitais dos dois exames, lidos dos
@@ -90,7 +94,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
 - `engine/`: motor em Python.
   - `neurolaudo/volumetry/`: `pipeline.py` (recorte, SynthSeg, normas), `norms.py`,
     `report.py` e `overlay.py` (páginas), `volume.py` (NIfTI), `tables.py`, `cli.py`,
-    `history.py` (histórico local e comparação com o exame anterior), `compare_report.py` (página dela).
+    `history.py` (histórico local e comparação com o exame anterior), `compare_report.py` (página dela). Sem percentis abaixo de 20 anos
+    e com aviso acima de 86: a amostra de referência termina ali. A idade é comparada com uma casa decimal.
     `data/repeticao.json`: limite de repetição medido por `volumetria.yml -f onde=repeticao`.
   - `tests/fakes/`: segmentador de mentira no lugar do SynthSeg.
   - `scripts/`: fantomas (`make_phantom.py`, `--rm`, `--t1`), validação e diagnóstico da volumetria.
