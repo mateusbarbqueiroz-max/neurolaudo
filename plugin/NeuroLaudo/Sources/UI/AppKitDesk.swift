@@ -207,6 +207,19 @@ import CoreData
         return name.contains("MPR") || name.contains("CPR")
     }
 
+    /// Quantos pixels tem um ponto da tela na janela de MPR que está sendo desenhada. O IsiX não diz qual é, e a janela principal não serve:
+    /// com o Laudite na frente ela não existe. Com MPR em telas de escalas diferentes, é a que tem uma imagem do tamanho do desenho.
+    static func reconstructionScale(drawing size: CGSize) -> CGFloat? {
+        let windows = NSApp.windows.filter { $0.isVisible && isReconstruction($0) }
+        guard let one = windows.first else { return nil }
+        guard windows.contains(where: { $0.backingScaleFactor != one.backingScaleFactor }) else { return one.backingScaleFactor }
+        func shows(_ view: NSView) -> Bool {
+            let own = view.convertToBacking(view.bounds).size
+            return (abs(own.width - size.width) < 2 && abs(own.height - size.height) < 2) || view.subviews.contains { shows($0) }
+        }
+        return (windows.first { window in window.contentView.map { shows($0) } ?? false } ?? one).backingScaleFactor
+    }
+
     var isDatabaseInFront: Bool {
         guard let front = NSApp.mainWindow ?? NSApp.keyWindow else { return false }
         return front.windowController.map { String(describing: type(of: $0)) }?.contains("Browser") ?? false
@@ -374,7 +387,8 @@ import CoreData
         if let times = magnification(left), abs(times - 1) > 0.02 { fit(left) }
         guard let one = image(left), let other = image(right), let scale = number(one, "scaleValue"), let now = number(other, "scaleValue"),
               let spacing = pixelSpacing(one), let otherSpacing = pixelSpacing(other) else { return }
-        let target = scale / spacing * otherSpacing
+        // Em telas de escalas diferentes (uma Retina e uma comum), o mesmo zoom daria tamanhos diferentes.
+        let target = scale / spacing * otherSpacing * Double(right.backingScaleFactor / left.backingScaleFactor)
         if abs(now - target) > 0.01 * target { other.setValue(target, forKey: "scaleValue") }
     }
 

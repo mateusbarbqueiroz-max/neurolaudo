@@ -15,9 +15,17 @@ import IsiXPluginKit
     init(canvas: CGContext, pointSize: Double?) {
         self.canvas = canvas
         toWindow = canvas.ctm
-        let zoom = hypot(toWindow.a, toWindow.b)
-        // No MPR o IsiX não diz: vale a tela da janela em uso.
-        scale = pointSize.map { zoom * CGFloat($0) } ?? NSApp.mainWindow?.backingScaleFactor ?? 1
+        scale = pointSize.map { hypot(canvas.ctm.a, canvas.ctm.b) * CGFloat($0) }
+            ?? AppKitDesk.reconstructionScale(drawing: Self.area(of: canvas, toWindow).size) ?? 1
+    }
+
+    /// O desenho inteiro, em pixels da janela.
+    private static func area(of canvas: CGContext, _ toWindow: CGAffineTransform) -> CGRect {
+        guard toWindow.a * toWindow.d - toWindow.b * toWindow.c != 0 else { return .zero }
+        canvas.saveGState()
+        defer { canvas.restoreGState() }
+        canvas.concatenate(toWindow.inverted())
+        return canvas.boundingBoxOfClipPath
     }
 
     func draw(_ labels: [ImageLabel]) {

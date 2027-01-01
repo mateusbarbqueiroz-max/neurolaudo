@@ -80,7 +80,7 @@ jobs:
 
       - name: Gerar o exame de teste (fantoma)
         run: |
-          python -m pip install --quiet numpy pydicom pynetdicom
+          python -m pip install --quiet numpy pydicom pynetdicom pillow
           python engine/scripts/make_phantom.py "$RUNNER_TEMP/fantoma"
           python engine/scripts/make_phantom.py --hematoma "$RUNNER_TEMP/hematoma"
           python engine/scripts/make_phantom.py --rm "$RUNNER_TEMP/rm"
@@ -796,10 +796,11 @@ jobs:
           frente
 
       # Por último: o IsiX é reaberto, em português e com as imagens em dois monitores.
-      - name: Dois monitores (segunda tela virtual)
+      - name: Dois monitores e tela Retina (segunda tela virtual)
         if: contains('tudo monitores', inputs.etapa || 'tudo')
         run: |
           python engine/scripts/make_worklist.py "$RUNNER_TEMP/monitores" rm-encefalo rm-encefalo-anterior
+          python engine/scripts/make_worklist.py "$RUNNER_TEMP/retina" rm-lombar-curva
           bash mac/teste/monitores.sh
 
       - name: Vídeo do teste (trechos parados encurtados)
