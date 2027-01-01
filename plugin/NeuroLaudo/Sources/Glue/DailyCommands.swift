@@ -1210,15 +1210,20 @@ extension NeuroLaudoPlugin {
     func listenEverywhere() {
         let press: @MainActor @Sendable (UInt16) -> Void = { [weak self] code in
             guard let self, let id = GlobalKeys.commands[code] else { return }
-            guard self.desk?.isAskingUser != true else { return self.tellIsiXIsWaiting("Responda a ele e aperte a tecla de novo.") }
+            guard self.desk?.isAskingUser != true else { return self.tellIsiXIsWaiting() }
             self.perform(id, viewer: nil, window: nil)
         }
         desk?.captureGlobalKeys(listensEverywhere ? press : nil)
     }
 
     /// Com um aviso do IsiX à espera de resposta nada se abre nem se arruma, e ele pode estar atrás do navegador ou do programa do laudo.
-    func tellIsiXIsWaiting(_ next: String) {
-        presenter?.show(.problem("O IsiX espera uma resposta", "Há um aviso do IsiX na tela. \(next)"), in: nil)
+    /// Se um exame espera por isso, o aviso do NeuroLaudo fica na tela até a resposta.
+    func tellIsiXIsWaiting() {
+        let isExamWaiting = autoOpen?.isWaitingForAnswer == true
+        let next = isExamWaiting ? "O exame abre depois que você responder." : "Responda a ele e aperte a tecla de novo."
+        var notice = MeasureOutcome.problem("O IsiX espera uma resposta", "Há um aviso do IsiX na tela. \(next)")
+        notice.stays = isExamWaiting
+        presenter?.show(notice, in: nil)
     }
 
     // MARK: painel

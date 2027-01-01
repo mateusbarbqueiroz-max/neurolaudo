@@ -88,12 +88,21 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
 | Volumetria: ajustar a página de comparação com o exame anterior (palavras, estruturas, limites) | opinião do usuário e primeiro uso em exame real |
 | Volumetria: medir o limite de repetição em idosos e em 1,5 T, se aparecer um banco público com exames repetidos nessas condições | dados públicos |
 | Lesões no FLAIR: ajustar o que o primeiro uso em exame real mostrar (tempo, memória, qualidade do mapa) | teste do usuário no Mac novo |
-| Tecla U na coluna em exame real: ver no registro (arquivo do Passo 3 do guia) se o PACS do hospital manda as imagens em JPEG 2000 ou JPEG-LS ("sagitais sem leitura"). Nesse caso o nível sai sempre "aproximado", e vale a pena ensinar o NeuroLaudo a lê-las (JPEG sem perda ele já lê) | o primeiro uso no Mac novo |
+| Tecla U na coluna em exame real: ver no registro (arquivo do Passo 3 do guia) se o PACS do hospital manda as imagens em JPEG-LS ("sagitais sem leitura"). Nesse caso o nível sai sempre "aproximado", e vale a pena ensinar o NeuroLaudo a lê-las (sem compressão, em JPEG sem perda e em JPEG 2000 ele já lê) | o primeiro uso no Mac novo |
 | Ler o teste completo de segunda-feira, 4 de janeiro, a primeira rodada automática depois da versão de 01/01 | a rodada automática |
 | Apagar no GitHub os ramos `mesa` e `mesa-codigo` e a versão `mesa` (saídas dos testes, só exames sintéticos). Não atrapalham: `mesa.yml` os reaproveita | uma sessão com permissão para apagar |
 
 ## Feito
 
+- **Tecla U na coluna** (01/01/2027): o nível do exame anterior sai também quando o PACS manda as imagens em JPEG 2000, e o ruído do ar
+  em volta do paciente deixou de atrapalhar a conta (45 dos 78 pares reais com nível certo; eram 44). Conferido no IsiX com um exame de
+  teste em JPEG 2000. Falta ver com exames do hospital.
+- **Exames neste Mac: fora do iCloud e sem encher o disco** (01/01/2027). Ensaiado em um Mac limpo do GitHub, com o IsiX em português.
+  No primeiro uso, o guia manda escolher uma pasta fora de Documentos, que o iCloud pode levar para a nuvem. A limpeza automática do
+  IsiX nunca apagava um exame medido; quatro opções resolvem (Passo 7, "Para o disco não encher"). Falta ver em um Mac com iCloud.
+- **Exame que chega com um aviso do IsiX na tela** (01/01/2027): as séries ficavam empilhadas em um canto, também depois do **OK**, e uma
+  tecla ⌃⌥ apertada no Laudite não fazia nada nem dizia por quê. Agora o exame espera o **OK** e abre arrumado. Até lá, o NeuroLaudo
+  escreve embaixo na tela que há um aviso do IsiX e que o exame espera. Uma etapa nova do teste automático (`avisos`) confere isso.
 - **Ensaio do primeiro dia no Mac novo** (01/01/2027): em um Mac do GitHub com chip da Apple, sem IsiX nem NeuroLaudo, segui o guia do
   começo ao fim, com os comandos como estão escritos. Funcionaram a instalação do IsiX, do NeuroLaudo e da volumetria (2 minutos, 2,5 GB),
   o botão do PACS (de teste) com o IsiX aberto e fechado, e passar o botão do OsiriX para o IsiX e de volta, agora pela tela do próprio

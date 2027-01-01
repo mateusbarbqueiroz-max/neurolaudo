@@ -74,7 +74,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - Tecla U, nível no exame anterior. Encéfalo: `Core/LevelMatch.swift` (conteúdo dos cortes; série com menos de 7 cm de altura também
     procura a cabeça no plano; nas outras, também o ângulo entre os cortes dos dois exames, `LevelFit.tilt`. Com o gantry inclinado cada
     corte anda no plano da imagem, `LevelStack.shear`; exame sintético `tc-gantry` e o anterior dele). Coluna: `Glue/SpineShift.swift` e `Core/SagittalMatch.swift` (os sagitais dos dois exames, lidos dos
-    arquivos por `Core/DicomReader.swift` e `Core/PlacedSlice.swift`, sem compressão ou em JPEG sem perda, `Core/LosslessJPEG.swift`). Com dúvida, o aviso diz "aproximado".
+    arquivos por `Core/DicomReader.swift` e `Core/PlacedSlice.swift`, sem compressão, em JPEG sem perda, `Core/LosslessJPEG.swift`, ou em JPEG 2000,
+    lido pelo macOS em 256 tons, `Core/JPEG2000.swift` e `Glue/SystemImages.swift`). Com dúvida, o aviso diz "aproximado".
   - Coluna com o axial em partes: `Core/SeriesChoice.swift` (as partes, e a tecla K que passa de uma à outra).
   - Contraste na técnica: `Core/Technique.swift` e `SeriesClassifier` (nomes, agente, via, dose). Se se contradizem, "___" e um aviso.
   - Lado contralateral: `Core/HeadAxis.swift` (eixo de simetria do corte); a unidade do ADC vem da série inteira (`quantity`).

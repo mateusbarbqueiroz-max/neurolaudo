@@ -59,10 +59,24 @@ final class GlobalKeysTests: XCTestCase {
             XCTAssertEqual(h.desk.requests, asked)
             XCTAssertEqual(h.presenter.shown.count, shown + 1)
             XCTAssertEqual(h.presenter.shown.last?.style, .problem)
-            XCTAssertEqual(h.presenter.shown.last?.text.contains("aviso do IsiX"), true)
+            XCTAssertEqual(h.presenter.shown.last?.text, "Há um aviso do IsiX na tela. Responda a ele e aperte a tecla de novo.")
+            XCTAssertEqual(h.presenter.shown.last?.stays, false)
             h.desk.isAskingUser = false
             press(40)
             XCTAssertNotEqual(h.context.stubDatabase.stubOpened, opened, "depois da resposta, a tecla vale")
+        }
+    }
+
+    /// Com um exame à espera da mesma resposta, a tecla não troca o aviso que fica por um que some.
+    func testWithAnExamWaitingTheKeyKeepsTheNotice() throws {
+        try onMain { h in
+            let press = try self.turnOn(h)
+            h.loadStudies()
+            h.desk.isAskingUser = true
+            h.context.stubEmit(h.arrival([("study-1", "s1-flair")]), kind: .imagesAdded)
+            press(40)
+            XCTAssertEqual(h.presenter.shown.last?.text, "Há um aviso do IsiX na tela. O exame abre depois que você responder.")
+            XCTAssertEqual(h.presenter.shown.last?.stays, true)
         }
     }
 

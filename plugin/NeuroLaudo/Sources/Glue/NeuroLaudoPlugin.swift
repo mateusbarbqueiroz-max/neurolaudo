@@ -171,7 +171,9 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         arranger.takeOver = { [weak self] in self?.joinReplaced($0) ?? false }
         arranger.releaseKeys = { [weak self] in self?.desk?.releaseKeys() }
         arranger.isAskingUser = { [weak self] in self?.desk?.isAskingUser ?? false }
-        arranger.isHeldByAlert = { [weak self] in self?.tellIsiXIsWaiting("O exame abre depois que você responder.") }
+        arranger.isHeldByAlert = { [weak self] isHeld in
+            if isHeld { self?.tellIsiXIsWaiting() } else { self?.presenter?.hideNotice() }
+        }
         arranger.transfer = { [weak self] in self?.desk?.transfer(of: $0) }
         arranger.fetchesAlone = { [weak self] in self?.desk?.fetchesAlone ?? false }
         arranger.imageScreens = { [weak self] in self?.desk?.imageScreens ?? 1 }

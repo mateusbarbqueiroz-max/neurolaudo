@@ -12,8 +12,9 @@ struct PlacedSlice: Sendable {
         self.pixels = pixels
     }
 
-    /// Lê o arquivo inteiro. `nil` se não é uma imagem em tons de cinza que se sabe ler ou se não se sabe onde ela está.
-    init?(file bytes: [UInt8]) {
+    /// Lê o arquivo inteiro. `nil` se não é uma imagem em tons de cinza que se sabe ler ou se não se sabe onde ela está. Sem `jpeg2000`,
+    /// esse formato é um dos que não se sabe ler.
+    init?(file bytes: [UInt8], jpeg2000: JPEG2000.Reader? = nil) {
         guard var reader = DicomReader(file: bytes) else { return nil }
         var header = DicomHeader(), data = PixelData(), slope = 1.0, intercept = 0.0
         while !data.isFound, let element = reader.next() {
@@ -26,7 +27,8 @@ struct PlacedSlice: Sendable {
             }
         }
         guard header.position != nil, header.orientation.count == 6, header.rowSpacingMM != nil, header.columnSpacingMM != nil,
-              let pixels = data.points(rows: header.rows, columns: header.columns, scale: Float(slope), base: Float(intercept), in: reader)
+              let pixels = data.points(rows: header.rows, columns: header.columns, scale: Float(slope), base: Float(intercept), in: reader,
+                                       jpeg2000: jpeg2000)
         else { return nil }
         self.init(header: header, pixels: pixels)
     }

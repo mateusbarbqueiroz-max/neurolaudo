@@ -113,8 +113,8 @@ enum AutomaticFetch {
     var releaseKeys: (() -> Void)?
     /// Um aviso do IsiX está na tela, à espera de resposta.
     var isAskingUser: (() -> Bool)?
-    /// Por causa dele, um exame vai esperar.
-    var isHeldByAlert: (() -> Void)?
+    /// Por causa dele, um exame vai esperar (`true`), ou a resposta veio (`false`).
+    var isHeldByAlert: ((Bool) -> Void)?
 
     /// Exames chegando e a hora da última imagem de cada um.
     private var lastImage: [String: Date] = [:]
@@ -167,10 +167,13 @@ enum AutomaticFetch {
         waiting.append(work)
         guard waiting.count == 1 else { return }
         PluginLog.note("aviso do IsiX na tela: o exame espera a resposta")
-        isHeldByAlert?()
+        isHeldByAlert?(true)
         wasFree = false
         lookAgain()
     }
+
+    /// Um exame espera a resposta a um aviso do IsiX.
+    var isWaitingForAnswer: Bool { !waiting.isEmpty }
 
     private func lookAgain() {
         Task { @MainActor [weak self] in
@@ -188,6 +191,7 @@ enum AutomaticFetch {
         guard isFree, wasFree else { return }
         let works = waiting
         waiting = []
+        if !works.isEmpty { isHeldByAlert?(false) }
         for work in works { work() }
     }
 

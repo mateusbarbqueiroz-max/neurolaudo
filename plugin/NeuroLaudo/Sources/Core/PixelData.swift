@@ -30,8 +30,8 @@ struct PixelData {
         }
     }
 
-    /// Os pontos, linha a linha, cada um multiplicado por `scale` e somado a `base`.
-    func points(rows: Int, columns: Int, scale: Float, base: Float, in reader: DicomReader) -> [Float]? {
+    /// Os pontos, linha a linha, cada um multiplicado por `scale` e somado a `base`. `jpeg2000`: quem lê esse formato.
+    func points(rows: Int, columns: Int, scale: Float, base: Float, in reader: DicomReader, jpeg2000: JPEG2000.Reader? = nil) -> [Float]? {
         let count = rows * columns
         guard let element, samples == 1, isGrey, allocated == 16 || allocated == 8, count > 0, count <= DecodedFrame.mostPoints else { return nil }
         // Os bits que não valem podem trazer qualquer coisa. Se os números do cabeçalho não combinam entre si, valem todos.
@@ -43,14 +43,21 @@ struct PixelData {
                 allocated == 8 ? points(count, used, scale, base) { Int32(raw[$0]) }
                     : points(count, used, scale, base) { Int32(raw[2 * $0]) | Int32(raw[2 * $0 + 1]) << 8 }
             }
-        case "1.2.840.10008.1.2.4.57", "1.2.840.10008.1.2.4.70":
-            guard let pieces = reader.fragments(of: element)?.dropFirst(), !pieces.isEmpty else { return nil }
-            let data = pieces.count == 1 ? reader.bytes[pieces[1]] : pieces.reduce(into: []) { $0 += reader.bytes[$1] }
-            guard let frame = data.withUnsafeBufferPointer(LosslessJPEG.decode), (frame.rows, frame.columns) == (rows, columns),
-                  frame.bits <= allocated else { return nil }
+        default:
+            guard let pieces = reader.fragments(of: element)?.dropFirst(), !pieces.isEmpty,
+                  let frame = frame(pieces.count == 1 ? reader.bytes[pieces[1]] : pieces.reduce(into: []) { $0 += reader.bytes[$1] }, reader.syntax, jpeg2000),
+                  (frame.rows, frame.columns) == (rows, columns), frame.bits <= allocated else { return nil }
             // Menos bits do que o cabeçalho diz: só dá para saber o que são se nenhum chega ao que seria o sinal.
             if frame.bits < used, frame.isSigned != isSigned, frame.values.contains(where: { $0 < 0 || $0 >> Int32(frame.bits - 1) != 0 }) { return nil }
             return frame.values.withUnsafeBufferPointer { values in points(count, min(used, frame.bits), scale, base) { values[$0] } }
+        }
+    }
+
+    /// Uma imagem comprimida, se o formato é um dos que se sabe ler.
+    private func frame(_ data: ArraySlice<UInt8>, _ syntax: String, _ jpeg2000: JPEG2000.Reader?) -> DecodedFrame? {
+        switch syntax {
+        case "1.2.840.10008.1.2.4.57", "1.2.840.10008.1.2.4.70": return data.withUnsafeBufferPointer(LosslessJPEG.decode)
+        case _ where JPEG2000.syntaxes.contains(syntax): return jpeg2000.flatMap { JPEG2000.decode([UInt8](data), with: $0) }
         default: return nil
         }
     }

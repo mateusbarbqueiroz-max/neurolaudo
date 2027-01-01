@@ -10,6 +10,9 @@ source "$aqui/passos.sh"
 
 # O aviso do IsiX está na tela? Na lista de janelas, só ele fica na camada 8.
 avisado() { rato janelas | grep -q "^ | camada 8 |"; }
+# O do NeuroLaudo é a janelinha sem nome da camada 3. Antes, sumia em 7 segundos, com o exame ainda à espera.
+dito() { rato janelas | grep -q "^ | camada 3 |"; }
+calado() { for i in $(seq 1 10); do dito || return 0; sleep 2; done; return 1; }
 esperou() { local n; n=$(imagens); echo "janelas de imagem: $n"; [ "$n" = 0 ] && anotado 1m "aviso do IsiX na tela: o exame espera"; }
 arrumadas() { local l; l="$(lugares)"; echo "$l"; [ "$(grep -c . <<< "$l")" = "$1" ] && [ "$(cobertas <<< "$l")" = 0 ]; }
 
@@ -24,7 +27,9 @@ for i in $(seq 1 15); do anotado 1m "chegada em silêncio" && break; sleep 2; do
 sleep 4
 screencapture -x "$SAIDA/12-aviso-do-isix.png" || echo "captura falhou"
 conferir "com um aviso do IsiX na tela, o exame que chega espera a resposta" esperou
+conferir "o NeuroLaudo diz que o exame espera, e o aviso dele fica na tela" dito
 for i in $(seq 1 5); do avisado || break; clicar_isix "OK"; sleep 2; done
 for i in $(seq 1 40); do [ "$(lugares | grep -c .)" -ge 6 ] && break; sleep 1; done; sleep 4
 screencapture -x "$SAIDA/12-aviso-respondido.png" || echo "captura falhou"
 conferir "depois do OK, o exame abre arrumado" arrumadas 6
+conferir "depois do OK, o aviso do NeuroLaudo some" calado

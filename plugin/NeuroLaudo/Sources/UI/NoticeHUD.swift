@@ -40,8 +40,8 @@ import AppKit
         panel.contentView = back
     }
 
-    /// Mostra embaixo, no meio da tela da janela `window`, por `seconds`.
-    func present(near window: NSWindow?, for seconds: TimeInterval) {
+    /// Mostra embaixo, no meio da tela da janela `window`, por `seconds`; `nil`: até `hide`.
+    func present(near window: NSWindow?, for seconds: TimeInterval?) {
         hiding?.cancel()
         stack.layoutSubtreeIfNeeded()
         // O NSStackView vertical não conta a margem direita na largura: soma as margens ao maior dos filhos.
@@ -53,6 +53,7 @@ import AppKit
         panel.setFrame(NSRect(x: (area.midX - size.width / 2).rounded(), y: area.minY + 56, width: size.width, height: size.height), display: true)
         panel.alphaValue = 1
         panel.orderFrontRegardless()
+        guard let seconds else { return }
         hiding = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }
@@ -117,7 +118,7 @@ import AppKit
         stack.setViews(rows, in: .leading)
         // Tempo de ler: uma frase curta some logo; um texto longo fica mais.
         let reading = 3 + Double(outcome.text.count) / 22
-        present(near: window, for: min(max(reading, isProblem ? 7 : 5), 16))
+        present(near: window, for: outcome.stays ? nil : min(max(reading, isProblem ? 7 : 5), 16))
     }
 }
 

@@ -18,7 +18,7 @@ se repete em todo exame, depois o que pode levar a erro.
 | Arrumar levava 9 s na RM de encéfalo de teste, por causa da animação das janelas | 3 s no mesmo exame |
 | O exame que chega devagar do PACS ficava com uma série só | Ele se arruma quando a transferência termina, sem mexer nas janelas se você já estiver lendo |
 | Um exame que chegava podia abrir por cima do que se lia | Só abre sozinho com a tela vazia |
-| Com um aviso do próprio IsiX na tela (ele diz quantos exames antigos apagou), o exame que chegava ficava com as séries uma sobre a outra | O exame espera você clicar em **OK** e então abre arrumado. Se o aviso está atrás de outro programa, o NeuroLaudo diz |
+| Com um aviso do próprio IsiX na tela (ele diz quantos exames antigos apagou), o exame que chegava ficava com as séries uma sobre a outra | O exame espera você clicar em **OK** e então abre arrumado. Até lá, o NeuroLaudo escreve embaixo na tela que o exame está esperando: o aviso do IsiX pode estar atrás do navegador |
 | Esperar cada exame vir do PACS | O próprio IsiX pode buscar os exames do dia e os anteriores antes de você precisar (guia, "Exames do dia já no Mac"). O NeuroLaudo passou a conviver com isso: o que chega fica na lista |
 
 ### Ler e comparar
@@ -91,7 +91,7 @@ se repete em todo exame, depois o que pode levar a erro.
 - **A roda do mouse** passa os cortes da imagem sob o ponteiro com o cursor no Laudite: dá para rolar ditando.
 - **Rede > Janela de consulta/recuperação automática…** traz os exames do dia e os anteriores sem você pedir.
 - **Hoje CT** e **Hoje MR**, na coluna da esquerda da lista, mostram só os exames do dia.
-- **Limpeza automática**: de fábrica ela nunca apaga um exame com medida, e o disco enche. O guia diz as duas opções a mudar ("Para o
+- **Limpeza automática**: de fábrica ela nunca apaga um exame com medida, e o disco enche. O guia diz as quatro opções a mudar ("Para o
   disco não encher").
 - Para quem usa as teclas, as imagens podem ficar 15 % mais altas: com um exame na tela, desmarque **Janela > Mostrar barra de
   ferramentas do viewer 2D** e marque **Janela > Ocultar títulos no mosaico**. Vale até fechar o IsiX; os exames seguintes abrem assim.
@@ -139,7 +139,7 @@ repositório.
 | **U**, encéfalo, coronal e sagital, RM | 1 paciente da GE com 6 exames em todas as combinações (90 pares) | não medido | coronal: 24 de 30 a até 5 mm do corte certo, no máximo 8; sagital: 54 de 60 a até 3 mm, e nos outros 6, sem resposta pela imagem, o aviso diz "aproximado". Com "no mesmo nível", no máximo 8 mm fora |
 | **U**, blocos finos (ouvidos, até 6 cm de altura) | 11 pares do mesmo paciente | 3 ficavam 13 a 23 mm fora, e o aviso dizia "no mesmo nível" | 10 a até 5 mm e 1 "aproximado"; "no mesmo nível" em 9, todos certos |
 | **U**, um bloco fino e a cabeça inteira | 172 blocos recortados de exames reais | 23 % a mais de 10 mm, até 11 cm | 3,5 % a mais de 10 mm; "no mesmo nível" em 145, dos quais 6 a mais de 8 mm |
-| **U**, coluna, RM | 7 pacientes com mais de um exame, em todas as combinações | na torácica, 15 de 29 comparações a mais de 12 mm, até 12 cm fora; no resto da coluna, 1 de 23 | de 78 comparações, "no mesmo nível" em 44, todas certas; nas outras, "aproximado" |
+| **U**, coluna, RM | 7 pacientes com mais de um exame, em todas as combinações | na torácica, 15 de 29 comparações a mais de 12 mm, até 12 cm fora; no resto da coluna, 1 de 23 | de 78 comparações, "no mesmo nível" em 45, todas certas (eram 44 até 01/01/2027: em um campo grande, o ruído do ar atrapalhava a conta); nas outras, "aproximado" |
 | **U**, coluna, TC (reformatada por mim de TC de tórax e abdome) | 17 pares do mesmo paciente | com um bloco de 10 cm, 5 em outra vértebra | altura certa nos 17; "no mesmo nível" em 10, "aproximado" em 7 |
 | Coluna: a série adquirida, e não o 3D nem a reformatação dele | 467 exames e 91 pares com o anterior | em 4 exames (3 cervicais ou torácicos e uma lombar), abria o 3D ou a reformatação no lugar do T2 adquirido; em 1 par, **U** punha a reformatação ao lado do T2 | corrigido |
 | **N R**, nome dos discos, com cliques simulados em qualquer ponto do disco | 868 colunas lombares, 766 torácicas e 27 cervicais, de TC, com as vértebras já marcadas por outros | lombar: nome trocado em 8 pacientes; torácica: em 9 | nenhum nome trocado |
@@ -175,8 +175,10 @@ Limites que ficaram:
 
 - Na torácica o aviso "aproximado" é comum: as vértebras se parecem. Conte pelo sagital.
 - O IsiX pede as imagens ao PACS sem compressão. Se vierem comprimidas mesmo assim, o NeuroLaudo lê as que estão em JPEG sem perda, a
-  forma mais comum (1.234 arquivos feitos por dois programas independentes, todos iguais ponto a ponto). Em JPEG 2000 ou JPEG-LS, não: o
-  nível sai sempre "aproximado" (em 40 pares reais, até 12 mm fora em 33, no máximo 23 mm).
+  forma mais comum (1.234 arquivos feitos por dois programas independentes, todos iguais ponto a ponto), e em JPEG 2000, com o leitor
+  do macOS. Ele reduz a imagem a 256 tons, o que basta: nos 78 pares de coluna, 44 certos em vez de 45, com até 0,1 mm de diferença, e
+  nenhum falso em 465 pares de pacientes diferentes (conferido também dentro do IsiX, com um exame de teste). Em JPEG-LS, não: o nível
+  sai sempre "aproximado" (em 40 pares reais, até 12 mm fora em 33, no máximo 23 mm).
 - Se os dois blocos finos foram feitos em alturas diferentes (um nas órbitas e outro nos ouvidos), o nível pode sair até 2 cm fora,
   quase sempre com o aviso "aproximado" (em 172 pares assim, 12 saíram como "no mesmo nível", e 5 deles estavam mais de 8 mm fora): role
   e use **Sincronizar**. Sela e mastoides usam a mesma conta, mas não achei pares públicos para medir.

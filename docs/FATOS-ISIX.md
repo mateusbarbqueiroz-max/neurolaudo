@@ -498,8 +498,10 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - `sliceLocation` no banco do kit é a coordenada do primeiro pixel no eixo dominante da normal (no axial, o z do canto), e 0 quando
   nenhum eixo domina: com blocos inclinados, não é a altura do corte.
 - `close()` do kit fecha uma janela de imagem sem perguntar nada; com o arranjo automático ligado, as que ficam se rearrumam.
-- O kit não lê pixels de série fechada: para isso o complemento lê o arquivo (`Core/PlacedSlice.swift`: sem compressão
-  ou em JPEG sem perda, `Core/LosslessJPEG.swift`).
+- O kit não lê pixels de série fechada: para isso o complemento lê o arquivo (`Core/PlacedSlice.swift`: sem compressão, em JPEG sem
+  perda, `Core/LosslessJPEG.swift`, ou em JPEG 2000, `Core/JPEG2000.swift`). Quem lê JPEG 2000 é o macOS (ImageIO), direto dos dados do
+  DICOM, sem o cabeçalho de arquivo JP2. Com 12, 13 ou 16 bits, com ou sem sinal, ele devolve 8 bits: os de cima, arredondados, do menor
+  valor possível para o maior (visto no macOS 26).
 - O IsiX guarda os arquivos como chegam (`ListenerCompressionSettings` 0) e, ao buscar, pede sem compressão
   (`preferredSyntaxForIncoming` 2, `AETransferSyntax` "+xi"); o PACS pode mandar comprimido mesmo assim.
 
@@ -521,13 +523,14 @@ Visto em um Mac limpo do GitHub, com exames sintéticos, menos o que diz "lido n
   interessantes** ficou. Os álbuns automáticos (**Hoje MR** e outros) são filtros: não recebem um exame arrastado.
 - Regra por tempo (**Excluir estudos nestas condições**): julga os exames de um paciente juntos, pela data mais recente. Conferido na
   tela, com **Não aberto durante o último: Duas semanas**: sairiam a TC medida, aberta 16 dias antes, e a RM nunca aberta, chegada
-  20 dias antes; ficariam o anterior de um paciente cujo exame atual foi aberto há três dias, o do álbum e o do dia. **A caixa
-  principal só fica marcada se uma condição já estiver**: sem nenhuma, o IsiX a desmarca sem avisar.
+  20 dias antes; ficariam o anterior de um paciente cujo exame atual foi aberto há três dias, o do álbum e o do dia. Quinze minutos
+  depois de aberto, o IsiX apagou os dois primeiros, e só eles, e avisou ("Estudos excluídos: 2"). **A caixa principal só fica
+  marcada se uma condição já estiver**: sem nenhuma, o IsiX a desmarca sem avisar.
 - Um aviso do IsiX trava a tela até o **OK**. A limpeza avisa o que apagou (no máximo uma vez por hora), que o limite está perto
   ou que não achou o que apagar, e emenda um aviso no outro. Com ele na tela, o comando de arrumar as janelas não faz nada: as
   séries que o complemento abria ficavam uma sobre a outra (500 x 500, 12 pontos para o lado), também depois do **OK**. O IsiX
   guarda para depois da resposta o exame pedido por link (`XMLRPCInterface+Opening.swift`), e o complemento passou a fazer o
-  mesmo (`AutoOpen.whenAnswered`).
+  mesmo (`AutoOpen.whenAnswered`), com um aviso dele que fica na tela até a resposta (`MeasureOutcome.stays`).
 
 ## Ferramentas de ângulo (29/12/2026, IsiX 6.2.2 em português)
 

@@ -24,6 +24,18 @@ final class SagittalMatchTests: XCTestCase {
         }
     }
 
+    /// Campo grande, com mais ar do que corpo: o ruído fraco do ar não pode servir de medida do brilho, nem contar como imagem.
+    func testFaintNoiseInTheAirDoesNotMatter() throws {
+        func score(noise: Float) throws -> Double {
+            let now = SpinePhantom(noise: noise).sagittal(sides: sides, center: (0, 0), size: 230, spacing: 1.8), shift = Vec3(x: 0, y: -12, z: 64)
+            let before = SpinePhantom(table: shift, gain: 2, noise: 2 * noise).sagittal(sides: sides, center: (shift.y + 20, shift.z + 18), size: 220, spacing: 1.9)
+            let found = try XCTUnwrap(find(now, before))
+            XCTAssertEqual(found.shift.z, shift.z, accuracy: 2)
+            return found.score
+        }
+        XCTAssertEqual(try score(noise: 5), try score(noise: 0), accuracy: 0.05)
+    }
+
     /// Na torácica as vértebras se repetem. Se nada diz qual é qual, vale o centro dos dois campos, e sem certeza.
     func testRepeatedVertebraeAreNotCertain() throws {
         let now = SpinePhantom.regular(-330).sagittal(sides: sides, center: (0, 0))
