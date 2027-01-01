@@ -104,6 +104,11 @@ jobs:
             echo "<dict><key>Activated</key><true/><key>AETitle</key><string>$1</string><key>Address</key><string>$2</string>" \
               "<key>Port</key><string>$3</string><key>Description</key><string>$4</string><key>QR</key><true/></dict>"
           }
+          # O servidor de exemplo com que o IsiX vem de fábrica não conta: falta cadastrar o do hospital.
+          defaults write $ISIX_ID SERVERS -array "$(servidor ISIX 127.0.0.1 4444 Exemplo)"
+          bash mac/conferir-pacs.sh | tee "$RUNNER_TEMP/so-exemplo.txt"
+          conferir "conferir-pacs.sh: só com o servidor de exemplo, diz que falta cadastrar" \
+            eval 'grep -q "Falta cadastrar o servidor" "$RUNNER_TEMP/so-exemplo.txt" && ! grep -q 4444 "$RUNNER_TEMP/so-exemplo.txt"'
           defaults write $osirix SERVERS -array "$(servidor PACSFALSO 127.0.0.1 11112 Hospital)" "$(servidor OUTRO 127.0.0.1 1 Clinica)"
           defaults write $osirix AETITLE -string NEURO1
           defaults write $osirix AEPORT -string 4096

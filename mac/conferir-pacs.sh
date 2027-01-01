@@ -34,6 +34,9 @@ exportar "$ISIX" isix
 
 item() { valor "$1" "SERVERS.$2.$3"; }
 endereco() { echo "$(item "$1" "$2" AETitle)|$(item "$1" "$2" Address)|$(item "$1" "$2" Port)"; }
+# O servidor de exemplo com que o IsiX vem de fábrica não é do hospital: fica fora do texto e da conta.
+exemplo() { [ "$(endereco "$1" "$2")" = "ISIX|127.0.0.1|4444" ]; }
+reais() { local i n=0; for ((i = 0; i < $(quantos "$1"); i++)); do exemplo "$1" "$i" || n=$((n + 1)); done; echo $n; }
 # igual I: o servidor do IsiX com o mesmo AE Title, endereço e porta do servidor I do OsiriX.
 igual() {
   local j
@@ -69,16 +72,18 @@ testar() {
 # Como o programa se apresenta ao PACS (AETITLE ou AEPORT); sem o valor nas preferências, vale o de fábrica.
 apresenta() { valor "$1" "$2" || { [ "$2" = AEPORT ] && echo 11112 || echo "(AE Title de fábrica)"; }; }
 listar() {
-  local i por marcas
+  local i por marcas n=0
   echo "  Este Mac se apresenta como $(apresenta "$1" AETITLE), porta $(apresenta "$1" AEPORT)."
-  [ "$(quantos "$1")" != 0 ] || echo "  Nenhum servidor cadastrado."
+  [ "$(reais "$1")" != 0 ] || echo "  Nenhum servidor cadastrado."
   for ((i = 0; i < $(quantos "$1"); i++)); do
+    exemplo "$1" "$i" && continue
+    n=$((n + 1))
     por="$(route -n get "$(item "$1" "$i" Address)" 2>/dev/null | awk '/interface:/{print $2}')"
     case "$por" in utun*|ppp*|ipsec*) por="pela VPN";; "") por="sem rota";; *) por="pela rede comum, $por";; esac
     marcas=""
     case "$(item "$1" "$i" Activated)" in false|0) marcas="$marcas; desligado na lista";; esac
     case "$(item "$1" "$i" TLSEnabled)" in true|1) marcas="$marcas; com criptografia (TLS)";; esac
-    echo "  $((i + 1)). $(item "$1" "$i" Description): AE Title $(item "$1" "$i" AETitle), $(item "$1" "$i" Address) porta $(item "$1" "$i" Port)$marcas"
+    echo "  $n. $(item "$1" "$i" Description): AE Title $(item "$1" "$i" AETitle), $(item "$1" "$i" Address) porta $(item "$1" "$i" Port)$marcas"
     echo "     $(testar "$(item "$1" "$i" Address)" "$(item "$1" "$i" Port)") ($por)"
   done
 }
@@ -93,9 +98,9 @@ conclusao() {
   local i j algum="" falta="" nome
   if [ -z "$OSIRIX" ]; then
     echo "  Não há lista de servidores do OsiriX neste Mac: conferi só o IsiX."
-    [ "$(quantos isix)" != 0 ] || { echo "  Falta cadastrar o servidor do hospital no IsiX (guia, Passo 2, à mão)."; return; }
+    [ "$(reais isix)" != 0 ] || { echo "  Falta cadastrar o servidor do hospital no IsiX (guia, Passo 2, à mão)."; return; }
     for ((i = 0; i < $(quantos isix); i++)); do
-      [ "$(testar "$(item isix "$i" Address)" "$(item isix "$i" Port)")" = responde ] && algum=1
+      ! exemplo isix "$i" && [ "$(testar "$(item isix "$i" Address)" "$(item isix "$i" Port)")" = responde ] && algum=1
     done
     if [ -n "$algum" ]; then permissao; else echo "  Nenhum servidor do IsiX responde agora. Ligue a VPN e rode de novo."; fi
     return

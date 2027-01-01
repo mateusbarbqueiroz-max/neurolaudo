@@ -90,6 +90,8 @@ se repete em todo exame, depois o que pode levar a erro.
 - **A roda do mouse** passa os cortes da imagem sob o ponteiro com o cursor no Laudite: dá para rolar ditando.
 - **Rede > Janela de consulta/recuperação automática…** traz os exames do dia e os anteriores sem você pedir.
 - **Hoje CT** e **Hoje MR**, na coluna da esquerda da lista, mostram só os exames do dia.
+- Para quem usa as teclas, as imagens podem ficar 15 % mais altas: com um exame na tela, desmarque **Janela > Mostrar barra de
+  ferramentas do viewer 2D** e marque **Janela > Ocultar títulos no mosaico**. Vale até fechar o IsiX; os exames seguintes abrem assim.
 
 ## Tempos medidos
 
@@ -102,6 +104,19 @@ lado, menos de 1 s para concluir. Em um Mac Intel virtual, uns quatro vezes mais
 | Angio-TC de 0,6 mm, 598 cortes, 2 séries | 2 a 2,5 s | 5,5 a 8 s |
 
 Um exame pequeno leva quase o mesmo tempo nesse Mac: o que demora é o IsiX montar cada janela, não ler as imagens.
+
+Em um servidor com chip da Apple (M1 virtual, 3 núcleos, 7 GB; 01/01/2027):
+
+| Exame | Primeira imagem | Todas as séries |
+| --- | --- | --- |
+| RM de encéfalo, 772 imagens de 512 x 512, 7 séries | 1 s | 5,5 s |
+| Angio-TC, 1833 imagens, 2 séries na tela | 1 s | 2 s |
+| RM de encéfalo pequena, 420 imagens, 7 séries | 0,8 s | 5 a 6 s |
+| Botão do PACS com o IsiX fechado, exame ainda no PACS (de teste) | 9 s | 6 s depois de acabar de chegar |
+| O mesmo, com o exame já no Mac | 5 s | 9 s |
+
+Depois da primeira imagem, o tempo é o do IsiX criando uma janela por série, uns 0,8 s cada. Procurei um ajuste que o encurtasse: com menos
+botões na barra de ferramentas, sem o do NeuroLaudo, com a barra dentro de cada janela ou escondida, o tempo foi o mesmo. Não há o que mudar.
 
 ## Conferência com exames reais (31/12/2026)
 
@@ -185,8 +200,8 @@ configurações. A comparação com dois monitores passou a fazer parte do teste
 
 ## O que só dá para conferir no seu Mac
 
-Os exames e o PACS do hospital, o próprio Laudite, os seus monitores (os do teste eram virtuais) e o tempo de um exame grande em Apple
-Silicon.
+Os exames e o PACS do hospital, o próprio Laudite, o OsiriX MD de verdade no mesmo Mac, os seus monitores (os do teste eram virtuais) e os
+tempos no seu Mac.
 
 ## Ligação com o PACS do hospital
 

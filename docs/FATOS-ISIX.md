@@ -154,6 +154,16 @@ DICOM Viewer", com os botões **Make IsiX the Default** e **Not Now** e as opç�
 **Always at startup** e **Don't ask again** (`Horos/Sources/LinkSchemeStartupCheck.swift`).
 Em Settings > Listener escolhe-se quais dos três esquemas o IsiX abre.
 
+Na 6.2.2, visto em um Mac limpo e em português (01/01/2027), com um programa de mentira no lugar do OsiriX MD:
+
+- **Ajustes… > Receptor DICOM > Abrir links com o IsiX…** abre uma lista com os três esquemas e o programa que abre cada um. Marcar
+  `osirix://` passa o botão do PACS ao IsiX na hora; desmarcar o devolve ao OsiriX MD, também quando o IsiX o tomou pelo aviso da abertura.
+- O IsiX devolve o esquema ao programa de quem o tomou (preferência `LinkSchemePreviousHandlers`). Se não sabe de quem foi, desmarcar não
+  muda nada (lido em `Horos/Sources/LinkSchemeRegistry.swift`); para isso há `mac/botao-pacs.sh osirix`.
+- A janela **Receptor DICOM** tem a altura da tela e abre mais abaixo: o fim dela, onde ficam os links, sai da tela até ser arrastada.
+- Com o IsiX fechado, o clique no botão do PACS o abre, busca o exame e o mostra.
+- O IsiX vem com um servidor de exemplo em Locais (AE Title ISIX, 127.0.0.1, porta 4444); `mac/conferir-pacs.sh` o deixa de fora.
+
 ## Porta de comandos (XML-RPC)
 
 Desde a 6.0.7 (20/11/2026), links e porta de comandos são coisas separadas, cada
@@ -425,7 +435,9 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - A roda do mouse passa os cortes da imagem sob o ponteiro com o teclado em outro programa (visto com o TextEdit na frente).
 - O tempo de abrir é quase todo o de montar uma barra de ferramentas por janela, não o de ler as imagens: no Mac Intel virtual,
   a RM de 772 imagens de 512 x 512 levou o mesmo que a de 128 x 128. Memória do IsiX: 425 MB vazio, 1,2 GB com essa RM, 1,7 GB
-  com uma angio-TC de 598 cortes e a anterior.
+  com uma angio-TC de 598 cortes e a anterior. Medido em 01/01/2027 no M1 virtual: 0,8 s por janela, e mais da metade é o painel da barra
+  (`ToolbarPanelController`) que cada janela cria. Nada do que se pode ajustar muda isso: 4, 9, 14 ou 17 botões, sem o do NeuroLaudo,
+  barra dentro da janela (`USEALWAYSTOOLBARPANEL2 NO`) ou escondida dão 6 a 6,5 s para 7 janelas.
 - Com outro programa na frente, as janelas que o complemento abre ficam atrás dele, e o teclado continua com ele. A faixa de
   miniaturas só aparece quando o IsiX vem para a frente. O menu principal do IsiX 6.2.2 não usa ⌃⌥ com nenhuma tecla.
 - Na primeira abertura o IsiX pergunta se deve procurar atualizações, e a pergunta desliga todos os menus até ser respondida. Nos

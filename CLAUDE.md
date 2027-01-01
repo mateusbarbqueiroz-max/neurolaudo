@@ -124,6 +124,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
 - Compilar o complemento: só em macOS, `plugin/script/build.sh --configuration Release`.
 - Acionar testes no GitHub: `gh workflow run ARQUIVO.yml --ref main [-f chave=valor]` (sem `--ref` falha).
   `mesa.yml`: abre a mesa de leitura (até 170 min; termina após 25 min sem passo; não empurrar o complemento para `main` durante).
+  Com `-f limpo=sim`, um Mac sem IsiX nem NeuroLaudo, para ensaiar o guia: `guia` lista os comandos dele e `no_terminal N` roda um no
+  Terminal de verdade. Para ver onde o IsiX gasta o tempo: `sudo sample` (sem `sudo` o macOS recusa).
   `isix.yml`: complemento dentro do IsiX (cada `conferir` vira uma linha de `conferencias.txt`, e o último passo falha se
   alguma não passou; roda sozinho toda segunda, com o IsiX mais novo; ver a
   última rodada antes de mexer no complemento); `-f etapa=hematoma`, `coluna` ou `monitores` roda só essa parte. `volumetria.yml -f onde=linux|miniatura|ambos|diagnostico|repeticao`:

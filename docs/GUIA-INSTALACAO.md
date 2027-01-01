@@ -6,16 +6,17 @@ O que eu conferi no código-fonte do IsiX: ele se registra para os links
 `osirix://` e aceita todos os comandos de link do OsiriX, inclusive o de baixar
 exames (`DownloadURL`).
 
-O que conferi em um Mac de verdade (servidor do GitHub, macOS 27, IsiX 6.0.6):
-o IsiX abre, o instalador do complemento funciona, o IsiX carrega o
-complemento, e os comandos de Terminal do Passo 4 rodam sem erro. Com um **PACS
+O que conferi em Macs de verdade (servidores do GitHub, com macOS 26 e 27, um deles com chip da Apple, IsiX 6.2.2): refiz
+este guia do começo em um Mac limpo, com os comandos exatamente como estão escritos. O IsiX abre em português, o complemento
+se instala e carrega, os servidores do OsiriX passam para o IsiX, e o botão do PACS vai para o IsiX e volta. No lugar do
+OsiriX MD havia um programa de mentira com o nome e os links dele. Com um **PACS
 de teste** no lugar do PACS do hospital e um link no mesmo formato do seu (com
 `ServerName` maiúsculo e valores entre aspas), o IsiX buscou o exame do fantoma,
-abriu-o sozinho e, no segundo clique, não buscou de novo. A tela que apareceu
+abriu-o sozinho, já arrumado, e, no segundo clique, não buscou de novo. A tela que apareceu
 está em `docs/botao-pacs-simulado.png`.
 
-O que **não** conferi: o seu PACS, a rede do hospital e o OsiriX MD disputando
-o botão no mesmo Mac. Esse teste é o seu.
+O que **não** conferi: o seu PACS, a rede do hospital e o OsiriX MD de verdade
+no mesmo Mac. Esse teste é o seu.
 
 ## Passo 1 — Instalar o IsiX
 
@@ -30,7 +31,8 @@ o botão no mesmo Mac. Esse teste é o seu.
    - abrir um programa baixado da internet: confirme;
    - **Escolha onde armazenar seu banco de dados**: **Usar documentos** (**Sair** fecha o IsiX);
    - **Gostaria de ativar a verificação automática de atualizações?**: responda;
-   - acesso à rede local (pergunta do macOS): permita, senão o IsiX não alcança um PACS na mesma rede do Mac;
+   - acesso à rede local (pergunta do macOS, que pode vir só na segunda vez que o IsiX abre): permita, senão o IsiX não
+     alcança um PACS na mesma rede do Mac;
    - trazer os exames do OsiriX ou do Horos, se houver um deles neste Mac: responda que não. Dá para importar depois, e o
      IsiX não abre nem altera o banco do outro programa.
 
@@ -85,7 +87,10 @@ Para conferir um servidor, escolha-o em **Ajustes… > Locais** e clique em **Ve
 
 ## Passo 3 — Ligar os links
 
-1. No IsiX, em **Ajustes… > Receptor DICOM**, quase no fim da tela, marque **Abrir os links
+Os itens abaixo ficam no fim da tela **Receptor DICOM**. Se ela passar da borda de baixo do monitor, arraste-a para cima pela
+barra de título.
+
+1. No IsiX, em **Ajustes… > Receptor DICOM**, marque **Abrir os links
    [ isix:// , horos:// , osirix:// ]**. Vale na hora.
 2. Deixe desmarcado **Ativar o servidor HTTP XML-RPC na porta**: é uma porta
    de comandos para outros computadores, e o botão do PACS não precisa dela.
@@ -98,35 +103,27 @@ pergunta **Devo ativá-lo agora?**. Clique em **Ativar** (Enter responde **Não*
 
 ## Passo 4 — Passar o botão do PACS para o IsiX
 
-Com o OsiriX MD instalado, os dois disputam o botão. Feche e abra o IsiX: com os
-links ligados (Passo 3), ele percebe que o OsiriX MD abre os links `osirix://` e
-mostra o aviso **Outro aplicativo abre os links do IsiX DICOM Viewer**:
+Com o OsiriX MD instalado, os dois disputam o botão. Quem decide é uma lista do próprio IsiX:
 
-- **Tornar o IsiX o padrão**: o botão do PACS passa a abrir o IsiX. É o que
-  queremos para o teste.
-- **Agora Não**: deixa como está.
-- **Sempre ao iniciar**: o IsiX toma os links de volta toda vez que abrir.
-- **Não perguntar novamente**: não pergunta mais.
+1. Em **Ajustes… > Receptor DICOM**, clique em **Abrir links com o IsiX…**, à direita de **Mensagens XML-RPC e esquema de
+   URL**. A lista mostra cada tipo de link e o programa que o abre hoje. O do botão do PACS é o `osirix://`.
+2. **Marcado**, o botão do PACS abre o IsiX. **Desmarcado**, ele volta para o OsiriX MD. Vale na hora, sem reiniciar nada.
+3. Clique em **Concluído**.
 
-Para conferir quem está com o botão, abra o **Terminal** (⌘ + espaço, digite
-`Terminal`, Enter), cole o comando abaixo e aperte Enter:
+O OsiriX MD pode tomar os links de volta quando abre. O menu **Ao iniciar, se outro aplicativo abrir esses links**, na
+mesma lista, diz o que o IsiX faz nesse caso:
 
-```bash
-osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString("osirix://teste")).path.js'
-```
+- **Perguntar** (o de fábrica): ao abrir, o IsiX mostra o aviso **Outro aplicativo abre os links do IsiX DICOM Viewer**, com
+  **Tornar o IsiX o padrão** e **Agora Não**;
+- **Tornar o IsiX o padrão sem perguntar**;
+- **Não fazer nada**.
 
-A resposta é o caminho de um programa; deve terminar em
-`IsiX DICOM Viewer.app`.
-
-Para **devolver** o botão ao OsiriX MD, cole no Terminal:
+O IsiX só devolve o link ao programa de quem o tomou. Se desmarcar não adiantar (por exemplo, porque o OsiriX MD foi
+instalado depois do IsiX), cole no **Terminal** (⌘ + espaço, digite `Terminal`, Enter) e aperte Enter:
 
 ```bash
-OSIRIX_ID="$(osascript -e 'id of app "OsiriX MD"')" && osascript -l JavaScript -e 'function run(a) { ObjC.import("CoreServices"); ObjC.bindFunction("LSSetDefaultHandlerForURLScheme", ["int", ["id", "id"]]); return String($.LSSetDefaultHandlerForURLScheme($("osirix"), $(a[0]))); }' "$OSIRIX_ID"
+bash <(curl -fsSL https://raw.githubusercontent.com/mateusbarbqueiroz-max/neurolaudo/main/mac/botao-pacs.sh) osirix
 ```
-
-Se tiver marcado **Sempre ao iniciar**, desmarque antes, em **Ajustes… >
-Receptor DICOM** do IsiX (lá também se escolhe quais links o IsiX abre), senão o IsiX
-toma o botão de volta na próxima vez que abrir.
 
 ## Passo 5 — Antes de testar
 
