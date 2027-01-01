@@ -44,6 +44,8 @@ struct DicomHeader: Equatable, Sendable {
     var echoTimeMS: Double?
     /// Eco-planar (0018,0020 com EP): difusão, perfusão, funcional.
     var isEchoPlanar = false
+    /// Aquisição 3D (0018,0023), ou a reformatação de uma.
+    var isVolumetric = false
     var inversionTimeMS: Double?
     var magneticFieldT: Double?
     /// O filtro de reconstrução da tomografia; se houver dois, o primeiro.
@@ -125,6 +127,7 @@ extension DicomHeader {
         case 0x0018_0010: contrastAgent = first
         case 0x0018_0015: bodyPart = first
         case 0x0018_0020: isEchoPlanar = parts.contains("EP")
+        case 0x0018_0023: isVolumetric = first == "3D"
         case 0x0018_0050: sliceThicknessMM = number
         case 0x0018_0080: repetitionTimeMS = number
         case 0x0018_0081: echoTimeMS = number

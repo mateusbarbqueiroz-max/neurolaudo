@@ -59,9 +59,12 @@ extension NeuroProtocols {
                                                 min(s.imageCount, 10_000), -(s.seriesNumber ?? 0)]
     }
 
-    /// Corte grosso, de leitura. Sem a espessura no cabeçalho, julga pelo número de imagens.
-    private static func isThick(_ s: SeriesInfo) -> Bool {
-        s.header?.sliceThicknessMM.map { $0 >= (s.modality.uppercased() == "MR" ? 2 : 2.5) } ?? (s.imageCount <= 80)
+    /// Corte grosso, de leitura. Sem a espessura no cabeçalho, julga pelo número de imagens. A sequência 3D serve para reconstruir, mesmo
+    /// gravada em cortes de 2 mm.
+    static func isThick(_ s: SeriesInfo) -> Bool {
+        let isMR = s.modality.uppercased() == "MR"
+        if isMR, s.header?.isVolumetric == true { return false }
+        return s.header?.sliceThicknessMM.map { $0 >= (isMR ? 2 : 2.5) } ?? (s.imageCount <= 80)
     }
 
     /// A mesma sequência feita de novo, inteira: em geral porque a primeira saiu mexida. O T1 não entra: o segundo pode ser o de depois do
@@ -128,11 +131,16 @@ extension NeuroProtocols {
             let slots = proto.slots.filter { $0.plane == plane }
             var kinds: [SequenceKind] = []
             for kind in slots.flatMap(\.kinds) where !kinds.contains(kind) { kinds.append(kind) }
-            return kinds.flatMap { kind in
-                series.filter { $0.plane == plane && $0.coverage != nil && $0.imageCount > 1 && SeriesClassifier.classify($0) == kind
-                        && !SeriesClassifier.isCounting($0.description) }
-                    .sorted { ($0.coverage!.length, -($0.seriesNumber ?? 0)) > ($1.coverage!.length, -($1.seriesNumber ?? 0)) }
-                    .map { ($0, slots[0].kinds.contains(kind)) }
+            return kinds.flatMap { kind -> [(series: SeriesInfo, isMain: Bool)] in
+                let same = series.filter { $0.plane == plane && $0.coverage != nil && $0.imageCount > 1 && SeriesClassifier.classify($0) == kind
+                    && !SeriesClassifier.isCounting($0.description) }
+                let longest = same.map { $0.coverage!.length }.max() ?? 0
+                // O trecho é o da série em que se lê, e não o da 3D, ou da reformatação dela, que cobre um tanto mais. Um bloco curto não conta.
+                func order(_ s: SeriesInfo) -> (Int, Double, Int) {
+                    let length = s.coverage!.length, isRead = slots[0].prefersThick && isThick(s) && length >= 0.5 * longest
+                    return (isRead ? 1 : 0, length, -(s.seriesNumber ?? 0))
+                }
+                return same.sorted { order($0) > order($1) }.map { ($0, slots[0].kinds.contains(kind)) }
             }
         }
         var found: [(stretch: Stretch, series: SeriesInfo)] = []

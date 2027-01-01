@@ -5,9 +5,10 @@ import XCTest
 /// exames públicos e anônimos do acervo Imaging Data Commons.
 final class ExamPartsTests: XCTestCase {
     private func s(_ uid: String, _ name: String, _ plane: ImagePlane? = nil, _ coverage: ClosedRange<Double>? = nil, images: Int = 25, number: Int? = nil,
-                   mm: Double = 4, modality: String = "MR", frame: String = "1.2.3") -> SeriesInfo {
+                   mm: Double = 4, modality: String = "MR", frame: String = "1.2.3", is3D: Bool = false) -> SeriesInfo {
         var header = DicomHeader()
         header.sliceThicknessMM = mm
+        header.isVolumetric = is3D
         header.frameOfReference = frame
         switch plane {
         case .axial: header.orientation = [1, 0, 0, 0, 1, 0]
@@ -42,6 +43,45 @@ final class ExamPartsTests: XCTestCase {
         XCTAssertEqual(open(series)["T2 sagital"], "t2")
         XCTAssertEqual(open(series)["T2 axial"], "ax")
         XCTAssertEqual(open([series[0], series[2]])["T2 sagital"], "cube")
+    }
+
+    /// Cervical de verdade, da GE: o CUBE sagital de 2 mm e a reformatação axial dele, que cobre mais coluna do que o axial adquirido.
+    func testAcquiredSeriesBeforeTheReformatThatCoversMore() {
+        func recon(_ uid: String, _ name: String) -> SeriesInfo {
+            var one = s(uid, name, .axial, -190...30, images: 221, number: 350, mm: 1, is3D: true)
+            one.header?.imageType = ["DERIVED", "SECONDARY", "REFORMATTED", "AVERAGE"]
+            one.header?.repetitionTimeMS = 2000
+            one.header?.echoTimeMS = 120
+            return one
+        }
+        let sagittals = [s("cube", "T2 Sag Cube 3D  reform ax& obl", .sagittal, -196.6...37.7, images: 96, number: 3, mm: 2, is3D: true),
+                         s("sag", "T2 Sag", .sagittal, -196.5...29.1, images: 17, number: 4, mm: 3), s("t1", "T1 Sag", .sagittal, -196.5...29.1, images: 17, number: 5, mm: 3)]
+        let axial = [s("ax", "AX T2", .axial, -166.6 ... -36.7, images: 43, number: 7, mm: 3), s("ax1", "Ax T1 Pre", .axial, -166.6 ... -36.7, images: 43, number: 8, mm: 3)]
+        XCTAssertEqual(SeriesClassifier.classify(recon("recon", "AX RECON")), .t2)
+        let opened = open(sagittals + axial + [recon("recon", "AX RECON")])
+        XCTAssertEqual(opened["T2 sagital"], "sag")
+        XCTAssertEqual(opened["T2 axial"], "ax")
+        XCTAssertEqual(opened["T1 axial"], "ax1")
+        XCTAssertEqual(parts(sagittals + axial + [recon("recon", "AX RECON")]).count, 1)
+        // Um bloco curto, de um disco só, não faz as vezes da coluna inteira.
+        let short = [s("bloco", "AX T2", .axial, -60 ... -45, images: 5, number: 7, mm: 3)]
+        XCTAssertEqual(open(sagittals + short + [recon("recon", "AX RECON")])["T2 axial"], "recon")
+        XCTAssertEqual(open([sagittals[0], recon("recon", "AX RECON")]), ["T2 sagital": "cube", "T2 axial": "recon"], "sem outra, ela serve")
+    }
+
+    /// Entre aparelhos diferentes os nomes não batem: ao lado do corte de 5 mm vem um de leitura, e não a fina, que tem dez vezes mais imagens.
+    func testThePriorSeriesHasTheSameKindOfSlice() {
+        let now = s("hoje", "CRANIO S/C", .axial, images: 32, mm: 5, modality: "CT")
+        let prior = [s("fina", "Head 0.625", .axial, images: 260, number: 2, mm: 0.625, modality: "CT"), s("grossa", "Head 4.0", .axial, images: 38, number: 3, mm: 4, modality: "CT")]
+        XCTAssertEqual(PriorStudies.counterpart(of: now, in: prior)?.uid, "grossa")
+        XCTAssertEqual(PriorStudies.counterpart(of: s("hoje", "CRANIO FINA", .axial, images: 300, mm: 0.5, modality: "CT"), in: prior)?.uid, "fina")
+        XCTAssertEqual(PriorStudies.counterpart(of: now, in: [prior[0]])?.uid, "fina", "sem outra, ela serve")
+        // Na coluna, a reformatação cobre um pouco mais do trecho do que a adquirida, e perde mesmo assim.
+        let spine = [s("recon", "AX T2 CUBE RECON", .axial, -130...0, images: 200, number: 250, mm: 1, is3D: true), s("ax", "AX T2 FSE", .axial, -110...0, images: 33, number: 6, mm: 3)]
+        let today = s("hoje", "T2_TSE_TRA", .axial, -130...0, images: 40, mm: 3)
+        XCTAssertEqual(PriorStudies.counterpart(of: today, in: spine, covering: -130...0)?.uid, "ax")
+        XCTAssertEqual(PriorStudies.counterpart(of: today, in: [spine[0], s("ax", "AX T2 FSE", .axial, -250 ... -125, images: 33, mm: 3)], covering: -130...0)?.uid, "recon",
+                       "de outra altura, não serve")
     }
 
     func testPlainT1BeforeTheFatSuppressedOne() {
