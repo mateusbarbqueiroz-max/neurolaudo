@@ -185,7 +185,7 @@ import AppKit
         super.init(window: panel)
         buildContent(in: panel)
         update()
-        panel.settle(name: "NeuroLaudoASPECTS")
+        panel.settle(name: "ASPECTS")
         panel.onKey = { [weak self] letter, code in self?.key(letter, code) ?? false }
     }
 

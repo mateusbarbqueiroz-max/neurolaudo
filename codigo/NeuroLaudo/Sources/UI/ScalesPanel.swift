@@ -65,7 +65,7 @@ import AppKit
         stack.spacing = 12
         stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 14, right: 16)
         panel.contentView = stack
-        panel.settle(name: "NeuroLaudoEscalas")
+        panel.settle(name: "Escalas")
         panel.delegate = self
         panel.onKey = { [weak self] letter, code in self?.key(letter, code) ?? false }
     }

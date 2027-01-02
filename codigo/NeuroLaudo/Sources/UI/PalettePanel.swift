@@ -39,6 +39,7 @@ import AppKit
     /// A última posição em que as imagens foram arrumadas ao lado dele.
     private var side: CGFloat?
     private var moving: Task<Void, Never>?
+    private var keeper: PanelKeeper?
 
     override init() {
         panel = NSPanel(contentRect: NSRect(x: 40, y: 200, width: Self.width, height: 500),
@@ -57,10 +58,7 @@ import AppKit
         stack.spacing = 7
         stack.edgeInsets = NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
         panel.contentView = stack
-        if let area = AppKitDesk.noticeScreen?.visibleFrame {
-            panel.setFrameTopLeftPoint(NSPoint(x: area.maxX - Self.width - 16, y: area.maxY - 60))
-        }
-        panel.setFrameAutosaveName("NeuroLaudoPainel")
+        keeper = PanelKeeper(panel, name: "Painel") { area, size in NSPoint(x: area.maxX - size.width - 16, y: area.maxY - 60) }
         NotificationCenter.default.addObserver(self, selector: #selector(windowChanged(_:)), name: NSWindow.didBecomeMainNotification, object: nil)
     }
 
@@ -83,6 +81,7 @@ import AppKit
     func show(_ state: PanelState, actions: PanelActions) {
         self.actions = actions
         update(state)
+        keeper?.place()
         side = panel.frame.minX
         panel.orderFrontRegardless()
     }
