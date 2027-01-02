@@ -33,6 +33,7 @@ import CoreData
     /// As que `uncover` mantém embaixo do laudo.
     private var lowered: [ReportScreen.Place] = []
     /// O clique que traz o IsiX para a frente chega antes do aviso do macOS.
+    private(set) var seriesClickedAt: Date?
     private weak var clickedWindow: NSWindow?
     private var clickedAt = 0.0
     /// Quando `returnToPreviousApp` devolveu a vez ao laudo.
@@ -72,6 +73,7 @@ import CoreData
         NotificationCenter.default.addObserver(self, selector: #selector(wentBack(_:)), name: NSApplication.didResignActiveNotification, object: nil)
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             if let self, let window = event.window, window.level == .normal {
+                if event.type == .leftMouseDown, Self.isOnSeriesOfList(event, window) { self.seriesClickedAt = Date() }
                 if self.report == nil {
                     self.clickedWindow = window
                     self.clickedAt = ProcessInfo.processInfo.systemUptime
@@ -81,6 +83,22 @@ import CoreData
             }
             return event
         }
+    }
+
+    /// O clique foi na miniatura de uma série, na lista de exames, ou na linha dela em um exame aberto na lista?
+    private static func isOnSeriesOfList(_ event: NSEvent, _ window: NSWindow) -> Bool {
+        guard window === (browser as? NSWindowController)?.window, let content = window.contentView else { return false }
+        let spot = event.locationInWindow
+        var view = content.hitTest(content.superview?.convert(spot, from: nil) ?? spot)
+        while let here = view {
+            if String(describing: type(of: here)).contains("BrowserMatrix") { return true }
+            if let list = here as? NSOutlineView {
+                let row = list.row(at: list.convert(spot, from: nil))
+                return row >= 0 && list.level(forRow: row) > 0
+            }
+            view = here.superview
+        }
+        return false
     }
 
     /// A cada aviso do macOS, e são pelo menos dois, o IsiX pede todas as janelas dele: só no primeiro elas ainda estão no lugar.
@@ -433,16 +451,7 @@ import CoreData
     private func keepTurn() {
         guard !NSApp.isActive, let leading, leading.isVisible,
               let front = NSApp.orderedWindows.first(where: { $0.isVisible && Self.place(of: $0) != nil }), front !== leading else { return }
-        PluginLog.note("PROVA vez devolvida a \(leading.title), estava com \(front.title)")
         leading.makeKeyAndOrderFront(nil)
-        PluginLog.note("PROVA depois de devolver: \(provaOrdem)")
-    }
-
-    private var provaOrdem: String {
-        let mine = Set(shown.map(\.window.windowNumber)), names = Dictionary(uniqueKeysWithValues: shown.map { ($0.window.windowNumber, String($0.window.title.suffix(4))) })
-        let app = shown.map { names[$0.window.windowNumber] ?? "?" }.joined(separator: " ")
-        let server = Self.windowsOnScreen.filter { mine.contains($0.number) }.map { names[$0.number] ?? "?" }.joined(separator: " ")
-        return "AppKit: \(app) | tela: \(server) | chave: \(NSApp.keyWindow?.title.suffix(4) ?? "nenhuma")"
     }
 
     /// As janelas por cima da lista de exames, arrumadas pelo IsiX, com a da série `focus` ativa.
@@ -454,19 +463,8 @@ import CoreData
         for item in windows.reversed() { item.window.orderFront(nil) }
         first.window.makeKeyAndOrderFront(nil)
         hold(first.window, among: windows)
-        PluginLog.note("PROVA arranjo: escolhida \(first.window.title); pedida \(focus == nil ? "nenhuma" : "sim"); ativo \(NSApp.isActive); \(provaOrdem)")
         if !order.isEmpty { Self.line(up: windows, by: order, on: first.window.screen) }
         send("tileWindows:")
-        PluginLog.note("PROVA depois do lado a lado: \(provaOrdem)")
-        Task { @MainActor [weak self] in
-            var last = ""
-            for step in 0..<60 {
-                try? await Task.sleep(nanoseconds: 200_000_000)
-                guard let self else { return }
-                let now = "ativo \(NSApp.isActive); \(self.provaOrdem)"
-                if now != last { PluginLog.note("PROVA \(step): \(now)"); last = now }
-            }
-        }
     }
 
     // MARK: janela ativa com dois monitores

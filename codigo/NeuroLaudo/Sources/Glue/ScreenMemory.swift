@@ -30,6 +30,8 @@ struct ScreenMemory: Sendable {
         var replaced: Set<String>
         /// Ele mesmo tinha acabado de sair: foi pedido de novo.
         var isRepeat: Bool
+        /// Como ele estava ao sair da tela da última vez.
+        var last: Gone?
     }
 
     /// Exames que saíram da tela neste intervalo saíram juntos.
@@ -77,7 +79,8 @@ struct ScreenMemory: Sendable {
             let recent = gone.filter { $0.study != place.study && time.timeIntervalSince($0.at) <= Self.replacedSeconds }
             entries[place.study] = Entry(
                 replaced: Set(recent.map(\.study)).subtracting(concluded),
-                isRepeat: closed.contains { $0.shown.place.study == place.study && time.timeIntervalSince($0.at) <= Self.replacedSeconds })
+                isRepeat: closed.contains { $0.shown.place.study == place.study && time.timeIntervalSince($0.at) <= Self.replacedSeconds },
+                last: gone.last { $0.study == place.study })
             gone.removeAll { $0.study == place.study }
             concluded.remove(place.study)
         }
@@ -155,6 +158,9 @@ struct ScreenMemory: Sendable {
 
     /// Os exames que se liam e saíram da tela para `study` entrar.
     func replaced(by study: String) -> Set<String> { entries[study]?.replaced ?? [] }
+
+    /// Como um exame que está na tela de novo estava ao sair dela.
+    func lastVisit(of study: String) -> Gone? { entries[study]?.last }
 
     /// O exame acabara de sair da tela quando foi aberto.
     func isRepeat(_ study: String) -> Bool { entries[study]?.isRepeat ?? false }

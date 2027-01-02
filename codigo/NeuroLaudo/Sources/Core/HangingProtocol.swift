@@ -319,21 +319,32 @@ enum PriorStudies {
         return [.dfStar: "\(name) do dia \(Fmt.date(date)).", .sabin: "Exame comparativo: \(name) de \(Fmt.date(date))."]
     }
 
+    /// O que mais se parece com uma sequência que o exame anterior não tem, na ordem de preferência.
+    private static let closest: [SequenceKind: [SequenceKind]] = [
+        .t1Contrast: [.t1], .t1: [.t1Contrast], .dynamic: [.t1Contrast], .swi: [.t2Star], .t2Star: [.swi], .adc: [.dwi], .flair: [.t2],
+        .t2: [.flair, .stir], .stir: [.t2], .cisternography: [.t2], .ctContrast: [.ctBrain], .ctBrain: [.ctContrast], .ctBone: [.ctBrain],
+    ]
+
     /// As séries do exame anterior que podem corresponder à atual: do mesmo nome ou do mesmo tipo.
-    static func candidates(for current: SeriesInfo, in prior: [SeriesInfo]) -> [SeriesInfo] {
+    /// `isClosest`: sem nenhuma dessas, as do tipo mais parecido, só no mesmo plano.
+    static func candidates(for current: SeriesInfo, in prior: [SeriesInfo], isClosest: Bool = false) -> [SeriesInfo] {
         let kind = SeriesClassifier.classify(current), name = SeriesClassifier.normalize(current.description)
-        return prior.filter { s in
-            guard s.modality.uppercased() == current.modality.uppercased(), s.imageCount > 0 else { return false }
-            return SeriesClassifier.normalize(s.description) == name
-                || (kind != .other && kind != .localizer && SeriesClassifier.classify(s) == kind)
+        let images = prior.filter { $0.modality.uppercased() == current.modality.uppercased() && $0.imageCount > 0 }
+        guard isClosest else {
+            return images.filter {
+                SeriesClassifier.normalize($0.description) == name || (kind != .other && kind != .localizer && SeriesClassifier.classify($0) == kind)
+            }
         }
+        let sides = images.filter { $0.plane != nil && $0.plane == current.plane }
+        return (closest[kind] ?? []).map { near in sides.filter { SeriesClassifier.classify($0) == near } }.first { !$0.isEmpty } ?? []
     }
 
     /// A série do exame anterior que corresponde à série atual: mesmo plano e mesmo tipo e, de
     /// preferência, mesmo nome ou, com outro nome, cortes de leitura ao lado de cortes de leitura, e finos ao lado de finos.
     /// `stretch`: a faixa do corpo procurada, nas coordenadas do anterior; em uma coluna feita em blocos, vem o bloco que a
     /// cobre, seja qual for o nome dele.
-    static func counterpart(of current: SeriesInfo, in prior: [SeriesInfo], covering stretch: ClosedRange<Double>? = nil) -> SeriesInfo? {
+    static func counterpart(of current: SeriesInfo, in prior: [SeriesInfo], covering stretch: ClosedRange<Double>? = nil,
+                            isClosest: Bool = false) -> SeriesInfo? {
         let name = SeriesClassifier.normalize(current.description), plane = current.plane, isThick = NeuroProtocols.isThick(current)
         func rank(_ s: SeriesInfo) -> [Int] {
             // Plano certo > plano desconhecido > outro plano.
@@ -346,6 +357,6 @@ enum PriorStudies {
             let half = min(own.upperBound - own.lowerBound, stretch.upperBound - stretch.lowerBound) / 2
             return [planeScore, shared >= half - 8 ? 1 : 0, sameName, sameSlice, Int((shared / 10).rounded()), images]
         }
-        return candidates(for: current, in: prior).max { rank($0).lexicographicallyPrecedes(rank($1)) }
+        return candidates(for: current, in: prior, isClosest: isClosest).max { rank($0).lexicographicallyPrecedes(rank($1)) }
     }
 }

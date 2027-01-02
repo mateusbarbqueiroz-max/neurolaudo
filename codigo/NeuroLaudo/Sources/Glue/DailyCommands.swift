@@ -607,8 +607,11 @@ extension NeuroLaudoPlugin {
     private func putSideBySide(_ front: IsiXViewer, _ sides: (current: StudyInfo, prior: StudyInfo), _ window: NSWindow?, isAsked: Bool) throws {
         guard let context, let autoOpen, let place = place(of: front) else { return }
         let database = try context.database(), onScreen = studiesOnScreen(), left = memory.gone(sides.current.uid)
+        // Com um dos exames ainda chegando do PACS, a série que falta pode estar por vir.
+        let others = [sides.current.uid, sides.prior.uid].contains(where: autoOpen.isArriving) ? nil
+            : (try? ProtocolCommands.order(of: place.study, database: database, store: settingsInUse)) ?? []
         let plan = sides.current.uid == place.study
-            ? try CompareCommand.plan(for: place, at: CompareCommand.height(shownIn: front), inPrior: sides.prior.uid, database: database)
+            ? try CompareCommand.plan(for: place, at: CompareCommand.height(shownIn: front), inPrior: sides.prior.uid, orElse: others, database: database)
             : try CompareCommand.plan(prior: place, at: CompareCommand.height(shownIn: front), inCurrent: sides.current.uid, reading: left?.focus, isAsked: isAsked,
                                       isArriving: autoOpen.isArriving(sides.prior.uid), database: database)
         // O exame que se lia e que saiu da tela para o antigo entrar: volta agora em uma janela e, depois do par, inteiro.
@@ -832,7 +835,8 @@ extension NeuroLaudoPlugin {
             let database = try context.database()
             guard id == pair.viewer else { return level(try CompareCommand.plan(for: pair.current, with: pair.prior, database: database), nil) }
             let height = (try? context.viewer(withID: pair.viewer)).flatMap(CompareCommand.height)
-            try show(try CompareCommand.plan(for: pair.current, at: height, inPrior: pair.prior.study, database: database))
+            let isArriving = [pair.current.study, pair.prior.study].contains { autoOpen?.isArriving($0) == true }
+            try show(try CompareCommand.plan(for: pair.current, at: height, inPrior: pair.prior.study, orElse: isArriving ? nil : [], database: database))
         } catch {
             presenter?.show(.problem("Exame anterior", Self.describe(error) + " À direita continua a série de antes."), in: nil)
         }

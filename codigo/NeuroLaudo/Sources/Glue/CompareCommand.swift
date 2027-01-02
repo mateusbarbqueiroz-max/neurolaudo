@@ -11,6 +11,10 @@ import IsiXPluginKit
         var priorSeries: SeriesInfo
         /// Falso enquanto a série equivalente do anterior ainda não chegou do PACS.
         var isMatched = true
+        /// A série que se lia, se o exame anterior não tem equivalente a ela.
+        var lacking: String?
+        /// A série do exame atual que entrou no lugar dela.
+        var instead: String?
     }
 
     /// Os dois exames a pôr lado a lado, com `front` na frente; `nil` se o paciente não tem outro comparável neste Mac.
@@ -84,15 +88,30 @@ import IsiXPluginKit
     }
 
     /// A série de `prior` equivalente à série `current`. `height`: a altura do corte à mostra.
-    static func plan(for current: SeriesPlace, at height: Double? = nil, inPrior prior: String, database: IsiXDatabase) throws -> Plan {
+    /// `others`: sem equivalente, vale a série mais parecida ou, sem ela, a primeira destas que os dois exames têm; `nil`: só a equivalente.
+    static func plan(for current: SeriesPlace, at height: Double? = nil, inPrior prior: String, orElse others: [SeriesPlace]? = nil,
+                     database: IsiXDatabase) throws -> Plan {
         let info = try HeaderReader.info(ofSeries: current.series, database: database)
             ?? SeriesInfo(uid: current.series, description: "", modality: "", imageCount: 0, seriesNumber: nil)
         let study = try studyInfo(prior, database)
-        guard let match = counterpart(of: info, at: height, among: try HeaderReader.series(inStudy: current.study, database: database),
-                                      in: try HeaderReader.series(inStudy: prior, database: database), study: study, database: database) else {
-            throw PluginFailure("O exame anterior\(dateText(study.date)) não tem série equivalente a «\(info.description)».")
+        let own = try HeaderReader.series(inStudy: current.study, database: database), old = try HeaderReader.series(inStudy: prior, database: database)
+        func pair(_ place: SeriesPlace, _ item: SeriesInfo, at height: Double?, isClosest: Bool = false) -> Plan? {
+            counterpart(of: item, at: height, among: own, in: old, study: study, isClosest: isClosest, database: database).map {
+                Plan(current: place, prior: SeriesPlace(study: prior, series: $0.uid), priorStudy: study, priorSeries: $0)
+            }
         }
-        return Plan(current: current, prior: SeriesPlace(study: prior, series: match.uid), priorStudy: study, priorSeries: match)
+        if let same = pair(current, info, at: height) { return same }
+        if let others {
+            var found = pair(current, info, at: height, isClosest: true)
+            for place in others where found == nil && place != current {
+                guard let item = own.first(where: { $0.uid == place.series }) else { continue }
+                found = pair(place, item, at: nil)
+                found?.instead = item.description
+            }
+            found?.lacking = info.description
+            if let found { return found }
+        }
+        throw PluginFailure("O exame anterior\(dateText(study.date)) não tem série equivalente a «\(info.description)».")
     }
 
     /// O par com a série do exame anterior que o usuário escolheu.
@@ -127,17 +146,17 @@ import IsiXPluginKit
     /// A série de `other` equivalente a `item`, do exame com as séries `own`. Uma coluna pode ter o mesmo axial em blocos, com qualquer nome:
     /// vem o que cobre a altura `height` ou, sem ela, o trecho de `item`.
     private static func counterpart(of item: SeriesInfo, at height: Double?, among own: [SeriesInfo], in other: [SeriesInfo], study: StudyInfo,
-                                    database: IsiXDatabase) -> SeriesInfo? {
-        let all = PriorStudies.candidates(for: item, in: other)
+                                    isClosest: Bool = false, database: IsiXDatabase) -> SeriesInfo? {
+        let all = PriorStudies.candidates(for: item, in: other, isClosest: isClosest)
         guard all.filter({ $0.plane == item.plane }).count > 1,
               case .found(let found) = SpineShift.find(item, at: height ?? item.header?.heights?.center, of: study, among: own, in: other, database: database) else {
-            return PriorStudies.counterpart(of: item, in: other)
+            return PriorStudies.counterpart(of: item, in: other, isClosest: isClosest)
         }
         // No sagital, a altura do corte não diz nada: vale o campo inteiro.
         let shown = item.plane == .axial ? height.map { $0...$0 } : nil
         let stretch = (shown ?? HeaderReader.measured([item], database: database).first?.coverage)
             .map { $0.lowerBound + found.shift.z...$0.upperBound + found.shift.z }
-        return PriorStudies.counterpart(of: item, in: HeaderReader.measured(all, database: database), covering: stretch)
+        return PriorStudies.counterpart(of: item, in: HeaderReader.measured(all, database: database), covering: stretch, isClosest: isClosest)
     }
 
     static func dateText(_ date: Date?) -> String { date.map { " de " + Fmt.date($0) } ?? "" }
@@ -145,6 +164,9 @@ import IsiXPluginKit
     /// `isFirst`: explica as teclas do par; ao passar de série em série, só o nome.
     static func outcome(_ plan: Plan, level: Level, isFirst: Bool) -> MeasureOutcome {
         var text = "«\(plan.priorSeries.description)»\(dateText(plan.priorStudy.date))"
+        if let lacking = plan.lacking {
+            text = "O exame anterior não tem equivalente a «\(lacking)». Comparando " + (plan.instead.map { "«\($0)» " } ?? "") + "com " + text
+        }
         switch level {
         case .matched: text += ", no mesmo nível."
         case .tilted(let degrees):
