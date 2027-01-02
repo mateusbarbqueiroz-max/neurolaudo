@@ -752,7 +752,7 @@ import IsiXPluginKit
         // Com a área de antes: se ela mudou, o que se guardou não serve mais.
         let before = isAreaNew ? [] : kept
         // A comparação que já estava na tela, com um MPR aberto depois por cima dela.
-        if coveredReconstruction?.isVisible != true { coveredReconstruction = reconstructionInFront }
+        if coveredReconstruction?.isVisible != true { coveredReconstruction = reconstructionInFront.flatMap { Self.isLost($0) ? nil : $0 } }
         // Com imagens em dois monitores, a arrumação do IsiX pode levar a série para o outro.
         let own = shown.first { $0.place == current }?.window.frame
         arrange(focus: current)
@@ -1151,6 +1151,36 @@ import IsiXPluginKit
         for window in NSApp.windows where window.isMiniaturized {
             if let place = Self.place(of: window), studies.contains(place.study) { window.close() }
         }
+        studies.forEach(closeLostPlanes)
+    }
+
+    func closeLostPlanes(of study: String?) {
+        for window in NSApp.windows where (window.isVisible || window.isMiniaturized) && Self.isLost(window) {
+            guard study.map({ Self.exam(of: window) == $0 }) ?? (!window.isMiniaturized && Self.isBehindSeries(window)) else { continue }
+            PluginLog.note("MPR sem série fechado")
+            window.close()
+        }
+    }
+
+    /// A janela de que este MPR saiu mostra outra série. Só acontece com o MPR 3D: com os outros abertos, o IsiX não troca a série.
+    private static func isLost(_ window: NSWindow) -> Bool {
+        let viewer = "viewer2D"
+        guard isReconstruction(window), let controller = window.windowController, controller.responds(to: NSSelectorFromString(viewer)) else { return false }
+        return controller.value(forKey: viewer) == nil
+    }
+
+    /// O exame de um MPR que perdeu a série, dito pelas imagens dele.
+    private static func exam(of window: NSWindow) -> String? {
+        let images = "pixList", study = "studyObj"
+        guard let controller = window.windowController, controller.responds(to: NSSelectorFromString(images)),
+              let image = (controller.value(forKey: images) as? NSArray)?.firstObject as? NSObject, image.responds(to: NSSelectorFromString(study)) else { return nil }
+        return (image.value(forKey: study) as? NSObject).flatMap { text($0, "studyInstanceUID") }
+    }
+
+    /// As séries cobrem mais da metade desta janela?
+    private static func isBehindSeries(_ window: NSWindow) -> Bool {
+        let above = NSApp.orderedWindows.prefix { $0 !== window }.filter { $0.isVisible && !$0.isMiniaturized && place(of: $0) != nil }
+        return ScreenWindow.hidden(window.frame, behind: above.map { ScreenWindow(number: $0.windowNumber, isOurs: false, frame: $0.frame) }) > 0.5
     }
 
     func close(_ place: SeriesPlace) {

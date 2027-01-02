@@ -58,6 +58,7 @@ extension NeuroLaudoPlugin {
             try? side.window.moveCross(to: Self.vector(spot.point))
             return tell(MeasureOutcome(title: "MPR dos dois exames", text: "No mesmo ponto, \(text). Y volta às séries.", copyText: ""), about: pair.current.study)
         }
+        desk?.closeLostPlanes(of: nil)
         guard desk?.showPlanes(of: place, from: spot.place) == true, let opened = await planesWindow(of: source) else {
             throw PluginFailure("O IsiX não abriu o MPR de «\(name)».")
         }

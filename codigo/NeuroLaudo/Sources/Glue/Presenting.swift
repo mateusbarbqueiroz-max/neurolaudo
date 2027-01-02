@@ -296,6 +296,9 @@ struct PlanesOnScreen: Equatable, Sendable {
     func close(studies: Set<String>)
     /// Fecha a janela que mostra `place`.
     func close(_ place: SeriesPlace)
+    /// Fecha os MPR que perderam a série: quando a janela dela passa a mostrar outra, o IsiX os deixa abertos, sem dono, e não os fecha mais, nem
+    /// com o exame. `study`: todos os deste exame, que já saiu da tela; `nil`: só os que as séries cobrem, e os que estão à vista ficam.
+    func closeLostPlanes(of study: String?)
     /// Antes de abrir séries: para o IsiX, as teclas do atalho deixam de estar apertadas.
     func releaseKeys()
     /// Pede ao IsiX que traga um exame do servidor `server`, sem abri-lo.
@@ -423,6 +426,9 @@ extension DeskManaging {
     /// Chamado ao fechar uma janela.
     var onCloseWindow: ((SeriesPlace) -> Void)?
     func close(_ place: SeriesPlace) { requests.append(.closeWindow(place)); onCloseWindow?(place) }
+    /// Chamado ao fechar os MPR sem série; os de um exame, ou só os escondidos.
+    var onCloseLostPlanes: ((String?) -> Void)?
+    func closeLostPlanes(of study: String?) { onCloseLostPlanes?(study) }
     /// O usuário ainda está com as teclas do atalho apertadas.
     var holdsKeys = false
     func releaseKeys() { holdsKeys = false }

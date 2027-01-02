@@ -781,6 +781,7 @@ extension NeuroLaudoPlugin {
     /// A comparação já estava na tela quando se abriu o MPR de uma das duas séries: o do outro exame entra ao lado, e é o U seguinte que
     /// desfaz o par.
     func joinPlanes(_ pair: ShownPair, from front: IsiXViewer) -> Bool {
+        if let planes, planes.current.place != pair.current || planes.prior.place != pair.prior { self.planes = nil }
         guard planes == nil, !pair.isWaiting, desk?.isReconstructionInFront == true, let context else { return false }
         let (viewer, window) = underCross(front)
         guard let window, !triedPlanes.contains(window.id), PairedPlanes.pose(window) != nil, viewer.id == pair.viewer || viewer.id == pair.priorViewer,
@@ -1221,6 +1222,8 @@ extension NeuroLaudoPlugin {
         let isKept = keeper?.opened(viewer, place, isPlaced: slice != nil) == true
         if slice == nil { startAtMidline(viewer, place, isKept: isKept) }
         let before = memory.show(place, in: id, at: now())
+        // A janela passou de uma série a outra: o MPR da que saiu fica aberto, sem dono.
+        if before != nil { soon { [weak self] in self?.desk?.closeLostPlanes(of: nil) } }
         if slice != nil || isKept, let shown = try? viewer.currentPosition().slice { memory.moved(to: shown, in: id) }
         guard before != place.study else { return }
         if let before { left(before) }
@@ -1258,6 +1261,7 @@ extension NeuroLaudoPlugin {
         levels?.left(study)
         keeper?.left(study)
         autoOpen?.studyClosed(study)
+        soon { [weak self] in self?.desk?.closeLostPlanes(of: study) }
         // Aberto de novo, o exame é arrumado de novo, e as sagitais voltam a começar no meio.
         arrangedStudies.remove(study)
         startedAtMidline = startedAtMidline.filter { $0.study != study }
