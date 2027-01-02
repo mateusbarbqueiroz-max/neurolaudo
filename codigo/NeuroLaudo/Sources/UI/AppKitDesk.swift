@@ -7,6 +7,7 @@
 #if canImport(AppKit)
 import AppKit
 import CoreData
+import IsiXPluginKit
 
 @MainActor final class AppKitDesk: NSObject, DeskManaging {
     /// Uma janela de imagens e a série que ela mostra.
