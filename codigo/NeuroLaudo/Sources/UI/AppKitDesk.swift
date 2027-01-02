@@ -22,6 +22,8 @@ import CoreData
     private let globalKeys = GlobalKeyListener()
     /// Mantém o arranjo pedido enquanto o IsiX termina de arrumar as janelas por conta própria.
     private var settling: Task<Void, Never>?
+    /// O que se repete enquanto as janelas param (`settle`).
+    private var settlement: (@MainActor () -> Void)?
     /// Onde as janelas estavam quando as imagens foram enquadradas.
     private var framed: [NSRect] = []
     /// A janela que o último arranjo deixou ativa (`LeadWindow`) e os números das janelas dele.
@@ -413,6 +415,10 @@ import CoreData
         return name.contains("MPR") || name.contains("CPR")
     }
 
+    private static func isOrthogonal(_ window: NSWindow) -> Bool {
+        window.windowController.map { String(describing: type(of: $0)).contains("Orthogonal") } ?? false
+    }
+
     /// Quantos pixels tem um ponto da tela na janela de MPR que está sendo desenhada. O IsiX não diz qual é, e a janela principal não serve:
     /// com o Laudite na frente ela não existe. Com MPR em telas de escalas diferentes, é a que tem uma imagem do tamanho do desenho.
     static func reconstructionScale(drawing size: CGSize) -> CGFloat? {
@@ -450,17 +456,25 @@ import CoreData
     /// Repete `apply` por dois segundos e meio: o IsiX arruma as janelas e acerta o zoom de novo logo depois de abrir, trocar ou
     /// fechar uma. Para se o usuário já está mexendo na imagem com o mouse.
     private func settle(_ apply: @escaping @MainActor () -> Void) {
-        settling?.cancel()
+        stopSettling()
+        settlement = apply
         apply()
         keepTurn()
         settling = Task { @MainActor [weak self] in
             for _ in 0..<8 {
                 try? await Task.sleep(nanoseconds: 300_000_000)
-                guard !Task.isCancelled, NSEvent.pressedMouseButtons == 0 else { return }
+                guard !Task.isCancelled else { return }
+                guard NSEvent.pressedMouseButtons == 0 else { break }
                 apply()
                 self?.keepTurn()
             }
+            self?.settlement = nil
         }
+    }
+
+    private func stopSettling() {
+        settling?.cancel()
+        settlement = nil
     }
 
     /// Com outro programa na frente (o Laudite), o IsiX não tem janela ativa e, ao arrumar, passa a vez à última que pôs no lugar: a
@@ -473,7 +487,7 @@ import CoreData
 
     /// As janelas por cima da lista de exames, arrumadas pelo IsiX, com a da série `focus` ativa.
     private func arrange(focus: SeriesPlace?, order: [SeriesPlace] = []) {
-        settling?.cancel()
+        stopSettling()
         let windows = shown
         guard let first = windows.first(where: { focus != nil && $0.place == focus }) ?? windows.first else { return }
         // Da última para a primeira: a que estava na frente continua na frente.
@@ -652,7 +666,7 @@ import CoreData
     }
 
     func restoreLayout(focus: SeriesPlace?) -> Bool {
-        settling?.cancel()
+        stopSettling()
         let windows = shown, before = kept.filter { item in windows.contains { $0.window === item.window } }
         kept = []
         guard !before.isEmpty, windows.count == before.count else { return false }
@@ -754,13 +768,62 @@ import CoreData
         return place(of: source)
     }
 
-    func openPlanes(of place: SeriesPlace) -> Bool {
+    /// Abre o MPR de uma série, ou traz para a frente o que já está aberto.
+    private func reconstruct(_ place: SeriesPlace) -> NSWindow? {
         let open = NSSelectorFromString("mprViewer:")
-        guard let controller = shown.first(where: { $0.place == place })?.window.windowController, controller.responds(to: open) else { return false }
-        planesKept = Self.planesShown.map { ($0, $0.frame) }
+        guard let controller = shown.first(where: { $0.place == place })?.window.windowController, controller.responds(to: open) else { return nil }
         releaseKeys()
         controller.perform(open, with: nil)
-        return Self.planesShown.contains { Self.source(of: $0) == place }
+        return Self.planesShown.first { Self.source(of: $0) == place }
+    }
+
+    func openPlanes(of place: SeriesPlace) -> Bool {
+        let before = Self.planesShown.map { ($0, $0.frame) }
+        guard reconstruct(place) != nil else { return false }
+        planesKept = before
+        return true
+    }
+
+    func showPlanes(of place: SeriesPlace) -> Bool {
+        // A série de que ele sai pode ter acabado de abrir: o IsiX ainda a arruma, e o enquadramento dela continua por trás.
+        let pending = settlement
+        guard let window = reconstruct(place) else { return false }
+        hold(window, among: shown.map(\.window))
+        settle { [weak window] in
+            pending?()
+            guard let window, window.isVisible else { return }
+            let front = NSApp.orderedWindows.first { $0.isVisible && $0.screen === window.screen && (Self.isReconstruction($0) || Self.place(of: $0) != nil) }
+            if front !== window { window.makeKeyAndOrderFront(nil) }
+        }
+        return true
+    }
+
+    func showSeries(_ places: [SeriesPlace]) {
+        stopSettling()
+        let windows = shown, covered = Self.planesShown.map(\.screen), wanted = places.compactMap { place in windows.first { $0.place == place }?.window }
+        guard let first = wanted.first ?? windows.first?.window else { return }
+        // Da última para a primeira: entre as outras, a ordem não muda. No outro monitor nada as cobre, ou é o laudo que está por cima.
+        for item in windows.reversed() where covered.contains(where: { $0 === item.window.screen }) { item.window.orderFront(nil) }
+        for window in wanted.reversed() { window.orderFront(nil) }
+        first.makeKeyAndOrderFront(nil)
+        hold(first, among: windows.map(\.window))
+    }
+
+    var sourceInFront: SeriesPlace? { reconstructionInFront.flatMap(Self.source) }
+
+    var pointed: PointedImage? {
+        let mouse = NSEvent.mouseLocation, convert = #selector(ImagePixels.pixel(at:))
+        // Um aviso do complemento deixa o ponteiro passar; qualquer outra janela por cima da imagem a esconde.
+        guard let window = NSApp.window(withWindowNumber: NSWindow.windowNumber(at: mouse, belowWindowWithWindowNumber: 0)), let place = Self.place(of: window),
+              !Self.isReconstruction(window), let content = window.contentView, let frame = content.superview else { return nil }
+        // Com a janela dividida, cada corte é uma vista.
+        let point = window.convertPoint(fromScreen: mouse)
+        var hit = content.hitTest(frame.convert(point, from: nil))
+        while let view = hit, !view.responds(to: convert) { hit = view.superview }
+        guard let view = hit else { return nil }
+        let pixel = unsafeBitCast(view, to: ImagePixels.self).pixel(at: view.convert(point, from: nil))
+        return PointedImage(place: place, slice: Self.number(view, "curImage").map { Int($0) },
+                            pixel: IsiXPixelPoint(x: Double(pixel.x) - 0.5, y: Double(pixel.y) - 0.5))
     }
 
     func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool {
@@ -774,8 +837,11 @@ import CoreData
         if !planesKept.contains(where: { $0.window === left }) { planesKept.append((left, read)) }
         let room = PairRoom.frames(areas: screens.map(\.visibleFrame), home: ScreenOrder.screen(of: read, among: frames) ?? 0,
                                    hidden: Set(frames.indices.filter { underReport.contains(frames[$0]) }))
+        // As duas séries ainda estão sendo postas lado a lado, atrás deles: é a elas que Y volta.
+        let pending = settlement
         hold(left, among: shown.map(\.window) + [right])
         settle { [weak left, weak right] in
+            pending?()
             guard let left, let right, left.isVisible, right.isVisible else { return }
             if !Self.isPlaced(left, room.current) { left.setFrame(room.current, display: true) }
             if !Self.isPlaced(right, room.prior) { right.setFrame(room.prior, display: true) }
@@ -789,7 +855,7 @@ import CoreData
     }
 
     func unpairPlanes() {
-        settling?.cancel()
+        stopSettling()
         for item in planesKept where item.window.isVisible && item.window.frame != item.frame { item.window.setFrame(item.frame, display: true) }
         planesKept = []
     }
@@ -917,7 +983,9 @@ import CoreData
         reconstructionKeys = nil
         guard let handler else { return }
         reconstructionKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard !event.isARepeat, let window = NSApp.keyWindow, Self.isReconstruction(window), !(window.firstResponder is NSText) else { return event }
+            guard let window = NSApp.keyWindow, Self.isReconstruction(window), !(window.firstResponder is NSText) else { return event }
+            // No MPR 2D ortogonal, Y é do IsiX: a ferramenta que move a cruz.
+            if event.characters?.lowercased() == Palette.planesKey, Self.isOrthogonal(window) { return event }
             let flags = event.modifierFlags
             let press = KeyPress(characters: event.characters, keyCode: event.keyCode, control: flags.contains(.control),
                                  option: flags.contains(.option), command: flags.contains(.command), shift: flags.contains(.shift))
@@ -972,7 +1040,7 @@ import CoreData
     }
 
     func close(studies: Set<String>) {
-        settling?.cancel()
+        stopSettling()
         for study in studies {
             guard let first = shown.first(where: { $0.place.study == study })?.window else { continue }
             if let item = Self.menuItem("closeViewersOfThisStudy:") {
@@ -1044,10 +1112,18 @@ import CoreData
     }
 
     func keysTakenByIsiX() -> Set<String> {
-        Set((UserDefaults.standard.dictionary(forKey: "HOTKEYS") ?? [:]).keys.map { $0.lowercased() })
+        var keys = UserDefaults.standard.dictionary(forKey: "HOTKEYS") ?? [:]
+        // De fábrica, Y escolhe a cruz do MPR 2D ortogonal, que sobre uma série e no MPR 3D não faz nada.
+        let crossOfOrthogonal = 40
+        if (keys[Palette.planesKey] as? NSNumber)?.intValue == crossOfOrthogonal { keys[Palette.planesKey] = nil }
+        return Set(keys.keys.map { $0.lowercased() })
     }
 }
-#endif
+
+/// A conta do IsiX que leva de um ponto da vista ao pixel da imagem, com o zoom, o giro e os espelhamentos dela.
+@objc private protocol ImagePixels {
+    @objc(ConvertFromNSView2GL:) func pixel(at point: NSPoint) -> NSPoint
+}
 
 /// Um gesto de dois dedos no trackpad, no fim: gira (em graus, no sentido anti-horário) ou amplia.
 private final class PaneGesture: NSEvent {
@@ -1066,3 +1142,4 @@ private final class PaneGesture: NSEvent {
     override var magnification: CGFloat { growth }
     override var phase: NSEvent.Phase { .ended }
 }
+#endif

@@ -214,6 +214,15 @@ struct Transfer: Equatable, Sendable {
     var expected: Int
 }
 
+/// O ponto de uma imagem em que o ponteiro está.
+struct PointedImage {
+    var place: SeriesPlace
+    /// Com a janela dividida em vários cortes, não é sempre o da vez. `nil`: o da vez.
+    var slice: Int?
+    /// Em pixels; o centro do primeiro é 0,0.
+    var pixel: IsiXPixelPoint
+}
+
 /// O que o kit não diz de um MPR que está na tela.
 struct PlanesOnScreen: Equatable, Sendable {
     /// Largura e altura da janela, em pontos.
@@ -242,6 +251,14 @@ struct PlanesOnScreen: Equatable, Sendable {
     @discardableResult func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
     /// Abre o MPR da série que esta janela mostra, ou traz o que já está aberto. Falso se não conseguiu.
     func openPlanes(of place: SeriesPlace) -> Bool
+    /// O mesmo, e o MPR continua na frente enquanto o IsiX ainda arruma as séries.
+    func showPlanes(of place: SeriesPlace) -> Bool
+    /// As séries do monitor do MPR passam para a frente dele, cada uma no lugar em que está; `places` ficam na frente das outras, com a primeira ativa.
+    func showSeries(_ places: [SeriesPlace])
+    /// A imagem que está embaixo do ponteiro. `nil` se outra coisa está ali.
+    var pointed: PointedImage? { get }
+    /// A série de que foi feito o MPR que está na frente.
+    var sourceInFront: SeriesPlace? { get }
     /// Põe os MPR destas duas séries lado a lado, na frente de tudo. Falso se não achou os dois.
     @discardableResult func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
     /// O MPR que já estava aberto volta ao tamanho que tinha antes de `openPlanes`.
@@ -307,7 +324,7 @@ extension DeskManaging {
 }
 
 @MainActor final class SilentDesk: DeskManaging {
-    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), openPlanes(SeriesPlace), pairPlanes(SeriesPlace, SeriesPlace), unpairPlanes, changePlanes(SeriesPlace, PlanesChange), swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
+    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), openPlanes(SeriesPlace), showPlanes(SeriesPlace), showSeries([SeriesPlace]), pairPlanes(SeriesPlace, SeriesPlace), unpairPlanes, changePlanes(SeriesPlace, PlanesChange), swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
     var requests: [Request] = []
     var takenKeys: Set<String> = []
     /// Chamado ao fechar exames, para o teste tirar as janelas.
@@ -341,6 +358,19 @@ extension DeskManaging {
     /// Chamado ao abrir o MPR de uma série; responde se conseguiu.
     var onOpenPlanes: ((SeriesPlace) -> Bool)?
     func openPlanes(of place: SeriesPlace) -> Bool { requests.append(.openPlanes(place)); return onOpenPlanes?(place) ?? false }
+    func showPlanes(of place: SeriesPlace) -> Bool {
+        requests.append(.showPlanes(place))
+        isReconstructionInFront = onOpenPlanes?(place) ?? false
+        return isReconstructionInFront
+    }
+    func showSeries(_ places: [SeriesPlace]) {
+        requests.append(.showSeries(places))
+        focus = places.first
+        isReconstructionInFront = false
+    }
+    /// Onde o teste põe o ponteiro.
+    var pointed: PointedImage?
+    var sourceInFront: SeriesPlace?
     func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pairPlanes(current, prior)); return true }
     func unpairPlanes() { requests.append(.unpairPlanes) }
     /// Chamado ao mudar a imagem de um MPR.

@@ -1,0 +1,165 @@
+//  NeuroLaudo — Y: o MPR no ponto em que está o ponteiro e, de volta às séries, o ponto em que a cruz ficou.
+//
+//  A lesão se acha em uma série de cortes grossos e se vê nos três planos em uma de cortes finos do mesmo exame, com as mesmas coordenadas.
+
+#if canImport(AppKit)
+import AppKit
+#endif
+import Foundation
+import IsiXPluginKit
+
+extension NeuroLaudoPlugin {
+    /// O que se quer ver nos três planos.
+    private struct Spot {
+        var viewer: IsiXViewer
+        var place: SeriesPlace
+        var point: Vec3
+        /// Falso se o ponteiro não estava em nenhuma imagem: vale o meio do corte da série ativa.
+        var isPointed: Bool
+    }
+
+    /// Abre o MPR com a cruz no ponto apontado. Com um MPR na frente, volta às séries.
+    func showPlanes(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
+        guard let front = viewer, front.isOpen, let desk else { throw PluginFailure("Abra uma série do exame e repita o comando.") }
+        planesTask?.cancel()
+        guard !desk.isReconstructionInFront else { return leavePlanes(front, window) }
+        guard let spot = spot(front) else { throw PluginFailure("O IsiX não informou onde fica esta imagem.") }
+        planesTask = Task { @MainActor [weak self] in
+            do {
+                try await self?.showPlanes(at: spot, window)
+            } catch where !(error is CancellationError) {
+                PluginLog.note("\(Palette.planes): não deu. \(Self.describe(error))")
+                self?.presenter?.show(.problem("MPR", Self.describe(error)), in: window)
+            } catch {}
+        }
+    }
+
+    private func spot(_ front: IsiXViewer) -> Spot? {
+        if let pointed = desk?.pointed, let viewer = openViewers.first(where: { place(of: $0) == pointed.place }),
+           let image = try? pointed.slice.map({ try viewer.geometry(slice: $0) }) ?? viewer.geometry(),
+           (-0.5...Double(image.columns) - 0.5).contains(pointed.pixel.x), (-0.5...Double(image.rows) - 0.5).contains(pointed.pixel.y) {
+            return Spot(viewer: viewer, place: pointed.place, point: Vec3(image.patientPoint(of: pointed.pixel)), isPointed: true)
+        }
+        guard let place = place(of: front), let image = try? front.geometry() else { return nil }
+        let middle = IsiXPixelPoint(x: Double(image.columns - 1) / 2, y: Double(image.rows - 1) / 2)
+        return Spot(viewer: front, place: place, point: Vec3(image.patientPoint(of: middle)), isPointed: false)
+    }
+
+    private func showPlanes(at spot: Spot, _ window: NSWindow?) async throws {
+        let text = spot.isPointed ? "com a cruz no ponto apontado" : "com a cruz no meio do corte, porque o ponteiro não estava em uma imagem"
+        let source = try await volume(at: spot, window), name = HeaderReader.name(of: source, database: try? context?.database())
+        guard let place = place(of: source) else { throw CancellationError() }
+        // Os MPR da comparação continuam abertos atrás das séries.
+        if let pair = pairShown, let side = planes?.side(of: place), desk?.pairPlanes(pair.current, with: pair.prior) == true {
+            try? side.window.moveCross(to: Self.vector(spot.point))
+            return tell(MeasureOutcome(title: "MPR dos dois exames", text: "No mesmo ponto, \(text). Y volta às séries.", copyText: ""), about: pair.current.study)
+        }
+        guard desk?.showPlanes(of: place) == true, let opened = await planesWindow(of: source) else {
+            throw PluginFailure("O IsiX não abriu o MPR de «\(name)».")
+        }
+        // Logo que abre, o IsiX ainda pode não ter as câmeras prontas.
+        var tries = autoOpenTiming.window > 0 ? 20 : 1
+        while (try? opened.moveCross(to: Self.vector(spot.point))) == nil {
+            tries -= 1
+            guard tries > 0 else { throw PluginFailure("O MPR abriu, mas não consegui levar a cruz ao ponto apontado.") }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        planesOrigins[opened.id] = spot.place
+        let miss = (try? opened.snapshot())?.cross.map { (Vec3($0) - spot.point).length }
+        PluginLog.note("MPR com a cruz a \(miss.map(Fmt.mm) ?? "?") do ponto \(spot.isPointed ? "apontado" : "do meio do corte")")
+        // Com a comparação na tela, entra também o do outro exame.
+        if let pair = pairShown, joinPlanes(pair, from: source) { return }
+        let isOther = source.id != spot.viewer.id
+        tell(MeasureOutcome(title: "MPR", text: "«\(name)», \(text)." + (isOther ? " A série apontada tem cortes grossos." : "") + " Y volta às séries.", copyText: ""),
+             about: place.study)
+    }
+
+    // MARK: de que série
+
+    private static let noVolume = "Nenhuma série deste exame tem cortes finos o bastante para o MPR (até 2,5 mm, sem intervalo) neste ponto."
+
+    /// A janela de que o MPR sai: a apontada ou, se os cortes dela são grossos, a da melhor série de cortes finos do exame, que abre se ainda não está
+    /// na tela.
+    private func volume(at spot: Spot, _ window: NSWindow?) async throws -> IsiXViewer {
+        await loaded(spot.place, in: spot.viewer)
+        if Self.isVolume(spot.viewer, around: nil) { return spot.viewer }
+        guard let context, let autoOpen else { throw CancellationError() }
+        let database = try context.database(), study = spot.place.study
+        let series = HeaderReader.measured(try HeaderReader.series(inStudy: study, database: database), database: database)
+        guard let pointed = series.first(where: { $0.uid == spot.place.series }) else { throw PluginFailure(Self.noVolume) }
+        for one in VolumeChoice.candidates(for: pointed, at: spot.point.z, among: series) {
+            let place = SeriesPlace(study: study, series: one.uid), shown = openViewers.first { self.place(of: $0) == place }
+            if shown == nil {
+                presenter?.show(MeasureOutcome(title: "MPR", text: "Abrindo «\(one.description)»: a série apontada tem cortes grossos.", copyText: ""), in: window)
+            }
+            let viewer = try shown ?? autoOpen.quietly { try SeriesParts.open(one.uid, database: database) }
+            if shown == nil { desk?.tile(focus: spot.place, order: []) }
+            await loaded(place, in: viewer)
+            try Task.checkCancellation()
+            if viewer.isOpen, Self.isVolume(viewer, around: spot.point) { return viewer }
+            if shown == nil { desk?.close(place) }
+        }
+        throw PluginFailure(Self.noVolume)
+    }
+
+    /// Espera a série terminar de carregar: antes disso, o IsiX não abre o MPR dela.
+    private func loaded(_ place: SeriesPlace, in viewer: IsiXViewer) async {
+        guard autoOpenTiming.window > 0 else { return }
+        for _ in 0..<150 {
+            guard !Task.isCancelled, viewer.isOpen, !memory.shows(place, in: viewer.id) else { return }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    /// A série desta janela é um volume de cortes finos e, se `point` é dado, ele está dentro dela.
+    private static func isVolume(_ viewer: IsiXViewer, around point: Vec3?) -> Bool {
+        guard let planes = SlicePlanes(of: viewer), let any = planes.stack.first, let image = try? viewer.geometry(slice: any),
+              planes.volume(pixel: min(image.columnSpacing, image.rowSpacing)) != nil else { return false }
+        guard let point else { return true }
+        guard let direction = planes.direction, let slice = planes.slice(through: point, like: direction), let near = try? viewer.geometry(slice: slice),
+              abs((point - planes.centers[slice]).dot(planes.normals[slice])) <= SlicePlanes.thinMM else { return false }
+        let pixel = near.pixelPoint(of: vector(point))
+        return (0...Double(near.columns)).contains(pixel.x) && (0...Double(near.rows)).contains(pixel.y)
+    }
+
+    // MARK: de volta
+
+    /// As séries voltam para a frente do MPR, que continua aberto atrás delas, e todas mostram o ponto em que a cruz ficou.
+    private func leavePlanes(_ front: IsiXViewer, _ window: NSWindow?) {
+        if let pair = pairShown, let planes, let current = openViewers.first(where: { $0.id == pair.viewer }), let prior = openViewers.first(where: { $0.id == pair.priorViewer }) {
+            let slices = [(planes.current, current), (planes.prior, prior)].compactMap { side, viewer in
+                (try? side.window.snapshot())?.cross.flatMap { Self.go(viewer, to: Vec3($0)) }
+            }
+            if slices.count == 2 { _ = desk?.keepTogether(pair.current, at: slices[0], with: pair.prior, at: slices[1]) }
+            desk?.showSeries([pair.current, pair.prior])
+            return tell(MeasureOutcome(title: "Os dois exames", text: "No ponto em que a cruz ficou. Y volta aos MPR, e U, ao exame inteiro.", copyText: ""), about: pair.current.study)
+        }
+        let (source, opened) = underCross(front)
+        guard let desk, let own = place(of: source) else { return }
+        if let cross = opened.flatMap({ try? $0.snapshot() })?.cross {
+            let frame = frameOfReference(own)
+            for viewer in openViewers where viewer.id != source.id {
+                guard let place = place(of: viewer), place.study == own.study, frameOfReference(place) == frame else { continue }
+                Self.go(viewer, to: Vec3(cross))
+            }
+        }
+        let origin = opened.flatMap { planesOrigins[$0.id] }.flatMap { place in openViewers.contains { self.place(of: $0) == place } ? place : nil }
+        desk.showSeries([origin ?? own])
+        tell(MeasureOutcome(title: "Séries", text: "No ponto em que a cruz ficou. Y volta ao MPR.", copyText: ""), about: own.study)
+    }
+
+    /// Leva uma janela ao corte que passa por este ponto. `nil` se nenhum passa perto.
+    @discardableResult private static func go(_ viewer: IsiXViewer, to point: Vec3) -> Int? {
+        guard let planes = SlicePlanes(of: viewer), let direction = planes.direction, let slice = planes.slice(through: point, like: direction) else { return nil }
+        try? viewer.setCurrentSlice(slice)
+        return slice
+    }
+
+    private func frameOfReference(_ place: SeriesPlace) -> String? {
+        (try? context?.database()).flatMap { HeaderReader.header(ofSeries: place.series, database: $0) }?.frameOfReference
+    }
+
+    private var openViewers: [IsiXViewer] { ((try? context?.openViewers()) ?? []).filter { !closingViewers.contains($0.id) } }
+
+    private static func vector(_ v: Vec3) -> IsiXVector3 { IsiXVector3(x: v.x, y: v.y, z: v.z) }
+}

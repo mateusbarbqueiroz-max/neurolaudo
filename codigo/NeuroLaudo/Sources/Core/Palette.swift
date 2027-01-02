@@ -24,6 +24,8 @@ enum Palette {
     static let technique = "tecnica"
     static let nextSeries = "protocolo-neuro"
     static let comparePrior = "comparar-anterior"
+    static let planes = "mpr"
+    static let planesKey = "y"
     static let finish = "concluir-exame"
     static let scales = "escalas-visuais"
     static let stenosis = "medida-nascet"
@@ -40,6 +42,8 @@ enum Palette {
         PaletteAction(id: findings, key: "f", title: "Copiar as frases", isDirect: true),
         PaletteAction(id: nextSeries, key: "k", title: "Abrir séries que faltam", short: "Séries que faltam", isDirect: true),
         PaletteAction(id: comparePrior, key: "u", title: "Comparar com o último exame", short: "Comparar", isDirect: true),
+        // Y são três linhas que se encontram em um ponto.
+        PaletteAction(id: planes, key: planesKey, title: "MPR no ponto apontado", short: "MPR", isDirect: true),
         PaletteAction(id: technique, key: "t", title: "Técnica e exame anterior", short: "Técnica e anterior"),
         PaletteAction(id: finish, key: "x", title: "Concluir o exame", short: "Concluir"),
         PaletteAction(id: next, key: "p", title: "Próximo exame da lista", short: "Próximo exame"),

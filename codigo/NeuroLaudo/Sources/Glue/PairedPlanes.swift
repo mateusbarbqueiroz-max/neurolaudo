@@ -45,6 +45,9 @@ import IsiXPluginKit
 
     func contains(_ id: UUID) -> Bool { id == current.window.id || id == prior.window.id }
 
+    /// O MPR feito desta série.
+    func side(of place: SeriesPlace) -> Side? { [current, prior].first { $0.place == place } }
+
     // MARK: um segue o outro
 
     /// Um dos MPR se mexeu. Enquanto o usuário arrasta a cruz, o IsiX avisa a cada instante, e mover o outro MPR custa redesenhar os três

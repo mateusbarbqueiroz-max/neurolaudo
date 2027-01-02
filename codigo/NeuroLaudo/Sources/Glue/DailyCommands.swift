@@ -152,15 +152,6 @@ extension NeuroLaudoPlugin {
         presenter?.hideNotice()
     }
 
-    /// Enquanto se marcam os níveis, as teclas apertadas no MPR também são da marcação.
-    func captureLevelKeys(_ isOn: Bool) {
-        guard isOn else {
-            desk?.captureReconstructionKeys(nil)
-            return
-        }
-        desk?.captureReconstructionKeys { [weak self] in self?.levels?.handleKey($0) ?? false }
-    }
-
     /// O disco em que a contagem da coluna começa em uma janela, pelo nome da série ou, se ele não diz a parte, pelo do exame.
     func firstDisc(of viewer: IsiXViewer) -> DiscLevel {
         let exam = ReportCommands.study(of: viewer).flatMap { uid in
@@ -468,7 +459,7 @@ extension NeuroLaudoPlugin {
     }
 
     /// Um aviso que ninguém pediu, sobre um exame: some se o exame sair da tela.
-    private func tell(_ outcome: MeasureOutcome, about study: String) {
+    func tell(_ outcome: MeasureOutcome, about study: String) {
         presenter?.show(outcome, in: nil)
         noticeStudy = study
     }
@@ -500,8 +491,11 @@ extension NeuroLaudoPlugin {
         guard let front = viewer, front.isOpen else { throw PluginFailure("Abra a série que você quer comparar e repita o comando.") }
         if let pair = pairShown {
             if joinPlanes(pair, from: front) { return }
+            // O MPR na frente é de uma série que não está no par: é ela que se quer comparar, e um U só basta.
+            let (read, asked) = planes == nil ? underCross(front) : (front, nil)
+            let isOther = asked != nil && ![pair.viewer, pair.priorViewer].contains(read.id)
             endPair(pair, from: front)
-            if front.id == pair.viewer || front.id == pair.priorViewer {
+            if !isOther, front.id == pair.viewer || front.id == pair.priorViewer {
                 presenter?.show(MeasureOutcome(title: "Todas as janelas", text: "U compara de novo.", copyText: ""), in: nil)
                 return
             }
@@ -527,11 +521,17 @@ extension NeuroLaudoPlugin {
     }
 
     /// Com o MPR na frente, o que se lê é o ponto em que a cruz está: vale a série de onde ele veio, no corte que passa por ali.
-    private func underCross(_ front: IsiXViewer) -> (viewer: IsiXViewer, planes: IsiXMPRWindow?) {
+    func underCross(_ front: IsiXViewer) -> (viewer: IsiXViewer, planes: IsiXMPRWindow?) {
         guard desk?.isReconstructionInFront == true, let context, let study = ReportCommands.study(of: front) else { return (front, nil) }
         let scenes = ((try? context.mprWindows()) ?? []).compactMap { window in (try? window.snapshot()).map { (window: window, shown: $0) } }
             .filter { $0.shown.kind != .curved }
-        for scene in scenes.filter({ $0.shown.source == front.id }) + scenes.filter({ $0.shown.source != front.id }) {
+        // Com mais de um MPR do exame aberto, vale o que está na frente.
+        let inFront = desk?.sourceInFront
+        func rank(_ id: IsiXViewerID) -> Int {
+            if inFront != nil, (try? context.viewer(withID: id)).flatMap({ place(of: $0) }) == inFront { return 0 }
+            return id == front.id ? 1 : 2
+        }
+        for scene in (0...2).flatMap({ one in scenes.filter { rank($0.shown.source) == one } }) {
             guard let source = try? context.viewer(withID: scene.shown.source), source.isOpen, ReportCommands.study(of: source) == study else { continue }
             if let cross = scene.shown.cross, let planes = SlicePlanes(of: source), let direction = planes.direction,
                let slice = planes.slice(through: Vec3(cross), like: direction) { try? source.setCurrentSlice(slice) }
@@ -777,7 +777,7 @@ extension NeuroLaudoPlugin {
 
     /// A comparação já estava na tela quando se abriu o MPR de uma das duas séries: o do outro exame entra ao lado, e é o U seguinte que
     /// desfaz o par.
-    private func joinPlanes(_ pair: ShownPair, from front: IsiXViewer) -> Bool {
+    func joinPlanes(_ pair: ShownPair, from front: IsiXViewer) -> Bool {
         guard planes == nil, !pair.isWaiting, desk?.isReconstructionInFront == true, let context else { return false }
         let (viewer, window) = underCross(front)
         guard let window, !triedPlanes.contains(window.id), PairedPlanes.pose(window) != nil, viewer.id == pair.viewer || viewer.id == pair.priorViewer,
@@ -789,7 +789,7 @@ extension NeuroLaudoPlugin {
     }
 
     /// O MPR que acabou de abrir a partir desta janela, quando o IsiX terminar de montá-lo.
-    private func planesWindow(of viewer: IsiXViewer) async -> IsiXMPRWindow? {
+    func planesWindow(of viewer: IsiXViewer) async -> IsiXMPRWindow? {
         for _ in 0..<(autoOpenTiming.window > 0 ? 100 : 1) {
             let found = ((try? context?.mprWindows()) ?? []).first { (try? $0.snapshot().source) == viewer.id && PairedPlanes.pose($0) != nil }
             if let found { return found }

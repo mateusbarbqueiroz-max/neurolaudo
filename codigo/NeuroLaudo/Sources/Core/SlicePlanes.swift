@@ -141,7 +141,7 @@ extension SlicePlanes {
     }
 
     /// Mais espaçados que isto, em mm, os cortes dão um MPR em degraus.
-    private static let thinMM = 2.5
+    static let thinMM = 2.5
     /// Um bloco mais fino que isto, em mm, não diz que parte da cabeça mostra.
     private static let leastMM = 30.0
     /// O que o IsiX aceita, em graus, sem perguntar se corrige a inclinação do gantry.
