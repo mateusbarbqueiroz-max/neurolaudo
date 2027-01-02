@@ -231,6 +231,12 @@ struct Transfer: Equatable, Sendable {
     func restoreLayout(focus: SeriesPlace?) -> Bool
     /// Põe as duas séries lado a lado, na área das imagens e na frente das outras janelas. Falso se não achou as janelas.
     @discardableResult func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
+    /// Abre o MPR da série que esta janela mostra, ou traz o que já está aberto. Falso se não conseguiu.
+    func openPlanes(of place: SeriesPlace) -> Bool
+    /// Põe os MPR destas duas séries lado a lado, na frente de tudo. Falso se não achou os dois.
+    @discardableResult func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
+    /// O MPR que já estava aberto volta ao tamanho que tinha antes de `openPlanes`.
+    func unpairPlanes()
     /// Troca a série da janela que mostra `place` por outra do mesmo exame. Falso se não conseguiu.
     func swap(_ place: SeriesPlace, to series: String) -> Bool
     /// Enquanto houver `handler`, ⌘→ (1) e ⌘← (-1) sobre as imagens vão para ele, e não para o IsiX.
@@ -289,7 +295,7 @@ extension DeskManaging {
 }
 
 @MainActor final class SilentDesk: DeskManaging {
-    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
+    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), openPlanes(SeriesPlace), pairPlanes(SeriesPlace, SeriesPlace), unpairPlanes, swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
     var requests: [Request] = []
     var takenKeys: Set<String> = []
     /// Chamado ao fechar exames, para o teste tirar as janelas.
@@ -320,6 +326,11 @@ extension DeskManaging {
         return true
     }
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pair(current, prior)); return true }
+    /// Chamado ao abrir o MPR de uma série; responde se conseguiu.
+    var onOpenPlanes: ((SeriesPlace) -> Bool)?
+    func openPlanes(of place: SeriesPlace) -> Bool { requests.append(.openPlanes(place)); return onOpenPlanes?(place) ?? false }
+    func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pairPlanes(current, prior)); return true }
+    func unpairPlanes() { requests.append(.unpairPlanes) }
     func swap(_ place: SeriesPlace, to series: String) -> Bool { requests.append(.swap(place, series)); return onSwap?(place, series) ?? false }
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) { seriesKeys = handler }
 

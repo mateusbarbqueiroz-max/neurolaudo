@@ -495,7 +495,7 @@ extension NeuroLaudoPlugin {
     // MARK: comparação
 
     func compare(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
-        guard var front = viewer, front.isOpen else { throw PluginFailure("Abra a série que você quer comparar e repita o comando.") }
+        guard let front = viewer, front.isOpen else { throw PluginFailure("Abra a série que você quer comparar e repita o comando.") }
         if let pair = pairShown {
             endPair(pair, from: front)
             if front.id == pair.viewer || front.id == pair.priorViewer {
@@ -503,7 +503,6 @@ extension NeuroLaudoPlugin {
                 return
             }
         }
-        front = underCross(front)
         guard let study = place(of: front)?.study else { throw PluginFailure("Esta janela não está ligada a um exame do banco de dados.") }
         let found = try sides(of: study)
         // O último exame anterior só está no PACS: U o traz, e ele entra ao lado quando chegar.
@@ -525,16 +524,17 @@ extension NeuroLaudoPlugin {
     }
 
     /// Com o MPR na frente, o que se lê é o ponto em que a cruz está: vale a série de onde ele veio, no corte que passa por ali.
-    private func underCross(_ front: IsiXViewer) -> IsiXViewer {
-        guard desk?.isReconstructionInFront == true, let context, let study = ReportCommands.study(of: front) else { return front }
-        let scenes = ((try? context.mprWindows()) ?? []).compactMap { try? $0.snapshot() }.filter { $0.kind != .curved }
-        for scene in scenes.filter({ $0.source == front.id }) + scenes.filter({ $0.source != front.id }) {
-            guard let source = try? context.viewer(withID: scene.source), source.isOpen, ReportCommands.study(of: source) == study else { continue }
-            if let cross = scene.cross, let planes = SlicePlanes(of: source), let direction = planes.direction,
+    private func underCross(_ front: IsiXViewer) -> (viewer: IsiXViewer, planes: IsiXMPRWindow?) {
+        guard desk?.isReconstructionInFront == true, let context, let study = ReportCommands.study(of: front) else { return (front, nil) }
+        let scenes = ((try? context.mprWindows()) ?? []).compactMap { window in (try? window.snapshot()).map { (window: window, shown: $0) } }
+            .filter { $0.shown.kind != .curved }
+        for scene in scenes.filter({ $0.shown.source == front.id }) + scenes.filter({ $0.shown.source != front.id }) {
+            guard let source = try? context.viewer(withID: scene.shown.source), source.isOpen, ReportCommands.study(of: source) == study else { continue }
+            if let cross = scene.shown.cross, let planes = SlicePlanes(of: source), let direction = planes.direction,
                let slice = planes.slice(through: Vec3(cross), like: direction) { try? source.setCurrentSlice(slice) }
-            return source
+            return (source, scene.window)
         }
-        return front
+        return (front, nil)
     }
 
     static let noPriorAnywhere = "Não há exame anterior deste paciente, da mesma modalidade e região, nem neste Mac nem no PACS."
@@ -618,7 +618,8 @@ extension NeuroLaudoPlugin {
 
     /// Põe os dois exames lado a lado, o mais novo à esquerda. Sem `isAsked`, a série da frente é a primeira do exame, que
     /// ninguém escolheu.
-    private func putSideBySide(_ front: IsiXViewer, _ sides: (current: StudyInfo, prior: StudyInfo), _ window: NSWindow?, isAsked: Bool) throws {
+    private func putSideBySide(_ shown: IsiXViewer, _ sides: (current: StudyInfo, prior: StudyInfo), _ window: NSWindow?, isAsked: Bool) throws {
+        let (front, asked) = isAsked ? underCross(shown) : (shown, nil)
         guard let context, let autoOpen, let place = place(of: front) else { return }
         let database = try context.database(), onScreen = studiesOnScreen(), left = memory.gone(sides.current.uid)
         // Com um dos exames ainda chegando do PACS, a série que falta pode estar por vir.
@@ -642,6 +643,7 @@ extension NeuroLaudoPlugin {
         if let closes { memory.openedAside(closes) }
         pairShown = ShownPair(viewer: current.id, priorViewer: prior.id, current: plan.current, prior: plan.prior, closes: closes,
                               isWaiting: !plan.isMatched)
+        askedFrom = asked
         roles = (prior: plan.prior.study, current: plan.current.study)
         memory.focus(on: current.id, reading: plan.current.study, at: now(), isCertain: true)
         guard plan.isMatched else {
@@ -713,7 +715,77 @@ extension NeuroLaudoPlugin {
             guard !Task.isCancelled, self.pairShown?.prior == plan.prior else { return }
             if level != .unavailable { self.desk?.lockSeries() }
             self.pairShown?.twins = twins
-            self.presenter?.show(CompareCommand.outcome(plan, level: level, isFirst: isFirst), in: window)
+            let opens = self.askedFrom != nil && plan.lacking == nil && spine == .notSpine && self.isHead(current)
+            self.presenter?.show(CompareCommand.outcome(plan, level: level, isFirst: isFirst, note: opens ? "Preparando o MPR dele…" : nil), in: window)
+            guard opens else { return }
+            if let problem = await self.openPlanes(plan, current, prior), !Task.isCancelled, self.isShowing(plan) {
+                self.presenter?.show(CompareCommand.outcome(plan, level: level, isFirst: isFirst, note: problem), in: window)
+            }
+        }
+    }
+
+    // MARK: MPR dos dois exames
+
+    private func isShowing(_ plan: CompareCommand.Plan) -> Bool { pairShown?.current == plan.current && pairShown?.prior == plan.prior }
+
+    /// O crânio não muda de forma de um exame para o outro. O pescoço e a coluna dobram, e ali nenhum encaixe de um corpo só serve.
+    private func isHead(_ viewer: IsiXViewer) -> Bool { regions(of: viewer).contains { $0 != .neck && $0 != .spine } }
+
+    /// Abre o MPR do outro exame ao lado do que estava na frente, no mesmo ponto e com a mesma inclinação. Devolve o que dizer se não abriu.
+    private func openPlanes(_ plan: CompareCommand.Plan, _ current: IsiXViewer, _ prior: IsiXViewer) async -> String? {
+        guard let asked = askedFrom, let desk, let source = try? asked.snapshot().source, PairedPlanes.pose(asked) != nil else { return nil }
+        askedFrom = nil
+        guard let own = await PairedPlanes.volume(of: current), let other = await PairedPlanes.volume(of: prior) else {
+            return "O MPR dele não abre: a série não é um volume de cortes finos."
+        }
+        let match = matchVolumes
+        let fit = await Task.detached(priority: .userInitiated) { match(own, other) }.value
+        guard !Task.isCancelled, isShowing(plan) else { return nil }
+        PluginLog.note("MPR dos dois exames: " + (fit.map { "semelhança \(Fmt.number($0.score, decimals: 2)), confirmado em \(Int(($0.agreement * 100).rounded())) %, \(Int($0.move.degrees.rounded())) graus" }
+            ?? "sem encaixe"))
+        guard let fit, fit.isCertain else { return "O MPR dele não abriu: não deu para alinhar os dois exames com segurança." }
+        // O que estava na frente pode ser o do exame antigo.
+        let isFromPrior = source == prior.id, missing = isFromPrior ? current : prior
+        guard desk.openPlanes(of: isFromPrior ? plan.current : plan.prior), let opened = await planesWindow(of: missing) else {
+            return "O IsiX não abriu o MPR dele."
+        }
+        guard !Task.isCancelled, isShowing(plan) else { return nil }
+        let paired = PairedPlanes(current: isFromPrior ? opened : asked, prior: isFromPrior ? asked : opened, move: fit.move)
+        desk.pairPlanes(plan.current, with: plan.prior)
+        planes = paired
+        // Logo que abre, o IsiX ainda pode não ter as câmeras prontas.
+        var tries = autoOpenTiming.window > 0 ? 20 : 1
+        while !paired.bring(opened, to: asked) {
+            tries -= 1
+            guard tries > 0 else {
+                planes = nil
+                return "O MPR dele abriu, mas não consegui levá-lo ao mesmo ponto."
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard !Task.isCancelled, planes === paired else { return nil }
+        }
+        presenter?.show(CompareCommand.planesOutcome(plan), in: nil)
+        return nil
+    }
+
+    /// O MPR que acabou de abrir a partir desta janela, quando o IsiX terminar de montá-lo.
+    private func planesWindow(of viewer: IsiXViewer) async -> IsiXMPRWindow? {
+        for _ in 0..<(autoOpenTiming.window > 0 ? 100 : 1) {
+            let found = ((try? context?.mprWindows()) ?? []).first { (try? $0.snapshot().source) == viewer.id && PairedPlanes.pose($0) != nil }
+            if let found { return found }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard !Task.isCancelled else { return nil }
+        }
+        return nil
+    }
+
+    /// O IsiX avisa que um MPR se mexeu ou fechou.
+    func planesChanged(_ event: IsiXMPREvent) {
+        guard let paired = planes else { return }
+        switch event {
+        case .planesChanged(let id): paired.changed(id)
+        case .willClose(let id) where paired.contains(id): planes = nil
+        default: break
         }
     }
 

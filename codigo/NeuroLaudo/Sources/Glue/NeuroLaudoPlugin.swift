@@ -94,9 +94,21 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var pairShown: ShownPair? {
         didSet {
             guard (pairShown == nil) != (oldValue == nil) else { return }
+            if pairShown == nil {
+                planes = nil
+                askedFrom = nil
+            }
             if pairShown == nil { desk?.captureSeriesKeys(nil) } else { desk?.captureSeriesKeys { [weak self] step in self?.stepPair(step) } }
         }
     }
+    /// Os MPR dos dois exames do par, lado a lado e andando juntos.
+    var planes: PairedPlanes? {
+        didSet { if planes == nil, oldValue != nil { desk?.unpairPlanes() } }
+    }
+    /// O MPR que estava na frente quando se pediu a comparação: o do outro exame entra ao lado dele.
+    var askedFrom: IsiXMPRWindow?
+    /// O encaixe dos dois volumes; trocado pelos testes, em que ele demora.
+    var matchVolumes: @Sendable (CoarseVolume, CoarseVolume) -> RigidFit? = { RigidMatch.fit(from: $0, to: $1) }
     /// Os exames que U pôs lado a lado, enquanto os dois estiverem na tela e ninguém desfizer: mesmo sem o par, a janela do
     /// antigo que sobrou responde pelo atual, que é o do laudo.
     var roles: (prior: String, current: String)?
@@ -208,7 +220,10 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         observations.append(try context.observe([.imagesAdded, .viewerOpened, .viewerWillClose, .sliceChanged]) { [weak self] event in
             self?.handle(event)
         })
-        observations.append(try context.observeMPR { [weak self] in self?.levels?.reconstructionChanged($0) })
+        observations.append(try context.observeMPR { [weak self] event in
+            self?.levels?.reconstructionChanged(event)
+            self?.planesChanged(event)
+        })
         makeRoomForPanel()
         listenEverywhere()
         // Prova de que o IsiX carregou e ativou o complemento; ver PluginLog.

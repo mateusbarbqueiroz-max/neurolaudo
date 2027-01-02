@@ -162,7 +162,8 @@ import IsiXPluginKit
     static func dateText(_ date: Date?) -> String { date.map { " de " + Fmt.date($0) } ?? "" }
 
     /// `isFirst`: explica as teclas do par; ao passar de série em série, só o nome.
-    static func outcome(_ plan: Plan, level: Level, isFirst: Bool) -> MeasureOutcome {
+    /// `note`: o que dizer no lugar de como seguir.
+    static func outcome(_ plan: Plan, level: Level, isFirst: Bool, note: String? = nil) -> MeasureOutcome {
         var text = "«\(plan.priorSeries.description)»\(dateText(plan.priorStudy.date))"
         if let lacking = plan.lacking {
             text = "O exame anterior não tem equivalente a «\(lacking)». Comparando " + (plan.instead.map { "«\($0)» " } ?? "") + "com " + text
@@ -175,8 +176,14 @@ import IsiXPluginKit
         case .outside: text += ". Ele não tem corte neste nível: este é o mais próximo."
         case .unavailable: text += ". Os planos não coincidem: role cada uma."
         }
-        if isFirst { text += " ⌘→ passa para a próxima série dos dois exames; U volta a todas as janelas." }
+        if let note { text += " " + note } else if isFirst { text += " ⌘→ passa para a próxima série dos dois exames; U volta a todas as janelas." }
         return MeasureOutcome(title: "Exame anterior na tela", text: text, copyText: "")
+    }
+
+    /// O que dizer com os MPR dos dois exames lado a lado.
+    static func planesOutcome(_ plan: Plan) -> MeasureOutcome {
+        MeasureOutcome(title: "MPR dos dois exames", text: "«\(plan.priorSeries.description)»\(dateText(plan.priorStudy.date)) ao lado, no mesmo ponto e na mesma "
+            + "inclinação. Mexa em um e o outro acompanha. U volta ao MPR de antes.", copyText: "")
     }
 
     // MARK: mesmo nível
