@@ -299,6 +299,12 @@ EXAMES = {
         RM_SIEMENS[0], RM_SIEMENS[3], RM_SIEMENS[6]]),
     "rm-3d-anterior": dict(vol=lambda: cabeca(0.6, flexao=14), modalidade="MR", nome="RM 3D", ident="PL17", exame="RM ENCEFALO", data="20260210", campo=1.5,
                            fabricante="GE MEDICAL SYSTEMS", mesa=(5, -8, -32), series=[RM_GE[0], RM_GE[3], ("Ax T1 BRAVO", "t1", "ax", 1.6, {"_margem": 30})]),
+    # O T1 3D de hoje tem contraste; o anterior só o fez com contraste em 5 mm, e o 3D dele é sem contraste e de outro plano.
+    "rm-3d-gd": dict(vol=lambda: cabeca(1), modalidade="MR", nome="RM 3D GD", ident="PL20", exame="RM ENCEFALO", data="20261229", campo=3, series=[
+        RM_SIEMENS[0], RM_SIEMENS[3], RM_SIEMENS[7]]),
+    "rm-3d-gd-anterior": dict(vol=lambda: cabeca(0.6, flexao=14), modalidade="MR", nome="RM 3D GD", ident="PL20", exame="RM ENCEFALO", data="20260210",
+                              campo=1.5, fabricante="GE MEDICAL SYSTEMS", mesa=(5, -8, -32), series=[
+        RM_GE[0], RM_GE[3], ("Ax T1 +C", "t1+", "ax", 5, GD), ("Ax T1 BRAVO", "t1", "ax", 1.6, {"_margem": 30})]),
     # A TC de crânio do plantão: 5 mm para ler, 1 mm em partes moles e em osso; no controle, a cabeça mais fletida e a mesa em outro lugar.
     "tc-3d": dict(vol=lambda: cabeca(1), modalidade="CT", nome="TC 3D", ident="PL18", exame="TC CRANIO", data="20261229", series=[
         ("Topograma 0.6 T20s", "tc", "cor", 5, {"_um": True}), ("Cranio 5.0 H31s", "tc", "ax", 5, {"ConvolutionKernel": "H31s"}),
