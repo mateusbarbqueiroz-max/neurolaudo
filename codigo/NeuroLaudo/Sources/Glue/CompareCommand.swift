@@ -154,7 +154,7 @@ import IsiXPluginKit
         case .unavailable: text += ". Os planos não coincidem: role cada uma."
         }
         if isFirst { text += " ⌘→ passa para a próxima série dos dois exames; U volta a todas as janelas." }
-        return MeasureOutcome(title: "Exame anterior ao lado", text: text, copyText: "")
+        return MeasureOutcome(title: "Exame anterior na tela", text: text, copyText: "")
     }
 
     // MARK: mesmo nível

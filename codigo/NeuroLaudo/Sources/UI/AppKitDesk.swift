@@ -96,6 +96,28 @@ import CoreData
     @objc private func wentBack(_ note: Notification) {
         report = nil
         clickedWindow = nil
+        castAnchor()
+    }
+
+    private var anchor: NSWindow?
+    /// EXPERIÊNCIA
+    private func castAnchor() {
+        let kind = UserDefaults.standard.integer(forKey: "NeuroLaudoAncora")
+        anchor?.orderOut(nil)
+        anchor = nil
+        guard kind > 0, let screen = Self.monitors.last else { return }
+        let side: CGFloat = kind == 3 ? 80 : 1
+        let window = NSWindow(contentRect: NSRect(x: screen.frame.minX + 200, y: screen.frame.minY + 200, width: side, height: side),
+                              styleMask: kind == 3 ? [.titled] : [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.hasShadow = false
+        window.ignoresMouseEvents = true
+        window.isOpaque = false
+        window.backgroundColor = kind == 1 ? .clear : .white
+        if kind == 2 { window.alphaValue = 0.02 }
+        window.collectionBehavior = [.ignoresCycle]
+        window.orderFrontRegardless()
+        anchor = window
     }
 
     private func clicked(_ window: NSWindow) {
