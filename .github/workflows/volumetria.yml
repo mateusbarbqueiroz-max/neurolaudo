@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       onde:
-        description: "linux (8 voluntários), miniatura (recorte em Linux e Mac), ambos, diagnostico ou repeticao (20 voluntários em vários aparelhos)"
+        description: "linux (8 voluntários), miniatura (recorte em Linux e Mac), ambos, diagnostico, repeticao (20 voluntários em vários aparelhos) ou repeticao-idade (101 de 21 a 79 anos)"
         default: "linux"
 
 permissions:
@@ -294,5 +294,77 @@ jobs:
           gh release view teste-volumetria >/dev/null 2>&1 || gh release create teste-volumetria \
             --title "Teste da volumetria (automático)" --prerelease --latest=false \
             --notes "Resultados dos testes automáticos da volumetria em exames públicos. Nenhum dado de paciente. Uso em pesquisa, não validado para diagnóstico." || true
+          find . -maxdepth 1 -type f -empty -delete
+          gh release upload teste-volumetria ./* --clobber
+
+  repeticao-idade:
+    # O limite de repetição muda com a idade ou com o campo? ds005405 (OpenNeuro, CC0): 101 adultos de 21 a 79 anos, cada um com
+    # 4 T1 (2 dias, 2 por dia) da mesma sequência. ds000114: 10 pessoas de 50 a 58 anos, 2 T1 em dias diferentes, em 1,5 T (GE).
+    # As pessoas ganham um número pela ordem da lista; o resumo sai no trabalho seguinte.
+    if: inputs.onde == 'repeticao-idade'
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar o motor de volumetria
+        run: |
+          export NEUROLAUDO_MOTOR="$RUNNER_TEMP/motor"
+          echo "NEUROLAUDO_MOTOR=$NEUROLAUDO_MOTOR" >> "$GITHUB_ENV"
+          NEUROLAUDO_FONTE="$GITHUB_WORKSPACE/engine" bash mac/instalar-volumetria.sh
+      - name: Medir as pessoas desta parte
+        run: |
+          sudo sysctl -w vm.overcommit_memory=1 >/dev/null
+          S=https://s3.amazonaws.com/openneuro.org
+          { curl -fsS --retry 3 "$S/ds005405/participants.tsv" | tr -d '\r' | awk -F'\t' 'NR>1 && $2+0>0 {print "ds005405", $1, $2, $3}'
+            for N in 01 02 03 04 05 06 07 08 09 10; do echo "ds000114 sub-$N 54 all"; done
+          } | awk '{print NR, $0}' | awk -v p="${{ matrix.parte }}" '$1 % 16 == p' > "$RUNNER_TEMP/pessoas"
+          test -s "$RUNNER_TEMP/pessoas"
+          while read -r NUMERO BANCO P IDADE SEXO; do
+            T="$RUNNER_TEMP/t1"; rm -rf "$T"; mkdir -p "$T"
+            if [ "$BANCO" = ds005405 ]; then
+              N=0
+              for A in bhb_run-1 bhb_run-2 glc_run-1 glc_run-2; do
+                N=$((N + 1)); SES="${A%%_*}"
+                curl -fsS --retry 3 "$S/$BANCO/$P/ses-$SES/anat/${P}_ses-${A}_T1w.nii" | gzip -1 > "$T/PAGB00$N.nii.gz"
+              done
+            else
+              curl -fsS --retry 3 -o "$T/EDIN001.nii.gz" "$S/$BANCO/$P/ses-test/anat/${P}_ses-test_T1w.nii.gz"
+              curl -fsS --retry 3 -o "$T/EDIN002.nii.gz" "$S/$BANCO/$P/ses-retest/anat/${P}_ses-retest_T1w.nii.gz"
+            fi
+            "$NEUROLAUDO_MOTOR/venv/bin/python" engine/scripts/validate_retest.py "$T" "$RUNNER_TEMP/saida" \
+              --sujeito "$NUMERO" --sexo "$SEXO" --idade "$IDADE" < /dev/null
+          done < "$RUNNER_TEMP/pessoas"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: idade-${{ matrix.parte }}
+          path: ${{ runner.temp }}/saida/*.json
+          if-no-files-found: warn
+
+  repeticao-idade-resumo:
+    if: always() && inputs.onde == 'repeticao-idade'
+    needs: repeticao-idade
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: idade-*
+          path: ${{ runner.temp }}/medidas
+          merge-multiple: true
+      - name: Resumir
+        run: PYTHONPATH=engine python3 engine/scripts/retest_by_age.py "$RUNNER_TEMP/medidas" "$RUNNER_TEMP/resumo"
+      - name: Publicar
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd "$RUNNER_TEMP/resumo"
           find . -maxdepth 1 -type f -empty -delete
           gh release upload teste-volumetria ./* --clobber
