@@ -753,9 +753,9 @@ extension NeuroLaudoPlugin {
             return "O MPR dele não abre: a série não é um volume de cortes finos."
         }
         // O que estava na frente pode ser o do exame antigo.
-        let isFromPrior = source == prior.id, missing = isFromPrior ? current : prior
+        let isFromPrior = source == prior.id, missing = isFromPrior ? current : prior, place = isFromPrior ? plan.current : plan.prior
         guard !PairedPlanes.isTilted(isFromPrior ? prior : current) else {
-            return "O MPR dele não abriu, porque este está sem a correção da inclinação do gantry: feche-o, abra de novo e responda «Sim» ao IsiX."
+            return "O MPR dele não abriu, porque o que estava aberto não tem a correção da inclinação do gantry. Aperte Y sobre a imagem e responda «Sim» ao IsiX."
         }
         let match = matchVolumes
         let fit = await Task.detached(priority: .userInitiated) { match(own, other) }.value
@@ -763,11 +763,14 @@ extension NeuroLaudoPlugin {
         PluginLog.note("MPR dos dois exames: " + (fit.map { "semelhança \(Fmt.number($0.score, decimals: 2)), confirmado em \(Int(($0.agreement * 100).rounded())) %, \(Int($0.move.degrees.rounded())) graus" }
             ?? "sem encaixe"))
         guard let fit, fit.isCertain else { return "O MPR dele não abriu: não deu para alinhar os dois exames com segurança." }
-        guard desk.openPlanes(of: isFromPrior ? plan.current : plan.prior), let opened = await planesWindow(of: missing) else {
+        await closeUncorrected(missing, place)
+        guard !Task.isCancelled, isShowing(plan) else { return nil }
+        guard desk.openPlanes(of: place), let opened = await planesWindow(of: missing) else {
             return "O IsiX não abriu o MPR dele."
         }
         guard !PairedPlanes.isTilted(missing) else {
-            desk.closePlanes(of: isFromPrior ? plan.current : plan.prior)
+            desk.showSeries([plan.current, plan.prior])
+            desk.closePlanes(of: place)
             return "O MPR dele não fica aberto sem a correção da inclinação do gantry. Para tentar de novo: U duas vezes, e responda «Sim» ao IsiX."
         }
         guard !Task.isCancelled, isShowing(plan) else { return nil }

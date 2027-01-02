@@ -59,11 +59,16 @@ extension NeuroLaudoPlugin {
             return tell(MeasureOutcome(title: "MPR dos dois exames", text: "No mesmo ponto, \(text). Y volta às séries.", copyText: ""), about: pair.current.study)
         }
         desk?.closeLostPlanes(of: nil)
+        await closeUncorrected(source, place)
         guard desk?.showPlanes(of: place, from: spot.place) == true, let opened = await planesWindow(of: source) else {
             throw PluginFailure("O IsiX não abriu o MPR de «\(name)».")
         }
+        guard !PairedPlanes.isTilted(source) else {
+            desk?.showSeries([spot.place])
+            desk?.closePlanes(of: place)
+            throw PluginFailure(Self.tilted)
+        }
         planesOrigins[opened.id] = spot.place
-        if PairedPlanes.isTilted(source) { throw PluginFailure(Self.tilted) }
         // Logo que abre, o IsiX ainda pode não ter as câmeras prontas.
         var tries = autoOpenTiming.window > 0 ? 20 : 1
         while (try? opened.moveCross(to: Self.vector(spot.point))) == nil {
@@ -80,10 +85,18 @@ extension NeuroLaudoPlugin {
              about: place.study)
     }
 
+    /// O MPR que esta série já tinha, aberto pelo IsiX sem corrigir a inclinação do gantry, continuaria torto depois da correção, e com a marca
+    /// de corrigido: fecha antes de se pedir outro.
+    func closeUncorrected(_ viewer: IsiXViewer, _ place: SeriesPlace) async {
+        guard PairedPlanes.isTilted(viewer), ((try? context?.mprWindows()) ?? []).contains(where: { (try? $0.snapshot().source) == viewer.id }) else { return }
+        desk?.closePlanes(of: place)
+        if autoOpenTiming.window > 0 { try? await Task.sleep(nanoseconds: 200_000_000) }
+    }
+
     // MARK: de que série
 
-    private static let tilted = "O IsiX abriu o MPR sem corrigir a inclinação do gantry: os planos estão distorcidos, e a cruz não fica no ponto "
-        + "apontado. Feche-o, aperte Y de novo e responda «Sim». Se o IsiX não perguntar: Ajustes… > 3D, «Inclinação do gantry»."
+    private static let tilted = "Sem corrigir a inclinação do gantry, os planos saem distorcidos, e por isso o MPR não ficou aberto. Aperte Y de novo "
+        + "e responda «Sim» ao IsiX. Se ele não perguntar: Ajustes… > 3D, «Inclinação do gantry»."
     private static let noVolume = "Nenhuma série deste exame tem cortes finos o bastante para o MPR (até 2,5 mm, sem intervalo) neste ponto."
 
     /// A janela de que o MPR sai: a apontada ou, se os cortes dela são grossos, a da melhor série de cortes finos do exame, que abre se ainda não está

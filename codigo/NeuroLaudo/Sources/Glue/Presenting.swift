@@ -266,7 +266,7 @@ struct PlanesOnScreen: Equatable, Sendable {
     @discardableResult func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
     /// O MPR que já estava aberto volta ao tamanho que tinha antes de `openPlanes`.
     func unpairPlanes()
-    /// Fecha o MPR desta série.
+    /// Fecha o MPR desta série, mesmo que o IsiX tenha acabado de abri-lo.
     func closePlanes(of place: SeriesPlace)
     /// Faz `arrange`, que arruma as séries, sem tirar da frente delas os MPR que as cobrem.
     func behindPlanes(_ arrange: () -> Void)
