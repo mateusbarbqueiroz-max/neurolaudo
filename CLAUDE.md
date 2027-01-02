@@ -81,7 +81,10 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - Tecla Y (`Glue/PointedPlanes.swift`): MPR com a cruz no ponto do ponteiro (`desk.pointed`); de uma série grossa, sai da melhor fina do exame
     (`Core/VolumeChoice.swift`), que entra atrás da que se lê, sem mudar a arrumação (`opening(behind:)`). As teclas do MPR não vêm do kit:
     `handleReconstructionKey`. O painel fixo, com o MPR na frente, arruma as séries por trás dele (`behindPlanes`). O MPR cuja janela passa a
-    outra série fica sem dono, e o IsiX não o fecha nem com o exame: `closeLostPlanes`.
+    outra série fica sem dono, e o IsiX não o fecha nem com o exame: `closeLostPlanes`. Com o gantry inclinado, o IsiX pergunta se corrige
+    antes de abrir o MPR; sem a correção ele sai torto, e o complemento o fecha e avisa (`PairedPlanes.isTilted`, `closeUncorrected`). Fechar um MPR
+    logo depois de abrir só por `closePlanes`: antes da volta seguinte do programa, o IsiX o reabre vazio. Exames sintéticos de TC de crânio:
+    `tc-3d`, `tc-gantry-fina` e os anteriores deles.
   - Tecla U sem a mesma sequência no anterior: a mais parecida do mesmo plano (`PriorStudies.closest`) ou a primeira que os dois têm; o aviso
     diz (`Plan.lacking`, `instead`). Com o anterior ainda chegando, só a equivalente serve.
   - Tecla U, nível no exame anterior. Encéfalo: `Core/LevelMatch.swift` (conteúdo dos cortes; série com menos de 7 cm de altura também

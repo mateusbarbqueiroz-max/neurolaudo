@@ -45,6 +45,19 @@ struct HeadPhantom {
                 along: Vec3(x: 5, y: 0, z: 0), down: Vec3(x: 0, y: 5, z: 0), step: Vec3(x: 0, y: 0, z: gap))
         }
 
+        /// Cortes axiais com o gantry inclinado: o plano da imagem gira em torno do eixo X, e a mesa anda como sempre.
+        static func tilted(_ degrees: Double, every gap: Double = 2.5) -> Box {
+            let angle = degrees * .pi / 180, along = Vec3(x: 5, y: 0, z: 0), down = Vec3(x: 0, y: 5 * cos(angle), z: 5 * sin(angle))
+            return Box(size: (42, 48, Int(250 / gap)), origin: Vec3(x: 0, y: 0, z: -130) - along * 20.5 - down * 23.5, along: along, down: down,
+                       step: Vec3(x: 0, y: 0, z: gap))
+        }
+
+        /// Como o IsiX deixa os cortes depois de corrigir a inclinação: no mesmo plano, empilhados na perpendicular a partir do que está no meio.
+        var straightened: Box {
+            let across = along.cross(down), normal = across * (1 / across.length), middle = Double(size.2 / 2), next = normal * step.dot(normal)
+            return Box(size: size, origin: origin + step * middle - next * middle, along: along, down: down, step: next)
+        }
+
         static let sagittal = Box(size: (48, 40, 38), origin: Vec3(x: 95, y: -117, z: 92), along: Vec3(x: 0, y: 5, z: 0), down: Vec3(x: 0, y: 0, z: -5),
                                   step: Vec3(x: -5, y: 0, z: 0))
     }

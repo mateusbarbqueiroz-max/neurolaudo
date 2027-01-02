@@ -14,6 +14,25 @@ import XCTest
     static let slices: (today: [(geometry: IsiXImageGeometry, pixels: IsiXPixelData)], before: [(geometry: IsiXImageGeometry, pixels: IsiXPixelData)]) =
         ((try? HeadPhantom(hasLesion: true).slices(.axial(every: 2.5))) ?? [], (try? HeadPhantom(place: place, gain: 1.4).slices(.axial(-80...130, every: 2.5))) ?? [])
 
+    /// Os mesmos exames em cortes finos com o gantry inclinado, como o aparelho os fez e como o IsiX os deixa depois de corrigir.
+    static let tilted = (today: both(HeadPhantom(hasLesion: true)), before: both(HeadPhantom(place: place, gain: 1.4)))
+
+    private static func both(_ head: HeadPhantom) -> (made: [(geometry: IsiXImageGeometry, pixels: IsiXPixelData)], corrected: [(geometry: IsiXImageGeometry, pixels: IsiXPixelData)]) {
+        let box = HeadPhantom.Box.tilted(20)
+        return ((try? head.slices(box)) ?? [], (try? head.slices(box.straightened)) ?? [])
+    }
+
+    /// Ao abrir o MPR de uma série inclinada, o IsiX pergunta se corrige, e a resposta é esta.
+    static func answerTilt(_ h: Harness, _ corrects: Bool) {
+        let opens = h.desk.onOpenPlanes
+        h.desk.onOpenPlanes = { [weak h] place in
+            if corrects, let source = h?.context.stubViewers.first(where: { $0.stubSeries.seriesInstanceUID == place.series }) {
+                source.stubSlices = (place.study == "hoje" ? tilted.today : tilted.before).corrected
+            }
+            return opens?(place) ?? false
+        }
+    }
+
     static func load(_ h: Harness, name: String = "RM ENCEFALO") {
         let day = 86_400.0
         h.context.stubDatabase.stubStudies = [
@@ -59,6 +78,10 @@ import XCTest
             if h.context.stubMPRWindows.contains(where: { $0.stubSnapshot.source == source.id && !$0.stubIsLost }) { return true }
             h.context.stubOpenMPR(window(of: source, cross: IsiXVector3(x: 0, y: 0, z: 25)))
             return true
+        }
+        h.desk.onClosePlanes = { [weak h] place in
+            guard let h, let source = h.context.stubViewers.first(where: { $0.stubSeries.seriesInstanceUID == place.series }) else { return }
+            for window in h.context.stubMPRWindows where window.stubSnapshot.source == source.id { h.context.stubCloseMPR(window) }
         }
         h.desk.onChangePlanes = { [weak h] place, change in
             guard let h, let source = h.context.stubViewers.first(where: { $0.stubSeries.seriesInstanceUID == place.series }) else { return }

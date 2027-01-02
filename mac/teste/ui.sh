@@ -167,6 +167,32 @@ outros() { menu "Plug-ins|Plugins" "Outros|Others" "$1"; }
 fechar_tudo() { menu "Janela|Window" "Fechar todos os visualizadores|Close All Viewers"; }
 lado_a_lado() { menu "Janela|Window" "Janelas do visualizador 2D lado a lado|Tile 2D Viewer Windows"; }
 
+# Responde a uma pergunta do IsiX: clica no botão que tem um destes nomes, em português ou em inglês.
+responder() {
+  /usr/bin/osascript - "$1" 2>&1 <<'EOF' || true
+on run argv
+  set AppleScript's text item delimiters to "|"
+  set nomes to text items of (item 1 of argv)
+  tell application "System Events" to tell process "IsiX DICOM Viewer"
+    repeat with w in (get windows)
+      repeat with n in nomes
+        try
+          if exists button (n as text) of w then
+            click button (n as text) of w
+            return "respondido: " & n
+          end if
+        end try
+      end repeat
+    end repeat
+  end tell
+  return "nenhuma pergunta com " & (item 1 of argv)
+end run
+EOF
+}
+
+# Há exatamente este número de MPR abertos? quantos_mpr N
+quantos_mpr() { local l n; l="$(rato janelas | grep "^MPR: .*| camada 0 |")"; n=$(grep -c . <<< "$l"); echo "${l:-nenhum MPR}"; [ "$n" = "$1" ]; }
+
 # Onde está a janela de imagem de uma série, em pontos da tela: x y largura altura. Se dois exames a mostram, a da esquerda.
 janela() { rato janelas | awk -F ' [|] ' -v n="$1" 'index($1, n) == 1 && $2 == "camada 0" { gsub(/[,x]/, " ", $3); print $3 }' | sort -n | head -1; }
 # O ponto da tela de um pixel (coluna, linha) da imagem de 128 x 128 desta série, ajustada à janela. A tela dos servidores varia.

@@ -103,8 +103,27 @@ final class RigidMatchTests: XCTestCase {
         XCTAssertNil(planes(20, every: 1).volume(pixel: 1), "2 cm de altura")
         XCTAssertNil(planes(160, every: 1) { slice, center, _ in if slice > 80 { center.z -= 1 } }.volume(pixel: 1), "falta um corte")
         XCTAssertNil(planes(160, every: 1) { slice, center, _ in center.z = 120 - Double(slice / 2) }.volume(pixel: 1), "cada corte duas vezes")
-        XCTAssertNil(planes(160, every: 1) { slice, center, _ in center.y += 0.2 * Double(slice) }.volume(pixel: 0.5), "gantry inclinado")
+        XCTAssertNil(planes(160, every: 1) { slice, center, _ in center.y += 1.2 * Double(slice) }.volume(pixel: 0.5), "50 graus: isso não é o gantry")
         XCTAssertNil(planes(60, every: 1) { slice, _, normal in if slice > 30 { normal = Vec3(x: 0, y: 0.1, z: 0.995) } }.volume(pixel: 1), "dois blocos")
+    }
+
+    /// Com o gantry inclinado, cada corte anda no plano da imagem. É um volume, mas o IsiX só o mostra direito depois de corrigir a inclinação.
+    func testATiltedGantryIsAVolumeThatIsNotStraight() throws {
+        let straight = try XCTUnwrap(planes(160, every: 1).volume(pixel: 1))
+        XCTAssertTrue(straight.isStraight)
+        let tilted = try XCTUnwrap(planes(160, every: 1) { slice, center, _ in center.y += 0.364 * Double(slice) }.volume(pixel: 0.5))
+        XCTAssertEqual(tilted.tilt, 20, accuracy: 0.1)
+        XCTAssertFalse(tilted.isStraight)
+    }
+
+    /// O encaixe vale também para um volume feito com o gantry inclinado.
+    func testATiltedVolumeMatchesTheStraightOne() throws {
+        let tilted = try XCTUnwrap(HeadPhantom().volume(.tilted(20))), other = try XCTUnwrap(HeadPhantom(place: PlanesExam.place, gain: 1.4).volume(.axial(-80...130, every: 2.5)))
+        let fit = try XCTUnwrap(RigidMatch.fit(from: tilted, to: other))
+        XCTAssertTrue(fit.isCertain)
+        for point in [Vec3(x: 60, y: 0, z: 0), Vec3(x: -60, y: 20, z: 30), Vec3(x: 0, y: -80, z: 10), Vec3(x: 0, y: 30, z: -60)] {
+            XCTAssertLessThan((fit.move.apply(point) - PlanesExam.place.apply(point)).length, 1.5)
+        }
     }
 
     /// A imagem de referência da GE vem antes dos cortes, em outro plano; as posições do DICOM têm poucas casas.

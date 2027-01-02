@@ -247,6 +247,69 @@ final class PairedPlanesTests: XCTestCase {
         XCTAssertTrue(text.contains("t1_mprage_tra") && text.contains("cortes finos"), text)
     }
 
+    /// O anterior foi feito com o gantry inclinado: o IsiX pergunta se corrige. Sem a correção, o MPR dele fica torto e não pode acompanhar o outro.
+    @MainActor func testATiltedPriorIsPairedOnlyWhenCorrected() async throws {
+        for corrects in [true, false] {
+            let h = try Harness(), (viewer, mpr) = try openToday(h)
+            h.context.stubDatabase.stubSeriesSlices["a-t1"] = PlanesExam.tilted.before.made
+            PlanesExam.answerTilt(h, corrects)
+            XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+            await h.plugin.levelTask?.value
+            XCTAssertTrue(h.desk.requests.contains(.openPlanes(before)))
+            XCTAssertEqual(h.plugin.planes != nil, corrects)
+            // O MPR torto, com a mesma série no nome, não fica por cima do de hoje.
+            XCTAssertEqual(h.desk.requests.suffix(2), corrects ? [.openPlanes(before), .pairPlanes(today, before)]
+                : [.showSeries([today, before]), .closePlanes(before)])
+            XCTAssertEqual(h.context.stubMPRWindows.count, corrects ? 2 : 1)
+            let notice = try XCTUnwrap(h.presenter.shown.last)
+            if corrects {
+                XCTAssertEqual(notice.title, "MPR dos dois exames")
+                XCTAssertLessThan(distance(h.context.stubMPRWindows.last?.stubSnapshot.cross, Self.place.apply(Vec3(x: -35, y: 10, z: 20))), 1)
+            } else {
+                XCTAssertTrue(notice.text.contains("inclinação do gantry"), notice.text)
+            }
+            XCTAssertEqual(mpr.stubDrives, 0)
+        }
+    }
+
+    /// O MPR do anterior já estava aberto, sem a correção, e continuaria torto depois dela: entra outro no lugar dele.
+    @MainActor func testAnUncorrectedPriorMPRIsReplaced() async throws {
+        let h = try Harness(), (viewer, _) = try openToday(h)
+        h.context.stubDatabase.stubSeriesSlices["a-t1"] = PlanesExam.tilted.before.made
+        let prior = try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "a-t1")), old = PlanesExam.window(of: prior, cross: IsiXVector3(x: 0, y: 0, z: 0))
+        h.context.stubOpenMPR(old)
+        h.desk.isReconstructionInFront = true
+        PlanesExam.answerTilt(h, true)
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        await h.plugin.levelTask?.value
+        XCTAssertEqual(h.desk.requests.suffix(3), [.closePlanes(before), .openPlanes(before), .pairPlanes(today, before)])
+        XCTAssertFalse(h.context.stubMPRWindows.contains { $0.id == old.id })
+        XCTAssertNotNil(h.plugin.planes)
+    }
+
+    /// O MPR que está aberto é que está torto: o do anterior não entra ao lado dele.
+    @MainActor func testATiltedMPRIsNotPairedUntilYOpensAnother() async throws {
+        let h = try Harness(), (viewer, old) = try openToday(h)
+        viewer.stubSlices = PlanesExam.tilted.today.made
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        await h.plugin.levelTask?.value
+        XCTAssertFalse(h.desk.requests.contains(.openPlanes(before)))
+        XCTAssertNil(h.plugin.planes)
+        let text = try XCTUnwrap(h.presenter.shown.last).text
+        XCTAssertTrue(text.contains("inclinação do gantry") && text.contains("Aperte Y"), text)
+        // Como diz o aviso: Y sobre a imagem, e «Sim».
+        PlanesExam.answerTilt(h, true)
+        h.desk.isReconstructionInFront = false
+        h.desk.pointed = PointedImage(place: today, pixel: IsiXPixelPoint(x: 12, y: 20))
+        h.advance(5)
+        XCTAssertTrue(h.context.stubPress("y", viewer: viewer))
+        await h.plugin.planesTask?.value
+        await h.plugin.levelTask?.value
+        XCTAssertNotNil(h.plugin.planes)
+        XCTAssertFalse(h.context.stubMPRWindows.contains { $0.id == old.id })
+        XCTAssertEqual(h.context.stubMPRWindows.count, 2)
+    }
+
     /// Um encaixe de que se duvida não move o MPR de ninguém.
     @MainActor func testADoubtfulMatchDoesNotOpenIt() async throws {
         let h = try Harness(), (viewer, _) = try openToday(h)

@@ -605,6 +605,15 @@ Lido no código e visto no servidor Mac:
   (`viewerClosed`), **Fechar este exame** não o fecha, e a mesma série reaberta ganha outro MPR. Ele ficava na tela depois do exame
   concluído. O complemento fecha os que as séries cobrem e, quando o exame sai da tela, todos os dele (`closeLostPlanes`); o exame vem das
   imagens do próprio MPR (`pixList`, `studyObj`). Com o MPR ortogonal 2D, o curvo ou o 3D abertos, o IsiX não troca a série da janela.
+- **Gantry inclinado:** antes de qualquer visualizador 3D, o IsiX pergunta se corrige a inclinação (`displayWarningIfGantryTitled`), até a
+  resposta virar regra (**Não perguntar novamente**, ou **Ajustes… > 3D > Inclinação do gantry**; `GantryTiltCorrectionPolicy`: 0 pergunta,
+  1 corrige, 2 nunca). Com **Sim**, ele desloca os cortes na própria janela da série, e a geometria que o kit dá passa a ser a corrigida: o
+  ponto do paciente não muda. Com **Não**, o MPR abre torto, e a cruz vai para outro lugar. Se depois a resposta é **Sim**, o IsiX traz de
+  volta o MPR que já estava aberto, com a marca **Inclinação corrigida**, e ele continua torto. Por isso o complemento confere a série depois
+  de abrir (`PairedPlanes.isTilted`), fecha o MPR torto e nunca reaproveita um aberto antes da correção (`closeUncorrected`). A pergunta sobre
+  os valores muito altos da TC (metal) só aparece na renderização de volume, não no MPR.
+- **O MPR recém-aberto é mostrado de novo:** `openObliqueMPR` chama `showWindow` outra vez na volta seguinte do programa. Fechado antes disso,
+  ele reaparece vazio, sem comandos, e fica na tela até depois do exame: `closePlanes` espera essa volta.
 - **Com o mouse:** arrastar uma linha longe do centro gira os outros dois planos, e não o plano em que ela está. Dois cliques em um plano o
   fazem encher a janela, e mais dois trazem os três de volta. A barra de espaço esconde as linhas.
 - **Teclas:** o kit não entrega as do MPR; o complemento as ouve pelo AppKit. De fábrica, **Y** é a ferramenta da cruz do **MPR ortogonal

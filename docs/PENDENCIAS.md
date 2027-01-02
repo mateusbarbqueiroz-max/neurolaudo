@@ -132,6 +132,10 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
   volta às séries, no ponto da cruz; com a comparação na tela, abre os MPR dos dois exames. As letras do NeuroLaudo passaram a valer também
   dentro do MPR, sem **⌃⌥**, e ele fica ao lado do painel fixo. Conferido no IsiX, com o laudo na frente e sem ele, com as imagens em um e nos
   dois monitores. Falta ver com exames do hospital e no Mac do usuário.
+- **MPR na TC de crânio** (02/01/2027): conferido no IsiX com exames sintéticos: **Y** sobre o corte de 5 mm abre o MPR da série de 1 mm em
+  partes moles, e **U** põe o do controle ao lado. Com o gantry inclinado, o IsiX pergunta se corrige a inclinação: com **Sim**, tudo fica no
+  lugar; com **Não**, os planos saem distorcidos, e o NeuroLaudo fecha o MPR e avisa. Antes, ele dizia que faltavam cortes finos. Falta ver
+  com TC reais.
 - **MPR que sobrava na tela** (02/01/2027): com o MPR aberto, se a janela da série passava a mostrar outra (miniatura, **⌘→**, **K**), o IsiX
   deixava o MPR sem dono: ele não fechava mais, nem com o exame concluído, e o paciente seguinte abria com o MPR do anterior ainda na tela.
   Agora o NeuroLaudo o fecha quando as outras séries o cobrem e sempre que o exame sai da tela. Conferido no IsiX.

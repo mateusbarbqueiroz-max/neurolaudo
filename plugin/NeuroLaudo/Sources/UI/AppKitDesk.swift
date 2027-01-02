@@ -931,6 +931,14 @@ import IsiXPluginKit
         planesKept = []
     }
 
+    func closePlanes(of place: SeriesPlace) {
+        let windows = Self.planesShown.filter { Self.source(of: $0) == place }
+        // O IsiX mostra outra vez, logo em seguida, o MPR que acabou de abrir: fechado antes disso, ele voltaria à tela vazio e sem comandos.
+        Task { @MainActor in
+            for window in windows { window.close() }
+        }
+    }
+
     /// Os MPR que cobrem as séries do monitor deles, da frente para trás.
     private static var planesOverSeries: [NSWindow] {
         var open: [NSScreen] = [], planes: [NSWindow] = []

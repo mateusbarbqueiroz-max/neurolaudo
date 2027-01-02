@@ -226,8 +226,10 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
    de volta o exame que você lia, com o antigo ao lado. **U** devolve o exame inteiro, cada série no corte
    em que estava. Para ver só o antigo, clique no botão mais uma vez.
 4. **Y** abre o MPR com a cruz no ponto em que está o ponteiro. Viu algo no FLAIR? Deixe o ponteiro em cima e aperte **Y**: como cortes de
-   5 mm não dão MPR, abre o do T1 3D do mesmo exame (o com contraste, se houver), no mesmo ponto. **Y** de novo volta às séries, todas no
-   corte em que a cruz ficou. O MPR continua pronto atrás delas: o **Y** seguinte, em outro ponto, é imediato.
+   5 mm não dão MPR, abre o do T1 3D do mesmo exame (o com contraste, se houver), no mesmo ponto. Na TC, abre o da série fina. **Y** de novo
+   volta às séries, todas no corte em que a cruz ficou. O MPR continua pronto atrás delas: o **Y** seguinte, em outro ponto, é imediato.
+   Se a TC foi feita com o gantry inclinado, o IsiX pergunta antes se corrige a inclinação. Responda **Sim** e marque **Não perguntar
+   novamente**: daí em diante ele corrige sempre. Com **Não**, os planos sairiam distorcidos, e o NeuroLaudo fecha o MPR.
    As letras são as mesmas dentro do MPR: **G** mede, **U** compara, **N** mostra as outras.
 5. **Meça**: tecla **L** (ferramenta de comprimento do IsiX), desenhe e aperte **G**. O número já fica
    copiado, e a frase entra no texto do exame.

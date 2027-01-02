@@ -59,9 +59,16 @@ extension NeuroLaudoPlugin {
             return tell(MeasureOutcome(title: "MPR dos dois exames", text: "No mesmo ponto, \(text). Y volta às séries.", copyText: ""), about: pair.current.study)
         }
         desk?.closeLostPlanes(of: nil)
+        await closeUncorrected(source, place)
         guard desk?.showPlanes(of: place, from: spot.place) == true, let opened = await planesWindow(of: source) else {
             throw PluginFailure("O IsiX não abriu o MPR de «\(name)».")
         }
+        guard !PairedPlanes.isTilted(source) else {
+            desk?.showSeries([spot.place])
+            desk?.closePlanes(of: place)
+            throw PluginFailure(Self.tilted)
+        }
+        planesOrigins[opened.id] = spot.place
         // Logo que abre, o IsiX ainda pode não ter as câmeras prontas.
         var tries = autoOpenTiming.window > 0 ? 20 : 1
         while (try? opened.moveCross(to: Self.vector(spot.point))) == nil {
@@ -69,7 +76,6 @@ extension NeuroLaudoPlugin {
             guard tries > 0 else { throw PluginFailure("O MPR abriu, mas não consegui levar a cruz ao ponto apontado.") }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
-        planesOrigins[opened.id] = spot.place
         let miss = (try? opened.snapshot())?.cross.map { (Vec3($0) - spot.point).length }
         PluginLog.note("MPR com a cruz a \(miss.map(Fmt.mm) ?? "?") do ponto \(spot.isPointed ? "apontado" : "do meio do corte")")
         // Com a comparação na tela, entra também o do outro exame.
@@ -79,8 +85,18 @@ extension NeuroLaudoPlugin {
              about: place.study)
     }
 
+    /// O MPR que esta série já tinha, aberto pelo IsiX sem corrigir a inclinação do gantry, continuaria torto depois da correção, e com a marca
+    /// de corrigido: fecha antes de se pedir outro.
+    func closeUncorrected(_ viewer: IsiXViewer, _ place: SeriesPlace) async {
+        guard PairedPlanes.isTilted(viewer), ((try? context?.mprWindows()) ?? []).contains(where: { (try? $0.snapshot().source) == viewer.id }) else { return }
+        desk?.closePlanes(of: place)
+        if autoOpenTiming.window > 0 { try? await Task.sleep(nanoseconds: 200_000_000) }
+    }
+
     // MARK: de que série
 
+    private static let tilted = "Sem corrigir a inclinação do gantry, os planos saem distorcidos, e por isso o MPR não ficou aberto. Aperte Y de novo "
+        + "e responda «Sim» ao IsiX. Se ele não perguntar: Ajustes… > 3D, «Inclinação do gantry»."
     private static let noVolume = "Nenhuma série deste exame tem cortes finos o bastante para o MPR (até 2,5 mm, sem intervalo) neste ponto."
 
     /// A janela de que o MPR sai: a apontada ou, se os cortes dela são grossos, a da melhor série de cortes finos do exame, que abre se ainda não está
@@ -117,10 +133,10 @@ extension NeuroLaudoPlugin {
 
     /// A série desta janela é um volume de cortes finos e, se `point` é dado, ele está dentro dela.
     private static func isVolume(_ viewer: IsiXViewer, around point: Vec3?) -> Bool {
-        guard let planes = SlicePlanes(of: viewer), let any = planes.stack.first, let image = try? viewer.geometry(slice: any),
-              planes.volume(pixel: min(image.columnSpacing, image.rowSpacing)) != nil else { return false }
+        guard SlicePlanes.volume(of: viewer) != nil else { return false }
         guard let point else { return true }
-        guard let direction = planes.direction, let slice = planes.slice(through: point, like: direction), let near = try? viewer.geometry(slice: slice),
+        guard let planes = SlicePlanes(of: viewer), let direction = planes.direction, let slice = planes.slice(through: point, like: direction),
+              let near = try? viewer.geometry(slice: slice),
               abs((point - planes.centers[slice]).dot(planes.normals[slice])) <= SlicePlanes.thinMM else { return false }
         let pixel = near.pixelPoint(of: vector(point))
         return (0...Double(near.columns)).contains(pixel.x) && (0...Double(near.rows)).contains(pixel.y)

@@ -310,6 +310,9 @@ EXAMES = {
     # Um volume fino feito com o gantry inclinado: o IsiX só faz o MPR depois de corrigir a inclinação.
     "tc-gantry-fina": dict(vol=lambda: cabeca(1), modalidade="CT", nome="TC GANTRY FINA", ident="PL19", exame="TC CRANIO", data="20261229", series=[
         ("Cranio 5.0 inclinado", "tc", "gantry", 5, {"GantryDetectorTilt": GANTRY}), ("Cranio 1.0 inclinado", "tc", "gantry", 1.6, {"GantryDetectorTilt": GANTRY})]),
+    "tc-gantry-fina-anterior": dict(vol=lambda: cabeca(0.6, flexao=14), modalidade="CT", nome="TC GANTRY FINA", ident="PL19", exame="TC CRANIO", data="20261110",
+                                    mesa=(5, -8, -32), series=[
+        ("Cranio 5.0 inclinado", "tc", "gantry", 5, {"GantryDetectorTilt": GANTRY}), ("Cranio 1.0 inclinado", "tc", "gantry", 1.6, {"GantryDetectorTilt": GANTRY})]),
     "rm-lombar": dict(vol=coluna, modalidade="MR", nome="RM LOMBAR", ident="PL04", exame="RM COLUNA LOMBAR", data="20261229", campo=1.5,
                       series=COLUNA_SIEMENS),
     # Com a curva de uma lombar de verdade e o axial em blocos, cada um no plano do disco.

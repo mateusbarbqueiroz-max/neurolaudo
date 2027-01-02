@@ -95,7 +95,7 @@ jobs:
           python engine/scripts/make_phantom.py --t1 "$RUNNER_TEMP/t1"
           python engine/scripts/make_phantom.py --flair "$RUNNER_TEMP/flair"
           python engine/scripts/make_worklist.py "$RUNNER_TEMP/coluna" rm-lombar-curva rm-lombar-curva-anterior \
-            rm-coluna-partes rm-coluna-partes-anterior tc-gantry tc-gantry-anterior rm-nomes rm-nomes-anterior
+            rm-coluna-partes rm-coluna-partes-anterior tc-gantry tc-gantry-anterior tc-gantry-fina rm-nomes rm-nomes-anterior
           # A coluna em partes e o exame anterior dela ficam em JPEG 2000, que alguns PACS mandam: quem lê os sagitais é o macOS.
           python engine/scripts/to_jpeg2000.py "$RUNNER_TEMP/coluna/rm-coluna-partes" "$RUNNER_TEMP/coluna/rm-coluna-partes-anterior"
           # Um exame de RM que só o PACS de teste tem: é ele que o link do botão do PACS vai buscar.
@@ -547,6 +547,27 @@ jobs:
           screencapture -x "$SAIDA/5o-gantry.png" || echo "captura falhou"
           # A mesa está 45 mm mais baixa: ao longo da normal dos cortes inclinados, 42.
           conferir "U com o gantry inclinado em um dos exames" anotado 1m 'comparação: mesmo nível a -[45][0-9] mm, .*, inclinação [12][0-9] graus$'
+          # Um volume fino feito com o gantry inclinado: antes de abrir o MPR, o IsiX pergunta se corrige.
+          fechar_tudo
+          sleep 3
+          open -a "$APP" "$RUNNER_TEMP/coluna/tc-gantry-fina" || echo "open falhou"
+          sleep 12
+          clicar_isix "Copy Links"
+          sleep 15
+          y_e_responde() {
+            rato mover "$(na_imagem "Cranio 5.0 inclinado" 41 69)"
+            sleep 1
+            teclar y "control down, option down"
+            sleep 10
+            responder "$1"
+            sleep 12
+            screencapture -x "$SAIDA/$2.png" || echo "captura falhou"
+          }
+          y_e_responde "Não|No" 5o-gantry-sem-correcao
+          conferir "Y na TC com o gantry inclinado, sem a correção: o MPR torto não fica aberto" quantos_mpr 0
+          y_e_responde "Sim|Yes" 5p-gantry-corrigido
+          conferir "com a correção, a cruz fica no ponto" anotado 1m 'MPR com a cruz a 0,[0-9] mm do ponto apontado'
+          conferir "e o MPR fica aberto" quantos_mpr 1
 
       - name: Séries com o nome do protocolo do aparelho, e uma série de dois ecos
         if: contains('tudo coluna', inputs.etapa || 'tudo')

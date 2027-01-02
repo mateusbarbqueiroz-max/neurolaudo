@@ -151,6 +151,9 @@ import IsiXPluginKit
         while let rest { await rest.value }
     }
 
+    /// Estes cortes foram feitos com o gantry inclinado, e o IsiX não os corrigiu: o MPR deles sai torto.
+    static func isTilted(_ viewer: IsiXViewer) -> Bool { SlicePlanes.volume(of: viewer)?.isStraight == false }
+
     private func pose(_ side: Side) -> PlanePose? {
         let screen = desk?.screen(of: side.place)
         sizes[side.window.id] = screen?.window
@@ -174,8 +177,7 @@ import IsiXPluginKit
 
     /// A série de uma janela, reduzida para o encaixe. `nil` se ela não é um volume.
     static func volume(of viewer: IsiXViewer) async -> CoarseVolume? {
-        guard let planes = SlicePlanes(of: viewer), let any = planes.stack.first, let image = try? viewer.geometry(slice: any),
-              let volume = planes.volume(pixel: min(image.columnSpacing, image.rowSpacing)), let corner = try? viewer.geometry(slice: volume.slices[0]),
+        guard let volume = SlicePlanes.volume(of: viewer), let corner = try? viewer.geometry(slice: volume.slices[0]),
               var builder = CoarseVolumeBuilder(width: corner.columns, height: corner.rows, columnSpacing: corner.columnSpacing, rowSpacing: corner.rowSpacing,
                                                 position: Vec3(corner.imagePosition), rowDirection: Vec3(corner.rowDirection),
                                                 columnDirection: Vec3(corner.columnDirection), step: volume.step) else { return nil }

@@ -40,6 +40,7 @@ se repete em todo exame, depois o que pode levar a erro.
 | Ver nos três planos algo achado em um FLAIR de 5 mm pedia achar o T1 3D, abrir o MPR e levar a cruz até o mesmo ponto | **Y** com o ponteiro em cima faz tudo; **Y** de novo volta às séries, no ponto da cruz (02/01/2027) |
 | Dentro do MPR, toda letra pedia **⌃⌥** | Valem as mesmas letras das séries (02/01/2027) |
 | O painel fixo cobria a borda do MPR, e abri-lo escondia o MPR atrás das séries | O MPR fica na frente, ao lado dele (02/01/2027) |
+| Trocada a sequência com o MPR aberto, ele ficava na tela depois de o exame concluído, e o paciente seguinte abria ao lado do MPR do anterior | Ele fecha com o exame, ou antes, quando as séries o cobrem (02/01/2027) |
 | Saber em que nível está um corte axial pedia voltar ao sagital e contar | **N R** escreve o nível no alto de cada corte |
 
 ### Medir
@@ -193,6 +194,8 @@ Limites que ficaram:
   compare no MPR (**Y**): ali os planos do anterior acompanham a inclinação. Entre séries de 5 mm, isso não tem conserto.
 - No MPR dos dois exames, o encaixe é o do crânio inteiro. Depois de uma cirurgia, ou com efeito de massa, o osso coincide, e o que saiu do
   lugar aparece deslocado: é o que se quer ver. Só 4 dos pares de TC são de crânio de verdade (3 pacientes); confira o primeiro caso de TC.
+  Dentro do IsiX, a TC foi vista com exames sintéticos: **Y** sobre o corte de 5 mm abre o MPR da série de 1 mm, e **U** põe o do controle ao
+  lado, também com o gantry inclinado em um exame ou nos dois.
 - Uma escoliose que mudou entre os exames não se corrige com um deslocamento só: o nível fica certo, e o lado, até 15 mm fora.
 - Com os ombros cortados pelo campo, no fim do pescoço, a segunda área pode não ser reconhecida como contralateral.
 - Se nem o nome nem o cabeçalho falam em contraste, a técnica diz "sem". Confira.

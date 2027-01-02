@@ -254,11 +254,10 @@ sete 45; sleep 0.6; sete 45; sleep 4
 mpr_largo() { local l; l="$(largura_do_mpr)"; echo "antes $LARGO, agora $l"; [ -n "$l" ] && [ "$l" = "$LARGO" ] && primeira "MPR: t1_mprage"; }
 conferir "sem o painel, o MPR volta à largura de antes" mpr_largo
 # A janela que passa a outra série solta o MPR, e o IsiX não o fecha mais, nem com o exame.
-sem_mpr() { local l; l="$(rato janelas | grep "^MPR: ")"; echo "${l:-nenhum MPR}"; [ -z "$l" ]; }
 sete 16; sleep 4; sete 32; espera "Ax T1 BRAVO"; sete 124 "command down"; sleep 8
-conferir "outra sequência nos dois exames: o MPR da que saiu não fica por trás" sem_mpr
+conferir "outra sequência nos dois exames: o MPR da que saiu não fica por trás" quantos_mpr 0
 sete 7 "$CO"; sleep 4
-conferir "exame concluído: nenhum MPR dele fica na tela" sem_mpr
+conferir "exame concluído: nenhum MPR dele fica na tela" quantos_mpr 0
 
 fechar_isix; abrir_isix; sleep 2
 abrir PL03261229 6; sleep 3; laudo; sete 14 "$CO"; sleep 2

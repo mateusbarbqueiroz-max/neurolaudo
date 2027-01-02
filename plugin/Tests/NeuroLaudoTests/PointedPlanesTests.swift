@@ -82,6 +82,64 @@ final class PointedPlanesTests: XCTestCase {
         }
     }
 
+    /// Com o gantry inclinado, o IsiX pergunta se corrige antes de abrir o MPR. Com «Sim», a cruz fica no ponto; com «Não», os planos saem tortos, e o
+    /// aviso diz. Y de novo volta às séries nos dois casos.
+    @MainActor func testATiltedGantryIsCorrectedByIsiX() async throws {
+        for corrects in [true, false] {
+            let h = try Harness(), viewer = try open(h, "h-flair")
+            h.context.stubDatabase.stubSeriesSlices["h-t1"] = PlanesExam.tilted.today.made
+            PlanesExam.answerTilt(h, corrects)
+            try viewer.setCurrentSlice(20)
+            h.desk.pointed = PointedImage(place: flair, pixel: IsiXPixelPoint(x: 10, y: 25))
+            let spot = try point(viewer, 10, 25)
+            XCTAssertTrue(h.context.stubPress("y", viewer: viewer))
+            await h.plugin.planesTask?.value
+            let notice = try XCTUnwrap(h.presenter.shown.last)
+            h.advance(5)
+            guard !corrects else {
+                XCTAssertEqual(h.desk.requests, [.openBehind(flair), .showPlanes(today)])
+                XCTAssertEqual(notice.title, "MPR")
+                XCTAssertTrue(notice.text.contains("ponto apontado"), notice.text)
+                XCTAssertLessThan(distance(h.context.stubMPRWindows.last?.stubSnapshot.cross, spot), 0.01)
+                h.desk.requests = []
+                h.desk.isReconstructionInFront = true
+                h.desk.pointed = nil
+                XCTAssertTrue(h.context.stubPress("y", viewer: try XCTUnwrap(h.context.stubViewers.last)))
+                XCTAssertEqual(h.desk.requests, [.showSeries([flair])])
+                continue
+            }
+            // O MPR torto fecha, e volta a série em que se apontou.
+            XCTAssertEqual(h.desk.requests, [.openBehind(flair), .showPlanes(today), .showSeries([flair]), .closePlanes(today)])
+            XCTAssertEqual(h.context.stubMPRWindows.count, 0)
+            XCTAssertEqual(notice.style, .problem)
+            XCTAssertTrue(notice.text.contains("inclinação do gantry") && notice.text.contains("Sim"), notice.text)
+            // Y de novo, agora com «Sim»: abre outro, no ponto.
+            PlanesExam.answerTilt(h, true)
+            XCTAssertTrue(h.context.stubPress("y", viewer: viewer))
+            await h.plugin.planesTask?.value
+            XCTAssertEqual(h.context.stubMPRWindows.count, 1)
+            XCTAssertLessThan(distance(h.context.stubMPRWindows.last?.stubSnapshot.cross, spot), 0.01)
+        }
+    }
+
+    /// O MPR que já estava aberto, sem a correção, continuaria torto depois dela: Y abre outro.
+    @MainActor func testAnUncorrectedMPRIsReplacedByTheCorrectedOne() async throws {
+        let h = try Harness(), viewer = try open(h, "h-flair")
+        h.context.stubDatabase.stubSeriesSlices["h-t1"] = PlanesExam.tilted.today.made
+        let thin = try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "h-t1")), old = PlanesExam.window(of: thin, cross: IsiXVector3(x: 0, y: 0, z: 0))
+        h.context.stubOpenMPR(old)
+        PlanesExam.answerTilt(h, true)
+        try viewer.setCurrentSlice(20)
+        h.desk.pointed = PointedImage(place: flair, pixel: IsiXPixelPoint(x: 10, y: 25))
+        let spot = try point(viewer, 10, 25)
+        XCTAssertTrue(h.context.stubPress("y", viewer: viewer))
+        await h.plugin.planesTask?.value
+        XCTAssertEqual(h.desk.requests, [.closePlanes(today), .showPlanes(today)])
+        XCTAssertEqual(h.context.stubMPRWindows.count, 1)
+        XCTAssertNotEqual(h.context.stubMPRWindows.last?.id, old.id)
+        XCTAssertLessThan(distance(h.context.stubMPRWindows.last?.stubSnapshot.cross, spot), 0.01)
+    }
+
     /// Y com o MPR na frente: as séries voltam no ponto em que a cruz ficou, com a que se lia ativa.
     @MainActor func testYAgainGoesBackToTheSeriesAtTheCross() async throws {
         let h = try Harness(), viewer = try open(h, "h-flair")
