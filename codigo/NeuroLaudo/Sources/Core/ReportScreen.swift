@@ -62,6 +62,33 @@ struct ReportScreen {
     }
 }
 
+/// A lista de exames escondida atrás do laudo em tela cheia (ou em outra mesa do macOS). Quando o IsiX não tem nenhuma janela à mostra, o
+/// macOS, ao trazê-lo para a frente, troca a tela cheia pela lista: o laudo sumia a cada exame que chegava. Com uma janela invisível no
+/// monitor das imagens, ele não troca.
+enum HiddenList {
+    /// Onde fica a janela invisível; `nil`: não precisa. Se o monitor da lista também recebe imagens, a troca é para mostrá-las.
+    static func anchor(list: CGRect, images: [CGRect]) -> CGPoint? {
+        guard let first = images.first, ScreenOrder.screen(of: list, among: images) == nil else { return nil }
+        return CGPoint(x: first.midX.rounded(), y: first.midY.rounded())
+    }
+
+    /// O usuário chamou o IsiX, por ⌘Tab ou pelo Dock, e quer ver a lista? O link do PACS vem logo depois de um clique na página. Na
+    /// dúvida, a lista aparece. `sinceClick` e `sinceKey`: há quantos segundos foi o último clique e a última tecla.
+    static func isCalled(sinceClick: Double, sinceKey: Double, isOnDock: Bool) -> Bool {
+        sinceClick > 3 || sinceKey < sinceClick || isOnDock
+    }
+
+    /// O ponteiro está no Dock? `side`: o lado em que ele fica. `tile`: o tamanho dos ícones.
+    static func isOnDock(_ point: CGPoint, screen: CGRect, side: String, tile: Double) -> Bool {
+        let room = tile + 40
+        switch side {
+        case "left": return point.x < screen.minX + room
+        case "right": return point.x > screen.maxX - room
+        default: return point.y < screen.minY + room
+        }
+    }
+}
+
 /// Em que monitor saem os avisos e os painéis: no das imagens, e não por cima do laudo.
 enum NoticeScreen {
     /// `images`: os monitores das janelas de imagem, da frente para trás. `all`: aqueles em que o IsiX põe imagens. `report`: o do programa que

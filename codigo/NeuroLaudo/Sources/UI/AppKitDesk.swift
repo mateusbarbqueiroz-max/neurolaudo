@@ -38,6 +38,8 @@ import CoreData
     /// Quando `returnToPreviousApp` devolveu a vez ao laudo.
     private var returnedAt = 0.0
     private var uncovering: Task<Void, Never>?
+    /// A janela invisível de `HiddenList`, enquanto o IsiX está atrás de outro programa.
+    private var anchor: NSWindow?
     private var onTransfer: (@MainActor @Sendable (String) -> Void)?
 
     override init() {
@@ -84,8 +86,10 @@ import CoreData
     /// A cada aviso do macOS, e são pelo menos dois, o IsiX pede todas as janelas dele: só no primeiro elas ainda estão no lugar.
     @objc private func willComeForward(_ note: Notification) {
         guard report == nil else { return uncover(lowered) }
-        report = Self.reportScreen
+        let order = windowsInSight
+        report = reportScreen(order)
         let now = ProcessInfo.processInfo.systemUptime
+        weighAnchor(isAlone: !order.contains(where: \.isOurs) && now - returnedAt > 1)
         // Ao concluir, o IsiX vem para a frente por um instante, por conta do próprio complemento.
         if now - returnedAt > 1 { uncover([]) }
         // Com o IsiX ocupado (um exame que ainda abre), o aviso demora.
@@ -97,27 +101,6 @@ import CoreData
         report = nil
         clickedWindow = nil
         castAnchor()
-    }
-
-    private var anchor: NSWindow?
-    /// EXPERIÊNCIA
-    private func castAnchor() {
-        let kind = UserDefaults.standard.integer(forKey: "NeuroLaudoAncora")
-        anchor?.orderOut(nil)
-        anchor = nil
-        guard kind > 0, let screen = Self.monitors.last else { return }
-        let side: CGFloat = kind == 3 ? 80 : 1
-        let window = NSWindow(contentRect: NSRect(x: screen.frame.minX + 200, y: screen.frame.minY + 200, width: side, height: side),
-                              styleMask: kind == 3 ? [.titled] : [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.hasShadow = false
-        window.ignoresMouseEvents = true
-        window.isOpaque = false
-        window.backgroundColor = kind == 1 ? .clear : .white
-        if kind == 2 { window.alphaValue = 0.02 }
-        window.collectionBehavior = [.ignoresCycle]
-        window.orderFrontRegardless()
-        anchor = window
     }
 
     private func clicked(_ window: NSWindow) {
@@ -143,9 +126,10 @@ import CoreData
         }
     }
 
-    private static var reportScreen: ReportScreen {
-        ReportScreen(order: windowsOnScreen, images: monitors.map { area($0) ?? .null })
+    private func reportScreen(_ order: [ScreenWindow]) -> ReportScreen {
+        ReportScreen(order: order, images: Self.monitors.map { Self.area($0) ?? .null })
     }
+    private var windowsInSight: [ScreenWindow] { Self.windowsOnScreen.filter { $0.number != anchor?.windowNumber } }
 
     private static func lower(_ places: [ReportScreen.Place]) {
         let order = windowsOnScreen.map(\.number)
@@ -165,6 +149,57 @@ import CoreData
                   let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
             return ScreenWindow(number: number, isOurs: owner == mine, frame: frame)
         }
+    }
+
+    // MARK: o laudo em tela cheia
+
+    /// A janela da lista de exames, se não está fechada nem no Dock.
+    private static var openList: NSWindow? {
+        guard let list = (browser as? NSWindowController)?.window, list.isVisible, !list.isMiniaturized else { return nil }
+        return list
+    }
+
+    private func castAnchor() {
+        anchor?.orderOut(nil)
+        anchor = nil
+        guard let list = Self.openList, let spot = HiddenList.anchor(list: list.frame, images: Self.monitors.map(\.frame)) else { return }
+        let window = NSWindow(contentRect: NSRect(origin: spot, size: NSSize(width: 1, height: 1)), styleMask: .borderless, backing: .buffered,
+                              defer: false)
+        window.isReleasedWhenClosed = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.ignoresMouseEvents = true
+        window.isExcludedFromWindowsMenu = true
+        window.collectionBehavior = .ignoresCycle
+        window.orderFrontRegardless()
+        anchor = window
+    }
+
+    /// O IsiX vem para a frente. `isAlone`: sem nenhuma janela dele à mostra. Se foi o usuário que o chamou, é para ver a lista.
+    private func weighAnchor(isAlone: Bool) {
+        guard let anchor else { return }
+        if isAlone, HiddenList.isCalled(sinceClick: Self.sinceClick, sinceKey: min(Self.sinceKey, Self.seconds(since: .flagsChanged)),
+                                        isOnDock: Self.isOnDock) {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                Self.openList?.makeKeyAndOrderFront(nil)
+            }
+        }
+        // Depois de decidida a troca, ela não serve mais; com ela, um clique no Dock não reabriria a lista fechada.
+        Task { @MainActor [weak self, weak anchor] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let self, let anchor, self.anchor === anchor else { return }
+            anchor.orderOut(nil)
+            self.anchor = nil
+        }
+    }
+
+    private static var isOnDock: Bool {
+        let point = NSEvent.mouseLocation, dock = UserDefaults(suiteName: "com.apple.dock")
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(point, $0.frame, false) }) else { return false }
+        let tile = max(dock?.double(forKey: "tilesize") ?? 0, dock?.bool(forKey: "magnification") == true ? dock?.double(forKey: "largesize") ?? 0 : 0)
+        return HiddenList.isOnDock(point, screen: screen.frame, side: dock?.string(forKey: "orientation") ?? "bottom", tile: tile > 0 ? tile : 64)
     }
 
     /// O lugar de um monitor nas medidas de `windowsOnScreen`, em que a altura cresce para baixo.
@@ -226,7 +261,10 @@ import CoreData
 
     /// O usuário escolheu outra área no menu, ou um monitor entrou ou saiu. O IsiX avisa antes de arrumar as janelas: o lugar do
     /// painel é descontado da área nova a tempo.
-    @objc private func screensChanged(_ note: Notification) { _ = makeRoom(beside: panelPlace) }
+    @objc private func screensChanged(_ note: Notification) {
+        _ = makeRoom(beside: panelPlace)
+        if !NSApp.isActive { castAnchor() }
+    }
 
     // MARK: transferências do PACS
 
@@ -797,11 +835,13 @@ import CoreData
     }
 
     func returnToPreviousApp(next: String?) {
-        let covered = (report ?? Self.reportScreen).covered
+        let order = windowsInSight, covered = (report ?? reportScreen(order)).covered
         if shown.isEmpty {
             // A lista de exames fica aberta no IsiX, com o foco e com o próximo exame marcado. O IsiX deixa o foco na miniatura da
             // última série, e ali Enter abriria de novo o exame que acabou de ser concluído.
-            send("showDatabase:")
+            // Atrás do laudo em tela cheia, ela não vem: o macOS trocaria a tela cheia por ela e, logo depois, de volta.
+            let isHidden = Self.openList.map { list in !order.contains { $0.number == list.windowNumber } } ?? false
+            if !isHidden || previousApp?.isTerminated != false { send("showDatabase:") }
             let focus = NSSelectorFromString("selectDatabaseOutline")
             if let browser = Self.browser, browser.responds(to: focus) { browser.perform(focus) }
             if let next, let list = Self.examList, let row = Self.row(of: next, in: list) {
