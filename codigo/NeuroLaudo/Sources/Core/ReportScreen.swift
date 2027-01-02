@@ -11,48 +11,53 @@ struct ScreenWindow: Equatable {
 }
 
 /// Ao vir para a frente, o IsiX traz todas as janelas dele: a cada clique em uma imagem e a cada exame que chega, a lista de exames cobria o
-/// laudo no outro monitor. Ela volta para onde estava, a não ser que tenha sido ela a escolhida.
+/// laudo no outro monitor. Aqui, cada monitor fica como estava, menos aquele em que o usuário clicou.
 struct ReportScreen {
     struct Place: Equatable {
         var window: Int
         /// A janela de outro programa embaixo da qual ela volta.
         var under: Int
+        /// O monitor em que ela está, entre os de imagens; `nil`: fora deles, como costuma ficar a lista de exames.
+        var screen: Int?
     }
 
-    /// As janelas do IsiX, fora dos monitores de imagens, que as de outros programas cobriam. Da mais funda para a mais alta: postas nessa
-    /// ordem, continuam uma em cima da outra como estavam.
-    let places: [Place]
-    /// A lista foi escolhida depois que o IsiX veio para a frente: um clique nas imagens não a esconde.
-    private var isListWanted = false
+    /// As janelas do IsiX que as de outros programas cobriam. Da mais funda para a mais alta: postas nessa ordem, continuam uma em cima da
+    /// outra como estavam.
+    let covered: [Place]
+    /// Os monitores em que o usuário já foi a uma janela do IsiX desde que ele veio para a frente: o que está neles continua à vista.
+    private var visited: Set<Int?> = []
 
     /// `order`: as janelas antes de o IsiX vir para a frente, a da frente primeiro. `images`: os monitores em que ele põe imagens.
     init(order: [ScreenWindow], images: [CGRect]) {
-        places = images.isEmpty ? [] : order.indices.reversed().compactMap { index in
+        covered = images.isEmpty ? [] : order.indices.reversed().compactMap { index in
             let window = order[index]
-            guard window.isOurs, ScreenOrder.screen(of: window.frame, among: images) == nil,
-                  let cover = order[..<index].last(where: { !$0.isOurs && $0.frame.intersects(window.frame) }) else { return nil }
-            return Place(window: window.number, under: cover.number)
+            guard window.isOurs, let cover = order[..<index].last(where: { !$0.isOurs && $0.frame.intersects(window.frame) }) else { return nil }
+            return Place(window: window.number, under: cover.number, screen: ScreenOrder.screen(of: window.frame, among: images))
         }
     }
 
-    /// As janelas que voltam para baixo do laudo com este clique.
-    mutating func clicked(_ window: Int, isOnImages: Bool) -> [Place] {
-        called(window)
-        return isOnImages && !isListWanted ? places : []
+    /// A lista e as outras janelas fora dos monitores de imagens.
+    var outside: [Place] { covered.filter { $0.screen == nil } }
+
+    /// As janelas que voltam para baixo do laudo com um clique em `window`, no monitor de imagens `screen`; `nil`: fora deles.
+    mutating func clicked(_ window: Int, on screen: Int?) -> [Place] {
+        // O painel do complemento também pode estar no monitor do laudo: um clique nele não é ir à lista.
+        if screen != nil { visited.insert(screen) } else { called(window) }
+        return screen == nil ? [] : covered.filter { !visited.contains($0.screen) }
     }
 
     /// Esta janela foi ativada por um comando do IsiX. Devolve se é uma das que voltariam para baixo do laudo.
     @discardableResult
     mutating func called(_ window: Int) -> Bool {
-        let isOneOfThem = places.contains { $0.window == window }
-        if isOneOfThem { isListWanted = true }
-        return isOneOfThem
+        guard let place = covered.first(where: { $0.window == window }) else { return false }
+        visited.insert(place.screen)
+        return true
     }
 
-    /// Um exame abriu: a lista já serviu.
+    /// Um exame abriu: a lista já serviu, e as imagens novas ficam à vista em todos os monitores delas.
     mutating func opened() -> [Place] {
-        isListWanted = false
-        return places
+        visited = Set(covered.map(\.screen)).subtracting([nil])
+        return outside
     }
 }
 

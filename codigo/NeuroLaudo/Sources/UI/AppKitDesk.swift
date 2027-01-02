@@ -90,9 +90,8 @@ import CoreData
     @objc private func wentBack(_ note: Notification) { report = nil }
 
     private func clicked(_ window: NSWindow) {
-        let isOnImages = ScreenOrder.screen(of: window.frame, among: Self.monitors.map(\.frame)) != nil
-        let places = report?.clicked(window.windowNumber, isOnImages: isOnImages) ?? []
-        if isOnImages { uncover(places) } else { uncovering?.cancel() }
+        let screen = ScreenOrder.screen(of: window.frame, among: Self.monitors.map(\.frame))
+        uncover(report?.clicked(window.windowNumber, on: screen) ?? [])
     }
 
     func uncoverReport() { uncover(report?.opened() ?? []) }
@@ -113,7 +112,7 @@ import CoreData
     }
 
     private static var reportScreen: ReportScreen {
-        ReportScreen(order: windowsOnScreen, images: monitors.compactMap(area))
+        ReportScreen(order: windowsOnScreen, images: monitors.map { area($0) ?? .null })
     }
 
     private static func lower(_ places: [ReportScreen.Place]) {
@@ -389,9 +388,11 @@ import CoreData
     /// A vez volta depois que os avisos atrasados do macOS passaram; antes, eles a tirariam de novo.
     @objc private func becameKey(_ note: Notification) {
         guard let window = note.object as? NSWindow else { return }
-        // Logo que vem para a frente, sem imagens na tela, o IsiX ativa a lista por conta própria.
-        if ProcessInfo.processInfo.systemUptime - cameForwardAt > 1, report?.called(window.windowNumber) == true { uncovering?.cancel() }
-        guard isStray(window) else { return }
+        guard isStray(window) else {
+            // Logo que vem para a frente, sem imagens na tela, o IsiX ativa a lista por conta própria.
+            if ProcessInfo.processInfo.systemUptime - cameForwardAt > 1, report?.called(window.windowNumber) == true { uncovering?.cancel() }
+            return
+        }
         Task { @MainActor [weak self, weak window] in
             try? await Task.sleep(nanoseconds: 150_000_000)
             guard let self, let window, self.isStray(window) else { return }
@@ -752,7 +753,7 @@ import CoreData
     }
 
     func returnToPreviousApp(next: String?) {
-        let places = (report ?? Self.reportScreen).places
+        let covered = (report ?? Self.reportScreen).covered
         if shown.isEmpty {
             // A lista de exames fica aberta no IsiX, com o foco e com o próximo exame marcado. O IsiX deixa o foco na miniatura da
             // última série, e ali Enter abriria de novo o exame que acabou de ser concluído.
@@ -769,7 +770,7 @@ import CoreData
         app.activate(from: .current, options: [])
         // O macOS só traz a janela do laudo: a página do PACS, ao lado dele, ficaria embaixo da lista.
         returnedAt = ProcessInfo.processInfo.systemUptime
-        uncover(places)
+        uncover(covered)
     }
 
     // MARK: lista de exames
