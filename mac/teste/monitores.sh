@@ -226,9 +226,13 @@ no_dock() {
   local meio base passo icone x y l a
   read -r meio base <<< "$(rato telas | sed -n "s/^tela [0-9]*: $BORDA,\([-0-9]*\) \([0-9]*\)x\([0-9]*\)\$/\1 \2 \3/p" | awk -v b="$BORDA" '{ print b + int($2 / 2), $1 + $3 }')"
   for passo in 140 40 2 1 1; do rato mover "@$meio,$((base - passo))"; sleep 0.4; done; sleep 1.5
-  icone="$(osascript -e 'tell application "System Events" to tell process "Dock" to get {position, size} of UI element "IsiX DICOM Viewer" of list 1' 2>&1 | tr -d ' ')"
-  IFS=, read -r x y l a <<< "$icone"; echo "ícone no Dock: $icone"
-  [ -n "$a" ] && [ "$x" -ge "$BORDA" ] && [ "$y" -lt "$base" ] && rato clique "@$((x + l / 2)),$((y + a / 2))"
+  # Enquanto o Dock sobe, o ícone ainda está para fora da tela, e o clique cairia no nada.
+  for passo in 1 2 3 4 5 6 7 8; do
+    icone="$(osascript -e 'tell application "System Events" to tell process "Dock" to get {position, size} of UI element "IsiX DICOM Viewer" of list 1' 2>&1 | tr -d ' ')"
+    IFS=, read -r x y l a <<< "$icone"; echo "ícone no Dock: $icone"
+    [ -n "$a" ] && [ "$x" -ge "$BORDA" ] && [ $((y + a)) -le "$base" ] && { rato clique "@$((x + l / 2)),$((y + a / 2))"; return; }
+    sleep 0.5
+  done
 }
 fechar; osascript -e 'tell application "System Events" to tell process "TextEdit" to click (first button of window "pacs.txt" whose subrole is "AXCloseButton")' >/dev/null
 tela_cheia true; rato clique "@$((BORDA / 2)),500"; sleep 0.3; abrir PL03261229 6; sleep 3

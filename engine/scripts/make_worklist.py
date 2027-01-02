@@ -40,9 +40,12 @@ def cranio(lesao: float = 1.0) -> np.ndarray:
     return v
 
 
-def cabeca() -> np.ndarray:
-    """Um crânio com frente e trás diferentes, como o de verdade: testa alta, occipital baixo, seios, órbitas, cerebelo e ventrículos."""
+def cabeca(lesao: float = 0, flexao: float = 0) -> np.ndarray:
+    """Um crânio com frente e trás diferentes, como o de verdade: testa alta, occipital baixo, seios, órbitas, cerebelo e ventrículos.
+    `lesao`: tamanho de uma lesão à direita; `flexao`: quantos graus o queixo está mais perto do peito."""
     Z, Y, X = _grade()
+    a = np.radians(flexao)
+    Y, Z = Y * np.cos(a) - Z * np.sin(a), Y * np.sin(a) + Z * np.cos(a)
     v = np.full(Z.shape, AR, np.uint8)
     frente = (X / 70) ** 2 + ((Y + 25) / 62) ** 2 + ((Z - 16) / 70) ** 2
     tras = (X / 70) ** 2 + ((Y - 30) / 60) ** 2 + ((Z + 20) / 58) ** 2
@@ -56,6 +59,8 @@ def cabeca() -> np.ndarray:
     v[miolo & (np.abs(lado - 12) < 6) & (np.abs(Y) < 30) & (Z > 0) & (Z < 30)] = LIQUOR
     v[(dentro <= 0.97) & (np.abs(lado - 30) < 16) & (Y < -45) & (Z > -45) & (Z < -18)] = GORDURA                # órbitas
     v[(dentro <= 0.97) & (lado < 12) & (Y < -50) & (Z > -60) & (Z < 5)] = AR
+    if lesao > 0:
+        v[((X + 36) / (14 * lesao)) ** 2 + ((Y - 8) / (10 * lesao)) ** 2 + ((Z - 14) / (12 * lesao)) ** 2 <= 1] = LESAO
     return v
 
 
@@ -284,6 +289,12 @@ EXAMES = {
     "rm-encefalo": dict(vol=cranio, modalidade="MR", nome="RM ENCEFALO", ident="PL03", exame="RM ENCEFALO", data="20261229", campo=3, series=RM_SIEMENS),
     "rm-encefalo-anterior": dict(vol=lambda: cranio(0.6), modalidade="MR", nome="RM ENCEFALO", ident="PL03", exame="RM ENCEFALO", data="20260110",
                                  campo=1.5, fabricante="GE MEDICAL SYSTEMS", series=RM_GE),
+    # Um T1 3D hoje (sagital) e outro meses antes (axial), com a cabeça mais fletida e a mesa em outro lugar: U com o MPR na frente põe os
+    # dois no mesmo ponto e na mesma inclinação.
+    "rm-3d": dict(vol=lambda: cabeca(1), modalidade="MR", nome="RM 3D", ident="PL17", exame="RM ENCEFALO", data="20261229", campo=3, series=[
+        RM_SIEMENS[0], RM_SIEMENS[3], RM_SIEMENS[6]]),
+    "rm-3d-anterior": dict(vol=lambda: cabeca(0.6, flexao=14), modalidade="MR", nome="RM 3D", ident="PL17", exame="RM ENCEFALO", data="20260210", campo=1.5,
+                           fabricante="GE MEDICAL SYSTEMS", mesa=(5, -8, -32), series=[RM_GE[0], RM_GE[3], ("Ax T1 BRAVO", "t1", "ax", 1.6, {})]),
     "rm-lombar": dict(vol=coluna, modalidade="MR", nome="RM LOMBAR", ident="PL04", exame="RM COLUNA LOMBAR", data="20261229", campo=1.5,
                       series=COLUNA_SIEMENS),
     # Com a curva de uma lombar de verdade e o axial em blocos, cada um no plano do disco.
