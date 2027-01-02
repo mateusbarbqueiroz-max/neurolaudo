@@ -789,6 +789,30 @@ import CoreData
         planesKept = []
     }
 
+    /// O MPR desta série e os três quadros dele, na ordem do IsiX.
+    private static func planes(of place: SeriesPlace) -> (window: NSWindow, panes: [NSView])? {
+        guard let window = planesShown.first(where: { source(of: $0) == place }), let controller = window.windowController else { return nil }
+        let panes = (1...3).compactMap { number -> NSView? in
+            let name = "mprView\(number)"
+            return controller.responds(to: NSSelectorFromString(name)) ? controller.value(forKey: name) as? NSView : nil
+        }
+        return panes.count == 3 ? (window, panes) : nil
+    }
+
+    func panes(of place: SeriesPlace) -> PaneSizes? {
+        guard let (window, panes) = Self.planes(of: place) else { return nil }
+        return PaneSizes(window: [Double(window.frame.width), Double(window.frame.height)],
+                         widths: panes.map { $0.isHiddenOrHasHiddenAncestor || $0.visibleRect.isEmpty ? 0 : Double($0.bounds.width) })
+    }
+
+    /// O complemento não tem como pedir ao IsiX que vire ou amplie a imagem de um plano. O IsiX faz isso com dois dedos no trackpad: o
+    /// gesto, já terminado, é entregue ao quadro.
+    func changePane(of place: SeriesPlace, _ look: PlaneLook) {
+        guard let pane = Self.planes(of: place)?.panes[look.plane] else { return }
+        if look.degrees != 0 { pane.rotate(with: PaneGesture(degrees: look.degrees)) }
+        if look.zoom != 1 { pane.magnify(with: PaneGesture(zoom: look.zoom)) }
+    }
+
     private static func isPlaced(_ window: NSWindow, _ frame: NSRect) -> Bool {
         let now = window.frame
         let isWide = abs(now.minX - frame.minX) < 5 && abs(now.maxX - frame.maxX) < 5
@@ -990,3 +1014,21 @@ import CoreData
     }
 }
 #endif
+
+/// Um gesto de dois dedos no trackpad, no fim: gira (em graus, no sentido anti-horário) ou amplia.
+private final class PaneGesture: NSEvent {
+    private let degrees: Float
+    private let growth: CGFloat
+
+    init(degrees: Double = 0, zoom: Double = 1) {
+        self.degrees = Float(degrees)
+        growth = CGFloat(zoom - 1)
+        super.init()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var rotation: Float { degrees }
+    override var magnification: CGFloat { growth }
+    override var phase: NSEvent.Phase { .ended }
+}

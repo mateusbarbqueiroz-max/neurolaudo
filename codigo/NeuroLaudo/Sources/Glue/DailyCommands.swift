@@ -752,12 +752,13 @@ extension NeuroLaudoPlugin {
             return "O IsiX não abriu o MPR dele."
         }
         guard !Task.isCancelled, isShowing(plan) else { return nil }
-        let paired = PairedPlanes(current: isFromPrior ? opened : asked, prior: isFromPrior ? asked : opened, move: fit.move)
+        let paired = PairedPlanes(current: .init(window: isFromPrior ? opened : asked, place: plan.current),
+                                  prior: .init(window: isFromPrior ? asked : opened, place: plan.prior), move: fit.move, desk: desk)
         desk.pairPlanes(plan.current, with: plan.prior)
         planes = paired
         // Logo que abre, o IsiX ainda pode não ter as câmeras prontas.
         var tries = autoOpenTiming.window > 0 ? 20 : 1
-        while !paired.bring(opened, to: asked) {
+        while !paired.bring(to: asked.id) {
             tries -= 1
             guard tries > 0 else {
                 planes = nil

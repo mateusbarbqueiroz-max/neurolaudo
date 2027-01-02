@@ -5,18 +5,25 @@
 
 import Foundation
 
-/// Como está um MPR: o ponto da cruz e, de cada plano, o sentido das linhas e das colunas da imagem.
+/// Como está um MPR: o ponto da cruz e, de cada plano, o sentido das linhas e das colunas da imagem e o tamanho dela na tela.
 struct PlanePose: Equatable, Sendable {
     var cross: Vec3
     var rows: [Vec3]
     var columns: [Vec3]
+    /// Quantos milímetros da cabeça cabem em um ponto da tela. Zero: o quadro está escondido.
+    var scales: [Double] = []
 
     var normals: [Vec3] { zip(rows, columns).map { $0.cross($1) } }
 
     /// O mesmo lugar e a mesma inclinação, a menos das casas que o IsiX perde.
-    func isSame(as other: PlanePose) -> Bool {
+    func isSamePlace(as other: PlanePose) -> Bool {
         guard rows.count == other.rows.count, columns.count == other.columns.count else { return false }
         return (cross - other.cross).length < 0.02 && zip(rows + columns, other.rows + other.columns).allSatisfy { ($0 - $1).length < 0.0005 }
+    }
+
+    /// E as imagens do mesmo tamanho.
+    func isSame(as other: PlanePose) -> Bool {
+        isSamePlace(as: other) && scales.count == other.scales.count && zip(scales, other.scales).allSatisfy { abs($0 - $1) <= 0.002 * $0 }
     }
 }
 
@@ -28,12 +35,22 @@ struct PlaneOrder: Equatable, Sendable {
     var column: Vec3?
 }
 
+/// O que fazer à imagem de um plano, sem mudar o corte, para ela ficar virada como a do outro MPR e do mesmo tamanho.
+struct PlaneLook: Equatable, Sendable {
+    var plane: Int
+    /// Quantos graus girar, como dois dedos no trackpad: positivo é no sentido anti-horário.
+    var degrees: Double
+    /// Por quanto multiplicar o tamanho.
+    var zoom: Double
+}
+
 /// Que corte de um MPR (quem é seguido) cada plano do outro (quem segue) mostra. Escolhe-se uma vez, ao abrir, e se mantém: por muito que se
 /// gire um deles, o axial não passa para o quadro do sagital.
 struct PlaneLink: Equatable, Sendable {
     /// Diferenças menores que estas não se veem, e o IsiX não precisa redesenhar por elas.
     static let sameMM = 0.15
     static let sameDegrees = 0.15
+    static let sameSize = 0.01
 
     /// A cada plano de quem segue, o de quem é seguido.
     private var partner: [Int]
@@ -83,6 +100,24 @@ struct PlaneLink: Equatable, Sendable {
             return (cross - follower.cross).length > Self.sameMM ? PlaneOrder(cross: cross) : nil
         }
         return PlaneOrder(cross: cross, row: turn.turn(follower.rows[0]), column: turn.turn(follower.columns[0]))
+    }
+
+    /// O que fazer às imagens de `follower`, já nos mesmos cortes, para ficarem como as de `leader`. Só o que se notaria.
+    func looks(of follower: PlanePose, like leader: PlanePose, by move: RigidMove) -> [PlaneLook] {
+        let normals = follower.normals
+        guard normals.count == 3, leader.rows.count == 3 else { return [] }
+        return normals.indices.compactMap { plane in
+            let model = partner[plane], now = follower.rows[plane], wanted = move.turn(leader.rows[model])
+            // Visto pelo outro lado, o corte sai no espelho, e girar não ajuda.
+            var degrees = side[plane] > 0 ? atan2(normals[plane].dot(now.cross(wanted)), now.dot(wanted)) * 180 / .pi : 0
+            if abs(degrees) < Self.sameDegrees { degrees = 0 }
+            var zoom = 1.0
+            if follower.scales.count == 3, leader.scales.count == 3, follower.scales[plane] > 0, leader.scales[model] > 0 {
+                zoom = follower.scales[plane] / leader.scales[model]
+            }
+            if abs(zoom - 1) < Self.sameSize { zoom = 1 }
+            return degrees == 0 && zoom == 1 ? nil : PlaneLook(plane: plane, degrees: degrees, zoom: zoom)
+        }
     }
 
     /// A que distância as duas cruzes estão uma da outra, na mesma cabeça, e quantos graus separam os cortes.

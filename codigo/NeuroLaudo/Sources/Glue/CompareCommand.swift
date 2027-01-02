@@ -182,8 +182,8 @@ import IsiXPluginKit
 
     /// O que dizer com os MPR dos dois exames lado a lado.
     static func planesOutcome(_ plan: Plan) -> MeasureOutcome {
-        MeasureOutcome(title: "MPR dos dois exames", text: "«\(plan.priorSeries.description)»\(dateText(plan.priorStudy.date)) ao lado, no mesmo ponto e na mesma "
-            + "inclinação. Mexa em um e o outro acompanha. U volta ao MPR de antes.", copyText: "")
+        MeasureOutcome(title: "MPR dos dois exames", text: "«\(plan.priorSeries.description)»\(dateText(plan.priorStudy.date)) ao lado, no mesmo ponto, na mesma "
+            + "inclinação e do mesmo tamanho. Mexa em um e o outro acompanha. U volta ao MPR de antes.", copyText: "")
     }
 
     // MARK: mesmo nível
