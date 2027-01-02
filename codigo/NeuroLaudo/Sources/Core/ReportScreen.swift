@@ -41,8 +41,13 @@ struct ReportScreen {
         return isOnImages && !isListWanted ? places : []
     }
 
-    /// Esta janela foi ativada por um comando do IsiX.
-    mutating func called(_ window: Int) { if places.contains(where: { $0.window == window }) { isListWanted = true } }
+    /// Esta janela foi ativada por um comando do IsiX. Devolve se é uma das que voltariam para baixo do laudo.
+    @discardableResult
+    mutating func called(_ window: Int) -> Bool {
+        let isOneOfThem = places.contains { $0.window == window }
+        if isOneOfThem { isListWanted = true }
+        return isOneOfThem
+    }
 
     /// Um exame abriu: a lista já serviu.
     mutating func opened() -> [Place] {

@@ -384,7 +384,7 @@ import CoreData
     @objc private func becameKey(_ note: Notification) {
         guard let window = note.object as? NSWindow else { return }
         // Logo que vem para a frente, sem imagens na tela, o IsiX ativa a lista por conta própria.
-        if report != nil, ProcessInfo.processInfo.systemUptime - cameForwardAt > 1 { report?.called(window.windowNumber) }
+        if ProcessInfo.processInfo.systemUptime - cameForwardAt > 1, report?.called(window.windowNumber) == true { uncovering?.cancel() }
         guard isStray(window) else { return }
         Task { @MainActor [weak self, weak window] in
             try? await Task.sleep(nanoseconds: 150_000_000)
