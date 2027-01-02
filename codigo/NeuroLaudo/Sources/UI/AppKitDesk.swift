@@ -514,8 +514,9 @@ import CoreData
     }
 
     private func isStray(_ window: NSWindow) -> Bool {
+        // Um MPR cobre as séries do mesmo monitor: nenhuma delas pode tomar a vez dele.
         guard let lead, let leading, leading.isVisible, window !== leading, arranged.contains(window.windowNumber),
-              window.screen !== leading.screen else { return false }
+              window.screen !== leading.screen || Self.isReconstruction(leading) else { return false }
         let now = ProcessInfo.processInfo.systemUptime
         let shortcut = NSApp.currentEvent.flatMap { event in
             event.type == .keyDown && event.modifierFlags.contains(.command) ? now - event.timestamp : nil
@@ -638,17 +639,9 @@ import CoreData
     /// Os monitores em que o laudo cobria mais de um quarto das imagens quando a comparação foi pedida.
     private var underReport: [NSRect] = []
 
-    private func sonda(_ quando: String) {
-        let lista = NSApp.orderedWindows.prefix(5).map { w in
-            "\(w.windowNumber) \(w.windowController.map { String(describing: type(of: $0)) } ?? "-") v\(w.isVisible ? 1 : 0) r\(Self.isReconstruction(w) ? 1 : 0) p\(Self.place(of: w) != nil ? 1 : 0)"
-        }.joined(separator: " | ")
-        PluginLog.note("SONDA \(quando): coberto \(coveredReconstruction?.windowNumber ?? -1); ativa \(NSApp.keyWindow?.windowNumber ?? -1); \(lista)")
-    }
-
     func keepLayout() {
         isAreaNew = false
         coveredReconstruction = reconstructionInFront
-        sonda("guardar")
         let order = windowsInSight
         underReport = Self.monitors.filter { screen in Self.area(screen).map { ScreenWindow.hidden($0, behind: order) > 0.25 } ?? false }.map(\.frame)
         kept = shown.map { item in
@@ -665,11 +658,8 @@ import CoreData
         guard !before.isEmpty, windows.count == before.count else { return false }
         let front = (windows.first { focus != nil && $0.place == focus } ?? windows[0]).window
         for item in before where Self.place(of: item.window) != item.place { load(item.place.series, into: item.window) }
-        sonda("devolver")
-        Task { @MainActor [weak self] in
-            for _ in 0..<5 { try? await Task.sleep(nanoseconds: 700_000_000); self?.sonda("depois") }
-        }
-        // O MPR de onde se pediu a comparação volta a cobrir as séries, e a vez é dele.
+        // O MPR de onde se pediu a comparação volta a cobrir as séries, e a vez é dele: o IsiX ainda arruma as séries 0,3 s depois de
+        // fechar a janela do exame anterior, e as traz para a frente (`isStray`, `keepTurn`).
         let reconstruction = coveredReconstruction.flatMap { $0.isVisible && !$0.isMiniaturized ? $0 : nil }
         defer {
             if let reconstruction {
