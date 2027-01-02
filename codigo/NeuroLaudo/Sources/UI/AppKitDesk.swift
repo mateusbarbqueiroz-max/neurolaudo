@@ -33,6 +33,8 @@ import CoreData
     private var cameForwardAt = 0.0
     private weak var clickedWindow: NSWindow?
     private var clickedAt = 0.0
+    /// Quando `returnToPreviousApp` devolveu a vez ao laudo.
+    private var returnedAt = 0.0
     private var uncovering: Task<Void, Never>?
     private var onTransfer: (@MainActor @Sendable (String) -> Void)?
 
@@ -77,16 +79,15 @@ import CoreData
     /// O IsiX pede ao macOS todas as janelas dele, e o macOS avisa duas vezes: só na primeira elas ainda estão no lugar.
     @objc private func willComeForward(_ note: Notification) {
         guard report == nil else { return }
-        report = ReportScreen(order: Self.windowsOnScreen, images: Self.monitors.compactMap(Self.area))
+        report = Self.reportScreen
         cameForwardAt = ProcessInfo.processInfo.systemUptime
+        // Ao concluir, o IsiX vem para a frente por um instante, por conta do próprio complemento.
+        if cameForwardAt - returnedAt > 1 { uncovering?.cancel() }
         // O clique que traz o IsiX para a frente chega antes deste aviso.
         if let clickedWindow, cameForwardAt - clickedAt < 1 { clicked(clickedWindow) }
     }
 
-    @objc private func wentBack(_ note: Notification) {
-        uncovering?.cancel()
-        report = nil
-    }
+    @objc private func wentBack(_ note: Notification) { report = nil }
 
     private func clicked(_ window: NSWindow) {
         let isOnImages = ScreenOrder.screen(of: window.frame, among: Self.monitors.map(\.frame)) != nil
@@ -102,12 +103,17 @@ import CoreData
         guard !places.isEmpty else { return }
         Self.lower(places)
         uncovering = Task { @MainActor in
-            for pause in Array(repeating: 10, count: 80) + [200, 500, 1000] {
+            // Um quadro da tela por vez, enquanto o macOS ainda manda os avisos; depois, só por garantia.
+            for pause in Array(repeating: 16, count: 50) + [200, 500, 1000] {
                 try? await Task.sleep(nanoseconds: UInt64(pause) * 1_000_000)
                 guard !Task.isCancelled else { return }
                 Self.lower(places)
             }
         }
+    }
+
+    private static var reportScreen: ReportScreen {
+        ReportScreen(order: windowsOnScreen, images: monitors.compactMap(area))
     }
 
     private static func lower(_ places: [ReportScreen.Place]) {
@@ -746,6 +752,7 @@ import CoreData
     }
 
     func returnToPreviousApp(next: String?) {
+        let places = (report ?? Self.reportScreen).places
         if shown.isEmpty {
             // A lista de exames fica aberta no IsiX, com o foco e com o próximo exame marcado. O IsiX deixa o foco na miniatura da
             // última série, e ali Enter abriria de novo o exame que acabou de ser concluído.
@@ -760,6 +767,9 @@ import CoreData
         guard let app = previousApp, !app.isTerminated else { return }
         NSApp.yieldActivation(to: app)
         app.activate(from: .current, options: [])
+        // O macOS só traz a janela do laudo: a página do PACS, ao lado dele, ficaria embaixo da lista.
+        returnedAt = ProcessInfo.processInfo.systemUptime
+        uncover(places)
     }
 
     // MARK: lista de exames
