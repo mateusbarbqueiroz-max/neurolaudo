@@ -64,7 +64,7 @@ import CoreData
     }
 
     private static func diz(_ text: String) {
-        PluginLog.note("SONDA \(text); ativo \(NSApp.isActive), chave «\(NSApp.keyWindow?.title ?? "-")» \(NSApp.keyWindow?.windowNumber ?? 0), principal «\(NSApp.mainWindow?.title ?? "-")», modal \(NSApp.modalWindow != nil), modo \(RunLoop.current.currentMode?.rawValue ?? "-")")
+        PluginLog.note("SONDA \(text); ativo \(NSApp.isActive), chave «\(NSApp.keyWindow?.title ?? "-")» \(NSApp.keyWindow?.windowNumber ?? 0), principal «\(NSApp.mainWindow?.title ?? "-")», dizem ser chave \(NSApp.windows.filter(\.isKeyWindow).map { "\($0.windowNumber)" }.joined(separator: " ")), principal \(NSApp.windows.filter(\.isMainWindow).map { "\($0.windowNumber)" }.joined(separator: " ")), modal \(NSApp.modalWindow != nil), modo \(RunLoop.current.currentMode?.rawValue ?? "-")")
     }
     @objc private func sonda(_ note: Notification) {
         let window = note.object as? NSWindow
@@ -88,6 +88,19 @@ import CoreData
         NotificationCenter.default.addObserver(self, selector: #selector(wentBack(_:)), name: NSApplication.didResignActiveNotification, object: nil)
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             Self.diz("clique na janela «\(event.window?.title ?? "-")» \(event.windowNumber) \(event.window.map { String(describing: type(of: $0)) } ?? "-"), nível \(event.window?.level.rawValue ?? -99), pode ser chave \(event.window?.canBecomeKey ?? false), laudo \(self?.report != nil)")
+            if let window = event.window, window.level == .normal, Self.place(of: window) != nil {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    Self.diz("1,5 s depois do clique em \(window.windowNumber)")
+                    guard NSApp.isActive, NSApp.keyWindow !== window else { return }
+                    window.makeKeyAndOrderFront(nil)
+                    Self.diz("pedido para \(window.windowNumber) ser chave")
+                    guard NSApp.keyWindow !== window else { return }
+                    window.resignKey()
+                    window.makeKeyAndOrderFront(nil)
+                    Self.diz("pedido de novo, depois de largar")
+                }
+            }
             if let self, let window = event.window, window.level == .normal {
                 if event.type == .leftMouseDown, Self.isOnSeriesOfList(event, window) { self.seriesClickedAt = Date() }
                 if self.report == nil {
