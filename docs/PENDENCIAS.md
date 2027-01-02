@@ -124,6 +124,8 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
 - **Exame reaberto e U sem a mesma sequência** (02/01/2027): um exame aberto de novo logo depois de concluído começava por outra série, e as
   teclas valiam para ela. E **U** em uma série que o anterior não tem só dizia que não havia equivalente: agora entra a mais parecida do
   mesmo plano, e o aviso diz o que faltou. Conferido no IsiX.
+- **U no MPR** (02/01/2027): a comparação parte do ponto em que a cruz está, e não do corte em que a série ficou; **U** de novo devolve o
+  MPR, que antes ficava escondido atrás das séries. Conferido no IsiX, com o laudo na frente e sem ele.
 - **Volumetria a partir de 60 anos** (02/01/2027): medida em 101 voluntários públicos de 21 a 79 anos, a repetição do hipocampo, do córtex,
   da substância branca e do encéfalo piora com a idade. O limite da página de comparação ficou 1,3 vez maior nessa faixa
   (`docs/VOLUMETRIA.md`). Em 1,5 T só havia 10 pessoas, e nada mudou.

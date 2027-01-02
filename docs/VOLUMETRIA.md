@@ -169,9 +169,11 @@ cada uma. Os limites saíram compatíveis com os em uso (hipocampos: ±3,5 %;
 intervalo de 1,5 a 5,4 % à esquerda e de 2,4 a 4,3 % à direita), menos no córtex
 (±2,0 %; 1,1 a 2,9 %), onde foram maiores. É pouca gente: nada mudou por isso.
 
-Arquivos completos: `repeticao-idade.txt`, `medidas-idade.json` e
-`repeticao-idade-exames.csv` na versão `teste-volumetria`. O motor usa
-`engine/neurolaudo/volumetry/data/repeticao-idade.json`.
+Arquivos completos da rodada de 02/01/2027, na versão `teste-volumetria`:
+`repeticao-idade.txt`, `repeticao-idade.json` e `repeticao-idade-exames.csv`. O
+fator de 1,3 foi calculado depois, com as mesmas medidas, e não está neles; uma
+rodada nova o escreve no texto e grava as medidas em `medidas-idade.json`. O
+motor usa `engine/neurolaudo/volumetry/data/repeticao-idade.json`.
 
 ## De onde vêm os programas e a referência
 

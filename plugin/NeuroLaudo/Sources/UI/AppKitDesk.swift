@@ -397,12 +397,14 @@ import CoreData
     func window(number: Int) -> NSWindow? { NSApp.window(withWindowNumber: number) }
 
     /// Com outro programa na frente o IsiX não tem janela ativa: vale a ordem delas, sem contar avisos e painel.
-    var isReconstructionInFront: Bool {
+    var isReconstructionInFront: Bool { reconstructionInFront != nil }
+
+    private var reconstructionInFront: NSWindow? {
         for window in NSApp.orderedWindows where window.isVisible && !window.isMiniaturized {
-            if Self.isReconstruction(window) { return true }
-            if Self.place(of: window) != nil { return false }
+            if Self.isReconstruction(window) { return window }
+            if Self.place(of: window) != nil { return nil }
         }
-        return false
+        return nil
     }
 
     private static func isReconstruction(_ window: NSWindow) -> Bool {
@@ -512,8 +514,9 @@ import CoreData
     }
 
     private func isStray(_ window: NSWindow) -> Bool {
+        // Um MPR cobre as séries do mesmo monitor: nenhuma delas pode tomar a vez dele.
         guard let lead, let leading, leading.isVisible, window !== leading, arranged.contains(window.windowNumber),
-              window.screen !== leading.screen else { return false }
+              window.screen !== leading.screen || Self.isReconstruction(leading) else { return false }
         let now = ProcessInfo.processInfo.systemUptime
         let shortcut = NSApp.currentEvent.flatMap { event in
             event.type == .keyDown && event.modifierFlags.contains(.command) ? now - event.timestamp : nil
@@ -631,11 +634,14 @@ import CoreData
     }
 
     private var kept: [Kept] = []
+    /// O MPR que estava na frente das séries quando a comparação foi pedida.
+    private weak var coveredReconstruction: NSWindow?
     /// Os monitores em que o laudo cobria mais de um quarto das imagens quando a comparação foi pedida.
     private var underReport: [NSRect] = []
 
     func keepLayout() {
         isAreaNew = false
+        coveredReconstruction = reconstructionInFront
         let order = windowsInSight
         underReport = Self.monitors.filter { screen in Self.area(screen).map { ScreenWindow.hidden($0, behind: order) > 0.25 } ?? false }.map(\.frame)
         kept = shown.map { item in
@@ -652,6 +658,15 @@ import CoreData
         guard !before.isEmpty, windows.count == before.count else { return false }
         let front = (windows.first { focus != nil && $0.place == focus } ?? windows[0]).window
         for item in before where Self.place(of: item.window) != item.place { load(item.place.series, into: item.window) }
+        // O MPR de onde se pediu a comparação volta a cobrir as séries, e a vez é dele: o IsiX ainda arruma as séries 0,3 s depois de
+        // fechar a janela do exame anterior, e as traz para a frente (`isStray`, `keepTurn`).
+        let reconstruction = coveredReconstruction.flatMap { $0.isVisible && !$0.isMiniaturized ? $0 : nil }
+        defer {
+            if let reconstruction {
+                hold(reconstruction, among: windows)
+                reconstruction.makeKeyAndOrderFront(nil)
+            }
+        }
         if isAreaNew {
             // O painel apareceu ou saiu enquanto o par estava à mostra: as mesmas séries, na mesma ordem, na área de agora.
             tile(focus: Self.place(of: front), order: Self.reading(before.map(\.frame)).map { before[$0].place })

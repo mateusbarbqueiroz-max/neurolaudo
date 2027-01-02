@@ -395,6 +395,10 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
   de atraso que o monitor ativo mudou; aí o AppKit dá a vez à barra que está na frente naquele monitor, e ela a passa à imagem dela. A
   série ativa mudava sozinha depois de abrir o exame e depois do U. O complemento devolve a vez, a não ser que o usuário tenha
   clicado ou usado ⌘ nesse meio-tempo (`Core/LeadWindow.swift`).
+- Ao fechar a janela de uma série, o IsiX marca uma arrumação para 0,3 s depois (`scheduleTiling`), e o comando `tileWindows:` não a
+  cancela. Ela traz todas as séries para a frente, também de um MPR aberto: o complemento devolve a vez a ele (`isStray`, `keepTurn`).
+- No MPR, a cruz é arrastada pelo centro (visto com a ferramenta de janela); `snapshot().cross` diz onde ela está. Com o MPR na frente,
+  `frontmostViewer()` é a série que estava ativa quando ele abriu.
 - Com outro programa na frente (o Laudite), o IsiX não tem janela ativa e, ao arrumar, dá a vez à última janela que pôs no lugar
   (`ViewerWindowArranger.tile`): a tecla ⌃⌥ seguinte valia para outra série, também com um monitor só. O complemento devolve a vez
   (`AppKitDesk.keepTurn`).

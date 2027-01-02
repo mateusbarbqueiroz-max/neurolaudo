@@ -201,6 +201,18 @@ conferir "laudo em um monitor: depois de concluir, o cursor está nele" test "$(
 # Na lista fica selecionada a miniatura de uma das séries que estavam na tela, e é por ela que o IsiX reabre o exame.
 abrir PL03261229 6; sleep 4
 conferir "o exame reaberto logo depois de concluído começa de novo pela primeira série" esta_ativa t2_tirm
+# No MPR o que se lê é o ponto da cruz, arrastada aqui da linha média até a lesão: o corte do meio do exame anterior é o 20.
+rato clique "$(na_imagem t1_mprage_sag_p2_iso 64 64)"; sleep 1.5; menu "Visualizador 3D" "MPR 3D"; sleep 14
+read -r x y passo <<< "$(rato telas | sed -n "s/^tela [0-9]*: $BORDA,\([-0-9]*\) \([0-9]*\)x\([0-9]*\)\$/\1 \2 \3/p" |
+  awk -v b="$BORDA" '{ print b + int($2 * 3 / 4), $1 + int(($3 + 146) / 2), int(($3 - 146) * 11 / 100) }')"
+rato linha "@$x,$y,$((x - passo)),$y"; sleep 2; laudo; sete 32 "$CO"; sleep 9
+no_ponto_da_cruz() {
+  local corte; corte="$(registro 1m | sed -n 's/.*comparação: corte \([0-9]*\) de 38.*/\1/p' | tail -1)"; echo "corte do exame anterior: ${corte:-nenhum}"
+  [ -n "$corte" ] && [ "$corte" -ge 23 ]
+}
+conferir "no MPR, com o laudo na frente, U compara no ponto da cruz" no_ponto_da_cruz
+sete 32 "$CO"; sleep 6
+conferir "U de novo devolve o MPR à frente" primeira "MPR"
 fechar_isix; abrir_isix; sleep 2
 abrir PL03261229 6; sleep 3; laudo; sete 14 "$CO"; sleep 2
 mesmo_lugar() { local agora; agora="$(lugar_das_escalas)"; echo "antes: $DE; arrastadas: $1; agora: $agora"; [ -n "$1" ] && [ "$1" != "$DE" ] && [ "$agora" = "$1" ]; }

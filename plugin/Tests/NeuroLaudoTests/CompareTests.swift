@@ -105,6 +105,54 @@ final class CompareTests: XCTestCase {
         }
     }
 
+    /// Trinta cortes axiais, de 5 em 5 mm.
+    @MainActor private func stack(_ viewer: IsiXViewer) throws {
+        let pixels = IsiXPixelData.float32(try IsiXPixelBuffer(width: 2, height: 2, samples: [Float](repeating: 0, count: 4)))
+        viewer.stubSlices = (0..<30).map { slice in
+            (IsiXImageGeometry(columns: 2, rows: 2, columnSpacing: 1, rowSpacing: 1, imagePosition: IsiXVector3(x: 0, y: 0, z: 5 * Double(slice)),
+                               rowDirection: IsiXVector3(x: 1, y: 0, z: 0), columnDirection: IsiXVector3(x: 0, y: 1, z: 0), sliceThickness: 4,
+                               sliceInterval: 5, sliceLocation: 5 * Double(slice)), pixels)
+        }
+    }
+
+    /// No MPR, o que se lê é o ponto da cruz: a comparação parte da série de onde ele veio, no corte que passa por ali.
+    func testFromTheMPRTheComparisonStartsAtTheCross() throws {
+        try onMain { h in
+        let viewer = try openToday(h)
+        let source = try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "h-flair"))
+        try stack(source)
+        try source.setCurrentSlice(3)
+        let scene = IsiXMPRSnapshot(stubSource: source.id, planes: [], cross: IsiXVector3(x: 30, y: 40, z: 111))
+        h.context.stubMPRWindows = [IsiXMPRWindow(stubSnapshot: scene)]
+        // Atrás das séries, ele não conta.
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        XCTAssertEqual(h.desk.requests.last, .pair(SeriesPlace(study: "hoje", series: "h-dwi"), SeriesPlace(study: "antes", series: "a-dwi")))
+        XCTAssertEqual(try source.currentPosition().slice, 3)
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        h.advance(5)
+        h.desk.isReconstructionInFront = true
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        XCTAssertEqual(h.desk.requests.last, .pair(SeriesPlace(study: "hoje", series: "h-flair"), SeriesPlace(study: "antes", series: "a-flair")))
+        XCTAssertEqual(try source.currentPosition().slice, 22)
+        }
+    }
+
+    /// O MPR que ficou aberto de outro exame não diz nada sobre este.
+    func testTheMPRofAnotherExamDoesNotCount() throws {
+        try onMain { h in
+        let viewer = try openToday(h)
+        let other = try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "o-dwi"))
+        for window in [viewer, other] { try stack(window) }
+        let scene = IsiXMPRSnapshot(stubSource: other.id, planes: [], cross: IsiXVector3(x: 30, y: 40, z: 111))
+        h.context.stubMPRWindows = [IsiXMPRWindow(stubSnapshot: scene)]
+        h.desk.isReconstructionInFront = true
+        let before = try viewer.currentPosition().slice
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        XCTAssertEqual(h.desk.requests.last, .pair(SeriesPlace(study: "hoje", series: "h-dwi"), SeriesPlace(study: "antes", series: "a-dwi")))
+        XCTAssertEqual(try viewer.currentPosition().slice, before)
+        }
+    }
+
     func testPriorAlreadyOnScreenStaysOpenWhenThePairEnds() throws {
         try onMain { h in
         let viewer = try openToday(h)

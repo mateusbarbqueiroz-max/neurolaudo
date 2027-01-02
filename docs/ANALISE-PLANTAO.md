@@ -35,6 +35,7 @@ se repete em todo exame, depois o que pode levar a erro.
 | Na mesma lombar, trocar o T2 pelo T1 em uma janela mudava de disco. Um axial aberto na janela de um sagital começava do primeiro corte, e os outros iam junto | A série que entra abre onde se estava naquele plano |
 | Ao voltar com ⌘← às séries de antes, todas recomeçavam do primeiro corte, que no sagital é só ar | Cada uma volta ao corte em que estava |
 | O exame anterior, com os blocos em outra inclinação, entrava até um corte fora e se desencontrava ao rolar | **U** o põe no mesmo lugar do mesmo disco, e ele segue assim pela coluna toda |
+| No MPR, **U** comparava o corte em que a série estava, e não o ponto que se olhava; na volta, o MPR ficava escondido atrás das séries | **U** parte do ponto da cruz, e **U** de novo volta ao MPR (02/01/2027) |
 | Saber em que nível está um corte axial pedia voltar ao sagital e contar | **N R** escreve o nível no alto de cada corte |
 
 ### Medir

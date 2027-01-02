@@ -74,6 +74,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     o mesmo ao escolher a série do anterior (`PriorStudies.counterpart`). Mudar isso exige medir de novo nos exames reais (`docs/ANALISE-PLANTAO.md`).
   - Em um exame que acaba de abrir, o corte em que o IsiX pôs cada série não é escolha de ninguém (`ArrangedExam.atStart`): as sagitais vão
     para o meio, mesmo que só carreguem depois. O localizador que dá a janela não diz onde se lia (`PlaceKeeper.ignore`).
+  - Tecla U com o MPR na frente: `underCross` leva a série de onde ele veio ao corte da cruz; na volta, o MPR fica na frente (`coveredReconstruction`).
   - Tecla U sem a mesma sequência no anterior: a mais parecida do mesmo plano (`PriorStudies.closest`) ou a primeira que os dois têm; o aviso
     diz (`Plan.lacking`, `instead`). Com o anterior ainda chegando, só a equivalente serve.
   - Tecla U, nível no exame anterior. Encéfalo: `Core/LevelMatch.swift` (conteúdo dos cortes; série com menos de 7 cm de altura também

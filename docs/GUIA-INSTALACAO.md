@@ -206,6 +206,7 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
 2. **N T** copia a linha da técnica e a do exame anterior. Cole no Laudite.
 3. **U** põe o exame anterior ao lado, na mesma sequência e no mesmo corte, com as duas rolando juntas.
    **⌘→** e **⌘←** passam os dois para a sequência seguinte ou a anterior. **U** de novo volta.
+   No MPR, **⌃⌥U** compara a série de onde ele veio, no ponto em que a cruz está: leve-a até a lesão antes. **U** de novo volta ao MPR.
    Se o anterior não tem essa sequência, entra a mais parecida do mesmo plano (o T1 sem contraste ao lado do T1 com contraste, o T2
    ao lado do FLAIR) ou, sem ela, a primeira que os dois exames têm. O aviso diz o que faltou e o que entrou no lugar.
    Na coluna, o nível vem do sagital: o NeuroLaudo compara as vértebras dos dois exames e acha a diferença de altura entre eles,
