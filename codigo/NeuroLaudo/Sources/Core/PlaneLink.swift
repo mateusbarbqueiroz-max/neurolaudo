@@ -180,6 +180,17 @@ extension RigidMove {
 }
 
 extension PlanePose {
+    /// Um corte de uma série, como se fosse um MPR: o plano dele e os outros dois, cada um de pé, como o IsiX os põe (axial, coronal e sagital).
+    init(slice row: Vec3, _ column: Vec3, cross: Vec3) {
+        let axes = [row, column, row.cross(column)], orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+        /// Quanto cada eixo do corte tem das direções esquerda, atrás e cabeça do paciente.
+        func parts(_ order: [Int]) -> [Double] { [axes[order[0]].x, axes[order[1]].y, axes[order[2]].z] }
+        func fit(_ order: [Int]) -> Double { parts(order).reduce(0) { $0 + abs($1) } }
+        let best = orders.max { fit($0) < fit($1) } ?? orders[0]
+        let (x, y, z) = { (v: [Vec3]) in (v[0], v[1], v[2]) }(zip(best, parts(best)).map { axes[$0] * ($1 < 0 ? -1 : 1) })
+        self.init(cross: cross, rows: [x, x, y], columns: [y, z * -1, z * -1])
+    }
+
     /// Como este MPR fica depois de cumprir `order`: os três planos giram juntos.
     func following(_ order: PlaneOrder) -> PlanePose {
         var out = self

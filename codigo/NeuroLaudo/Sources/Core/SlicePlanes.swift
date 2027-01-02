@@ -146,23 +146,28 @@ extension SlicePlanes {
 
     /// Mais espaçados que isto, em mm, os cortes dão um MPR em degraus.
     static let thinMM = 2.5
+    /// Mais espaçados que isto, em mm, sobra cabeça demais entre um corte e o seguinte para saber onde ela está.
+    static let thickMM = 8.0
     /// Um bloco mais fino que isto, em mm, não diz que parte da cabeça mostra.
     private static let leastMM = 30.0
+    /// O mesmo em cortes grossos, que dizem menos.
+    private static let leastThickMM = 90.0
     /// O que o IsiX aceita, em graus, sem perguntar se corrige a inclinação do gantry.
     private static let straight = 0.2
     /// Nenhum gantry se inclina mais do que isto, em graus.
     private static let mostTilt = 35.0
 
     /// A série como um volume: cortes finos, paralelos e à mesma distância um do outro, com ou sem inclinação do gantry. É o que o IsiX exige
-    /// para abrir um MPR que sirva. `pixel`: lado do pixel, em mm. `nil` nas outras séries.
-    func volume(pixel: Double) -> Volume? {
+    /// para abrir um MPR que sirva. `pixel`: lado do pixel, em mm. `upTo`: a maior distância entre dois cortes; em cortes grossos, para achar a
+    /// cabeça, e não para um MPR. `nil` nas outras séries.
+    func volume(pixel: Double, upTo widest: Double = thinMM) -> Volume? {
         func lean(_ a: Vec3, _ b: Vec3) -> Double { atan2(a.cross(b).length, abs(a.dot(b))) * 180 / .pi }
         let own = stack
         guard own.count > 10, centers.count - own.count <= 1 else { return nil }
         let normal = normals[own[0]], sorted = own.sorted { centers[$0].dot(normal) < centers[$1].dot(normal) }
         let start = centers[sorted[0]], span = centers[sorted[sorted.count - 1]] - start
         let step = span * (1 / Double(sorted.count - 1)), gap = step.length, tilt = lean(step, normal)
-        guard span.length >= Self.leastMM, gap <= Self.thinMM, tilt < Self.mostTilt,
+        guard span.length >= (widest > Self.thinMM ? Self.leastThickMM : Self.leastMM), gap <= widest, tilt < Self.mostTilt,
               own.allSatisfy({ lean(normals[$0], normal) < Self.straight }) else { return nil }
         for (index, slice) in sorted.enumerated() {
             guard (centers[slice] - start - step * Double(index)).length <= pixel / 2 else { return nil }

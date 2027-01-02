@@ -164,11 +164,15 @@ enum RigidMatch {
         var size: Double
     }
 
+    /// O ar, em UH. Fora do círculo da imagem, alguns tomógrafos preenchem com -2000 ou menos: a borda dele, que não anda com a cabeça, prenderia o
+    /// encaixe. Na RM não há valores tão baixos.
+    private static let air: Float = -1000
+
     /// Os valores entre 0 e 1, sem os extremos.
     static func scaled(_ volume: CoarseVolume) -> CoarseVolume? {
         let sorted = volume.values.filter(\.isFinite).sorted()
         guard sorted.count >= 500 else { return nil }
-        let low = sorted[sorted.count / 100], high = sorted[sorted.count - 1 - sorted.count / 200]
+        let low = max(sorted[sorted.count / 100], air), high = sorted[sorted.count - 1 - sorted.count / 200]
         guard high > low else { return nil }
         var out = volume
         for i in out.values.indices {

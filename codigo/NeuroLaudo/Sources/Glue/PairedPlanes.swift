@@ -2,20 +2,30 @@
 //  tamanho e a mesma espessura.
 //
 //  A posição em milímetros de um exame não vale no outro: os dois volumes são encaixados pela imagem (`Core/RigidMatch.swift`), uma vez.
-//  Depois disso, mexer em um dos MPR leva o outro junto.
+//  Depois disso, mexer em um dos MPR leva o outro junto. Se o anterior só tem cortes grossos, no lugar do MPR dele fica a série (`ThickSlices`).
 
 import Foundation
 import IsiXPluginKit
 
 @MainActor final class PairedPlanes {
-    /// O MPR de um exame e a série de que foi feito.
-    struct Side {
-        var window: IsiXMPRWindow
-        var place: SeriesPlace
+    /// O MPR de um exame e a série de que foi feito ou, sem MPR, a própria série.
+    @MainActor struct Side {
+        let window: IsiXMPRWindow?
+        let slices: ThickSlices?
+        let place: SeriesPlace
+        let id: UUID
+
+        init(window: IsiXMPRWindow, place: SeriesPlace) {
+            (self.window, slices, self.place, id) = (window, nil, place, window.id)
+        }
+
+        init(slices: ThickSlices, place: SeriesPlace) {
+            (window, self.slices, self.place, id) = (nil, slices, place, slices.id)
+        }
     }
 
     let current: Side
-    let prior: Side
+    private(set) var prior: Side
     /// Leva um ponto do exame atual ao mesmo ponto do anterior.
     let move: RigidMove
 
@@ -32,6 +42,10 @@ import IsiXPluginKit
     private var rest: Task<Void, Never>?
     /// O complemento moveu um deles depois do último registro.
     private var hasMoved = false
+    /// O par está sendo desfeito: o que se mexer daqui em diante não leva o outro.
+    private var isStopped = false
+    /// Como o MPR estava antes de se inclinar como os cortes do anterior.
+    private var before: PlanePose?
     private weak var desk: DeskManaging?
 
     init(current: Side, prior: Side, move: RigidMove, desk: DeskManaging?) {
@@ -39,21 +53,30 @@ import IsiXPluginKit
         self.prior = prior
         self.move = move
         self.desk = desk
+        before = prior.slices == nil ? nil : pose(current)
     }
 
     deinit { rest?.cancel() }
 
-    func contains(_ id: UUID) -> Bool { id == current.window.id || id == prior.window.id }
+    func contains(_ id: UUID) -> Bool { id == current.id || id == prior.id }
 
-    /// O MPR feito desta série.
+    /// O MPR feito desta série, ou ela mesma.
     func side(of place: SeriesPlace) -> Side? { [current, prior].first { $0.place == place } }
+
+    /// O ponto que um dos lados mostra, no exame dele.
+    func cross(of side: Side) -> Vec3? { side.slices?.pose?.cross ?? side.window.flatMap { try? $0.snapshot() }?.cross.map { Vec3($0) } }
+
+    /// Põe os dois lados um ao lado do outro, na frente das séries. Falso se um deles não está mais aberto.
+    @discardableResult func arrange() -> Bool {
+        prior.slices == nil ? desk?.pairPlanes(current.place, with: prior.place) == true : desk?.pairPlanes(current.place, withSeries: prior.place) == true
+    }
 
     // MARK: um segue o outro
 
     /// Um dos MPR se mexeu. Enquanto o usuário arrasta a cruz, o IsiX avisa a cada instante, e mover o outro MPR custa redesenhar os três
     /// planos dele: entre uma vez e a seguinte o IsiX fica livre pelo mesmo tempo que isso levou.
     func changed(_ id: UUID) {
-        guard contains(id) else { return }
+        guard contains(id), !isStopped else { return }
         waiting.insert(id)
         guard rest == nil else { return }
         let start = ProcessInfo.processInfo.systemUptime
@@ -68,17 +91,31 @@ import IsiXPluginKit
         }
     }
 
+    /// Uma janela de série foi a outro corte. Atrás das séries, o MPR não a acompanha: redesenhá-lo atrasaria a roda do mouse.
+    func scrolled(_ viewer: IsiXViewerID) {
+        guard let slices = prior.slices, slices.viewer.id == viewer, desk?.showsPlanes(of: current.place) != false else { return }
+        changed(slices.id)
+    }
+
+    /// Faz `work` sem que um lado siga o outro: as janelas se mexem por outro motivo.
+    func quietly<T>(_ work: () -> T) -> T {
+        let was = isStopped
+        isStopped = true
+        defer { isStopped = was }
+        return work()
+    }
+
     private func follow() {
-        let moved = [current, prior].filter { waiting.contains($0.window.id) }
+        let moved = [current, prior].filter { waiting.contains($0.id) }
         waiting = []
         for side in moved {
-            let id = side.window.id, before = sizes[id]
+            let id = side.id, before = sizes[id]
             guard let pose = pose(side) else { continue }
             let put = placed[id]
             if let put, put.isSame(as: pose) { continue }
             // A janela mudou de tamanho, e a imagem com ela: isso não é o zoom de quem lê, e quem se acerta é ela.
             let isResized = before != nil && before != sizes[id] && put?.isSamePlace(as: pose) == true
-            bring(to: isResized ? (id == current.window.id ? prior : current).window.id : id)
+            bring(to: isResized ? (id == current.id ? prior : current).id : id)
             return
         }
     }
@@ -88,26 +125,44 @@ import IsiXPluginKit
         guard hasMoved else { return }
         hasMoved = false
         guard let link, let own = pose(current), let other = pose(prior), let gap = link.gap(of: other, to: own, by: move) else { return }
+        guard prior.slices == nil else {
+            return PluginLog.note("MPR e série do exame anterior a \(Fmt.mm(gap.mm)) e \(Fmt.number(gap.degrees, decimals: 1)) graus um do outro, em "
+                + "\(Int(seconds * 1000)) ms; corte \(((try? prior.slices?.viewer.currentPosition().slice) ?? -1) + 1)")
+        }
         PluginLog.note("MPR dos dois exames a \(Fmt.mm(gap.mm)) e \(Fmt.number(gap.degrees, decimals: 1)) graus um do outro, em \(Int(seconds * 1000)) ms; "
             + (link.looks(of: other, like: own, by: move).isEmpty ? "imagens iguais" : "imagens viradas ou de outro tamanho"))
     }
 
-    /// Deixa o outro MPR como este. Falso se o IsiX não o moveu.
+    /// Deixa o outro lado como este. Falso se o IsiX não o moveu.
     @discardableResult
     func bring(to id: UUID) -> Bool {
-        let isCurrent = id == current.window.id, way = isCurrent ? move : move.inverse
+        let isCurrent = id == current.id, way = isCurrent ? move : move.inverse
         let leader = isCurrent ? current : prior, follower = isCurrent ? prior : current
-        guard let own = pose(leader), var other = pose(follower) else { return false }
+        guard let own = pose(leader), let other = pose(follower) else { return false }
         if link == nil {
             let first = PlaneLink(other, to: own, by: way)
             link = isCurrent ? first : first?.reversed
         }
         guard let link = isCurrent ? link : link?.reversed else { return false }
-        placed[id] = nil
+        // O IsiX pode avisar mais de uma vez do mesmo corte.
+        placed[id] = leader.slices == nil ? nil : own
         slabs[id] = nil
+        if let slices = follower.slices {
+            // Antes de ela andar: o IsiX avisa na hora, e o aviso do que o complemento fez não conta.
+            placed[follower.id] = slices.aim(at: way.apply(own.cross))
+            slices.show()
+            hasMoved = true
+            return true
+        }
+        return lead(follower, from: other, to: own, by: way, link)
+    }
+
+    /// Leva a cruz e os planos deste MPR, que está em `start`, aos cortes que `own` mostra. Falso se o IsiX não o moveu.
+    private func lead(_ follower: Side, from start: PlanePose, to own: PlanePose, by way: RigidMove, _ link: PlaneLink) -> Bool {
+        guard let window = follower.window else { return false }
+        var other = start
         if let order = link.order(for: other, toFollow: own, by: way) {
             do {
-                let window = follower.window
                 if let row = order.row, let column = order.column, let index = try window.snapshot().planes.first?.index {
                     let arm = 50.0
                     try window.align(index, through: Self.vector(order.cross), Self.vector(order.cross + row * arm), Self.vector(order.cross + column * arm))
@@ -126,12 +181,12 @@ import IsiXPluginKit
             hasMoved = true
             other = pose(follower) ?? other
         }
-        if let slab = own.slab, let before = other.slab, slab != before, slab.mode != 0, before.mode != 0, slab != slabs[follower.window.id] {
-            slabs[follower.window.id] = slab
+        if let slab = own.slab, let before = other.slab, slab != before, slab.mode != 0, before.mode != 0, slab != slabs[follower.id] {
+            slabs[follower.id] = slab
             change(.slab(slab))
         }
         // Um duplo clique encheu a janela com um plano ou trouxe os três de volta.
-        let alone = link.alone(like: own)
+        let alone = own.scales.isEmpty ? other.alone : link.alone(like: own)
         if alone != other.alone {
             for plane in [other.alone, alone].compactMap({ $0 }) { change(.fill(plane)) }
         }
@@ -142,8 +197,37 @@ import IsiXPluginKit
             change(.look(look))
             done = look
         }
-        placed[follower.window.id] = other
+        placed[follower.id] = other
         return true
+    }
+
+    // MARK: ao lado de uma série
+
+    /// Compara este ponto da série do anterior: o MPR vai ao mesmo ponto da cabeça.
+    func compare(at point: Vec3) {
+        guard let slices = prior.slices else { return }
+        slices.aim(at: point)
+        slices.show()
+        bring(to: slices.id)
+    }
+
+    /// A janela do anterior passou a mostrar outra série dele: o encaixe é o mesmo, e ela vai ao mesmo ponto. Falso se não é uma pilha de cortes.
+    func reslice(_ viewer: IsiXViewer, _ place: SeriesPlace) -> Bool {
+        guard let point = cross(of: current), let slices = ThickSlices(of: viewer, at: move.apply(point)) else { return false }
+        prior = Side(slices: slices, place: place)
+        placed[slices.id] = slices.aim(at: slices.point)
+        slices.show()
+        return true
+    }
+
+    /// Antes de desfazer o par. O MPR volta à inclinação que tinha, no ponto em que está; ao lado de outro MPR, fica como está.
+    func stop() {
+        isStopped = true
+        rest?.cancel()
+        guard var wanted = before, let now = pose(current) else { return }
+        let still = RigidMove.shift(now.cross, to: now.cross)
+        (wanted.cross, wanted.scales, wanted.slab) = (now.cross, [], nil)
+        if let link = PlaneLink(now, to: wanted, by: still) { _ = lead(current, from: now, to: wanted, by: still, link) }
     }
 
     /// Espera o que falta seguir (para os testes).
@@ -155,9 +239,10 @@ import IsiXPluginKit
     static func isTilted(_ viewer: IsiXViewer) -> Bool { SlicePlanes.volume(of: viewer)?.isStraight == false }
 
     private func pose(_ side: Side) -> PlanePose? {
+        guard let window = side.window else { return side.slices?.pose }
         let screen = desk?.screen(of: side.place)
-        sizes[side.window.id] = screen?.window
-        var pose = Self.pose(side.window, widths: screen?.widths ?? [])
+        sizes[side.id] = screen?.window
+        var pose = Self.pose(window, widths: screen?.widths ?? [])
         pose?.slab = screen?.slab
         return pose
     }
@@ -175,9 +260,10 @@ import IsiXPluginKit
 
     // MARK: o volume de uma série aberta
 
-    /// A série de uma janela, reduzida para o encaixe. `nil` se ela não é um volume.
-    static func volume(of viewer: IsiXViewer) async -> CoarseVolume? {
-        guard let volume = SlicePlanes.volume(of: viewer), let corner = try? viewer.geometry(slice: volume.slices[0]),
+    /// A série de uma janela, reduzida para o encaixe. `nil` se ela não é um volume. `isThick`: cortes grossos, que dizem onde a cabeça está mas
+    /// não dão um MPR, também servem.
+    static func volume(of viewer: IsiXViewer, isThick: Bool = false) async -> CoarseVolume? {
+        guard let volume = SlicePlanes.volume(of: viewer, upTo: isThick ? SlicePlanes.thickMM : SlicePlanes.thinMM), let corner = try? viewer.geometry(slice: volume.slices[0]),
               var builder = CoarseVolumeBuilder(width: corner.columns, height: corner.rows, columnSpacing: corner.columnSpacing, rowSpacing: corner.rowSpacing,
                                                 position: Vec3(corner.imagePosition), rowDirection: Vec3(corner.rowDirection),
                                                 columnDirection: Vec3(corner.columnDirection), step: volume.step) else { return nil }

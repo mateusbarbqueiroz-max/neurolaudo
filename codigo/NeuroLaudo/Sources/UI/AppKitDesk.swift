@@ -925,6 +925,37 @@ import IsiXPluginKit
         return true
     }
 
+    func pairPlanes(_ current: SeriesPlace, withSeries prior: SeriesPlace) -> Bool {
+        let windows = shown
+        guard let planes = Self.planesShown.first(where: { Self.source(of: $0) == current }), let home = windows.first(where: { $0.place == current })?.window,
+              let series = windows.first(where: { $0.place == prior })?.window else { return false }
+        coveredReconstruction = planes
+        if !planesKept.contains(where: { $0.window === planes }) { planesKept.append((planes, planes.frame)) }
+        // As duas séries ainda estão sendo postas lado a lado, atrás dele: o lugar do MPR é o da série dele.
+        let pending = settlement
+        hold(planes, among: windows.map(\.window))
+        settle { [weak planes, weak home, weak series] in
+            pending?()
+            guard let planes, let home, let series, planes.isVisible, series.isVisible else { return }
+            if !Self.isPlaced(planes.frame, home.frame) { planes.setFrame(home.frame, display: true) }
+            let front = NSApp.orderedWindows.filter { $0.isVisible && (Self.isReconstruction($0) || Self.place(of: $0) != nil) }.prefix(2)
+            guard !front.contains(planes) || !front.contains(series) else { return }
+            series.orderFront(nil)
+            planes.makeKeyAndOrderFront(nil)
+        }
+        return true
+    }
+
+    func showsPlanes(of place: SeriesPlace) -> Bool {
+        guard let planes = Self.planesShown.first(where: { Self.source(of: $0) == place }) else { return false }
+        let area = planes.frame.width * planes.frame.height
+        return !NSApp.orderedWindows.prefix { $0 !== planes }.contains { window in
+            guard window.isVisible, !window.isMiniaturized, !Self.isReconstruction(window), Self.place(of: window) != nil else { return false }
+            let part = window.frame.intersection(planes.frame)
+            return part.width * part.height > area / 4
+        }
+    }
+
     func unpairPlanes() {
         stopSettling()
         for item in planesKept where item.window.isVisible && item.window.frame != item.frame { item.window.setFrame(item.frame, display: true) }

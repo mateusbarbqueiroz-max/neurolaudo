@@ -36,12 +36,31 @@ enum VolumeChoice {
     /// A série de cortes finos do outro exame que serve para pôr os dois MPR lado a lado: a mesma sequência ou, sem ela, a que se encaixa com ela.
     /// O plano em que foi feita não importa: o MPR mostra os três.
     static func twin(of current: SeriesInfo, in other: [SeriesInfo]) -> SeriesInfo? {
-        let kind = SeriesClassifier.classify(current), name = SeriesClassifier.normalize(current.description)
-        let near = alike.first { $0.contains(kind) } ?? [], order = [kind] + kinds.filter { $0 != kind && near.contains($0) }
+        let name = SeriesClassifier.normalize(current.description), order = order(for: current)
         let found = other.compactMap { one -> (rank: [Int], series: SeriesInfo)? in
             guard one.modality.uppercased() == current.modality.uppercased(), isThin(one),
                   let place = order.firstIndex(of: SeriesClassifier.classify(one)) else { return nil }
             return ([place, SeriesClassifier.normalize(one.description) == name ? 0 : 1, -one.imageCount, one.seriesNumber ?? .max], one)
+        }
+        return found.min { $0.rank.lexicographicallyPrecedes($1.rank) }?.series
+    }
+
+    /// A mesma sequência e, na falta dela, as que se encaixam com ela.
+    private static func order(for current: SeriesInfo) -> [SequenceKind] {
+        let kind = SeriesClassifier.classify(current), near = alike.first { $0.contains(kind) } ?? []
+        return [kind] + kinds.filter { $0 != kind && near.contains($0) }
+    }
+
+    /// Sem cortes finos no outro exame: a série de cortes grossos dele para pôr ao lado do MPR de `current`. O MPR se inclina como ela, e por isso
+    /// o plano em que `current` foi feita não importa; `plane` é o que se quer ver.
+    static func slices(of current: SeriesInfo, in other: [SeriesInfo], like plane: ImagePlane = .axial) -> SeriesInfo? {
+        let name = SeriesClassifier.normalize(current.description), order = order(for: current)
+        /// O pedido, o axial e os outros.
+        func rank(_ one: SeriesInfo) -> Int { one.plane == plane ? 0 : (one.plane == .axial ? 1 : 2) }
+        let found = other.compactMap { one -> (rank: [Int], series: SeriesInfo)? in
+            guard one.modality.uppercased() == current.modality.uppercased(), one.imageCount >= fewImages, !isThin(one),
+                  let place = order.firstIndex(of: SeriesClassifier.classify(one)) else { return nil }
+            return ([place, rank(one), SeriesClassifier.normalize(one.description) == name ? 0 : 1, -one.imageCount, one.seriesNumber ?? .max], one)
         }
         return found.min { $0.rank.lexicographicallyPrecedes($1.rank) }?.series
     }

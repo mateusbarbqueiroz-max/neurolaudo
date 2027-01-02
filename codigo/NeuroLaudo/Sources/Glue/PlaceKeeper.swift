@@ -19,10 +19,11 @@ extension SlicePlanes {
         }
     }
 
-    /// A série desta janela como um volume de cortes finos, como o IsiX a tem agora: com a inclinação do gantry ou já sem ela. `nil` se não é um.
-    @MainActor static func volume(of viewer: IsiXViewer) -> Volume? {
+    /// A série desta janela como um volume de cortes finos, como o IsiX a tem agora: com a inclinação do gantry ou já sem ela. `nil` se não
+    /// é um. `upTo`: a maior distância entre dois cortes.
+    @MainActor static func volume(of viewer: IsiXViewer, upTo widest: Double = thinMM) -> Volume? {
         guard let planes = SlicePlanes(of: viewer), let any = planes.stack.first, let image = try? viewer.geometry(slice: any) else { return nil }
-        return planes.volume(pixel: min(image.columnSpacing, image.rowSpacing))
+        return planes.volume(pixel: min(image.columnSpacing, image.rowSpacing), upTo: widest)
     }
 }
 

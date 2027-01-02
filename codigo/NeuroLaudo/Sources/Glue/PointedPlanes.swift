@@ -23,7 +23,8 @@ extension NeuroLaudoPlugin {
     func showPlanes(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
         guard let front = viewer, front.isOpen, let desk else { throw PluginFailure("Abra uma série do exame e repita o comando.") }
         planesTask?.cancel()
-        let isInPlanes = desk.isReconstructionInFront
+        // Ao lado de uma série do anterior, o MPR está à vista mesmo que a janela da vez seja a dela.
+        let isInPlanes = desk.isReconstructionInFront || planes.map { $0.prior.slices != nil && desk.showsPlanes(of: $0.current.place) } == true
         if isInPlanes, desk.pointed == nil { return leavePlanes(front, window) }
         guard let spot = spot(front) else { throw PluginFailure("O IsiX não informou onde fica esta imagem.") }
         if isInPlanes, let last = planesSpot, last.place == spot.place, (last.point - spot.point).length < 0.1 { return leavePlanes(front, window) }
@@ -51,12 +52,21 @@ extension NeuroLaudoPlugin {
 
     private func showPlanes(at spot: Spot, _ window: NSWindow?) async throws {
         let text = spot.isPointed ? "com a cruz no ponto apontado" : "com a cruz no meio do corte, porque o ponteiro não estava em uma imagem"
+        func together(_ planes: PairedPlanes, _ pair: ShownPair) {
+            tell(MeasureOutcome(title: planes.prior.slices == nil ? "MPR dos dois exames" : "MPR e o exame anterior", text: "No mesmo ponto, \(text). Y volta às séries.",
+                                copyText: ""), about: pair.current.study)
+        }
+        if let pair = pairShown, let planes, planes.prior.slices != nil, planes.prior.place == spot.place,
+           desk?.showsPlanes(of: planes.current.place) == true || planes.arrange() {
+            planes.compare(at: spot.point)
+            return together(planes, pair)
+        }
         let source = try await volume(at: spot, window), name = HeaderReader.name(of: source, database: try? context?.database())
         guard let place = place(of: source) else { throw CancellationError() }
         // Os MPR da comparação continuam abertos atrás das séries.
-        if let pair = pairShown, let side = planes?.side(of: place), desk?.pairPlanes(pair.current, with: pair.prior) == true {
-            try? side.window.moveCross(to: Self.vector(spot.point))
-            return tell(MeasureOutcome(title: "MPR dos dois exames", text: "No mesmo ponto, \(text). Y volta às séries.", copyText: ""), about: pair.current.study)
+        if let pair = pairShown, let planes, let opened = planes.side(of: place)?.window, planes.arrange() {
+            try? opened.moveCross(to: Self.vector(spot.point))
+            return together(planes, pair)
         }
         desk?.closeLostPlanes(of: nil)
         await closeUncorrected(source, place)
@@ -146,16 +156,8 @@ extension NeuroLaudoPlugin {
 
     /// As séries voltam para a frente do MPR, que continua aberto atrás delas, e todas mostram o ponto em que a cruz ficou.
     private func leavePlanes(_ front: IsiXViewer, _ window: NSWindow?) {
+        if let planes, planes.quietly({ leave(planes, front) }) { return }
         let (source, opened) = underCross(front)
-        if let pair = pairShown, let planes, opened.map({ planes.contains($0.id) }) ?? true,
-           let current = openViewers.first(where: { $0.id == pair.viewer }), let prior = openViewers.first(where: { $0.id == pair.priorViewer }) {
-            let slices = [(planes.current, current), (planes.prior, prior)].compactMap { side, viewer in
-                (try? side.window.snapshot())?.cross.flatMap { Self.go(viewer, to: Vec3($0)) }
-            }
-            if slices.count == 2 { _ = desk?.keepTogether(pair.current, at: slices[0], with: pair.prior, at: slices[1]) }
-            desk?.showSeries([pair.current, pair.prior])
-            return tell(MeasureOutcome(title: "Os dois exames", text: "No ponto em que a cruz ficou. Y volta aos MPR, e U, ao exame inteiro.", copyText: ""), about: pair.current.study)
-        }
         guard let desk, let own = place(of: source) else { return }
         if let cross = opened.flatMap({ try? $0.snapshot() })?.cross {
             let frame = frameOfReference(own)
@@ -167,6 +169,20 @@ extension NeuroLaudoPlugin {
         let origin = opened.flatMap { planesOrigins[$0.id] }.flatMap { place in openViewers.contains { self.place(of: $0) == place } ? place : nil }
         desk.showSeries([origin ?? own])
         tell(MeasureOutcome(title: "Séries", text: "No ponto em que a cruz ficou. Y volta ao MPR.", copyText: ""), about: own.study)
+    }
+
+    /// As séries dos dois exames, cada uma no ponto que o MPR dela mostra. Falso se o MPR na frente não é do par.
+    private func leave(_ planes: PairedPlanes, _ front: IsiXViewer) -> Bool {
+        // Antes de mexer nas séries: travadas, uma leva a outra.
+        let points = [planes.cross(of: planes.current), planes.cross(of: planes.prior)], opened = underCross(front).planes
+        guard let pair = pairShown, opened.map({ planes.contains($0.id) }) ?? true, let current = openViewers.first(where: { $0.id == pair.viewer }),
+              let prior = openViewers.first(where: { $0.id == pair.priorViewer }) else { return false }
+        let slices = zip(points, [current, prior]).compactMap { point, viewer in point.flatMap { Self.go(viewer, to: $0) } }
+        if slices.count == 2 { _ = desk?.keepTogether(pair.current, at: slices[0], with: pair.prior, at: slices[1]) }
+        desk?.showSeries([pair.current, pair.prior])
+        tell(MeasureOutcome(title: "Os dois exames", text: "No ponto em que a cruz ficou. Y volta a\(planes.prior.slices == nil ? "os" : "o") MPR, e U, ao exame inteiro.",
+                            copyText: ""), about: pair.current.study)
+        return true
     }
 
     /// Leva uma janela ao corte que passa por este ponto. `nil` se nenhum passa perto.

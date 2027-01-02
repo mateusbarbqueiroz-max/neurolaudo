@@ -18,6 +18,8 @@ import IsiXPluginKit
         var instead: String?
         /// A do anterior entrou pelos cortes finos, para o MPR dele.
         var isVolume = false
+        /// A do anterior tem cortes grossos e fica ao lado do MPR do atual, que se inclina como ela.
+        var isSlices = false
         /// Nesse caso, a que entraria sem o MPR, se é outra: volta se ele não abrir. No máximo uma.
         var usual: [Plan] = []
 
@@ -139,6 +141,21 @@ import IsiXPluginKit
                     usual: isSame ? [usual].compactMap { $0 } : [])
     }
 
+    /// Com o MPR de `current` na frente, e sem cortes finos no anterior: a série de cortes grossos dele que fica ao lado do MPR. `plane`: o que se
+    /// quer ver. `isShown`: a de `usual` já está na tela, e só sai se outra é mais parecida com a de hoje.
+    static func slices(for current: SeriesPlace, inPrior prior: String, insteadOf usual: Plan?, like plane: ImagePlane, isShown: Bool = false,
+                       database: IsiXDatabase) throws -> Plan? {
+        let same = usual?.current == current ? usual : nil
+        if let same, VolumeChoice.isThin(same.priorSeries) { return nil }
+        guard let info = try HeaderReader.info(ofSeries: current.series, database: database),
+              var best = VolumeChoice.slices(of: info, in: try HeaderReader.series(inStudy: prior, database: database), like: plane) else { return nil }
+        let kind = SeriesClassifier.classify(best)
+        if isShown, let same, SeriesClassifier.classify(same.priorSeries) == kind { best = same.priorSeries }
+        return Plan(current: current, prior: SeriesPlace(study: prior, series: best.uid), priorStudy: try studyInfo(prior, database), priorSeries: best,
+                    currentSeries: info, lacking: kind == SeriesClassifier.classify(info) ? nil : info.description, isSlices: true,
+                    usual: same.map { $0.priorSeries.uid == best.uid ? [] : [$0] } ?? [])
+    }
+
     /// O par com a série do exame anterior que o usuário escolheu.
     static func plan(for current: SeriesPlace, with prior: SeriesPlace, database: IsiXDatabase) throws -> Plan {
         guard let series = try HeaderReader.info(ofSeries: prior.series, database: database) else {
@@ -213,6 +230,19 @@ import IsiXPluginKit
         MeasureOutcome(title: "MPR dos dois exames", text: (lackingText(plan) ?? "")
             + "«\(plan.priorSeries.description)»\(plan.contrastText)\(dateText(plan.priorStudy.date)) ao lado, no mesmo ponto e na mesma "
             + "inclinação. Mexa em um e o outro acompanha. Y volta às séries, e U, ao MPR de antes.", copyText: "")
+    }
+
+    /// O que dizer com o MPR do exame atual ao lado de uma série do anterior. `isFirst` falso: só passou a outra série dele.
+    static func slicesOutcome(_ plan: Plan, isInside: Bool, isFirst: Bool) -> MeasureOutcome {
+        let thickness = plan.priorSeries.header?.sliceThicknessMM.map { ", em cortes de \(Fmt.number($0, decimals: $0 == $0.rounded() ? 0 : 1)) mm" } ?? ""
+        var text = (isFirst ? lackingText(plan) ?? "" : "")
+            + "«\(plan.priorSeries.description)»\(plan.contrastText)\(dateText(plan.priorStudy.date))\(thickness), ao lado do MPR, "
+            + (isInside ? "no corte da cruz." : "que ela não alcança: este é o corte mais próximo da cruz.")
+        if isFirst {
+            text += " O MPR ficou na inclinação dela. Mexa em um e o outro acompanha; ⌘→ mostra outra série dele no mesmo ponto. Y volta às séries, e U, "
+                + "ao MPR de antes."
+        }
+        return MeasureOutcome(title: "MPR e o exame anterior", text: text, copyText: "")
     }
 
     // MARK: mesmo nível
