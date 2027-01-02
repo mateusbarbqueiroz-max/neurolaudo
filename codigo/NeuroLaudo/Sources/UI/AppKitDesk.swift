@@ -753,6 +753,8 @@ import IsiXPluginKit
         let before = isAreaNew ? [] : kept
         // A comparação que já estava na tela, com um MPR aberto depois por cima dela.
         if coveredReconstruction?.isVisible != true { coveredReconstruction = reconstructionInFront }
+        // Com imagens em dois monitores, a arrumação do IsiX pode levar a série para o outro.
+        let own = shown.first { $0.place == current }?.window.frame
         arrange(focus: current)
         let windows = shown, screens = Self.monitors.map(\.frame)
         guard let left = windows.first(where: { $0.place == current })?.window,
@@ -769,7 +771,7 @@ import IsiXPluginKit
         }
         areas.sort { $0.screen < $1.screen }
         if areas.isEmpty { areas = [(0, left.frame)] }
-        let read = ScreenOrder.screen(of: before.first { $0.window === left }?.frame ?? left.frame, among: screens)
+        let read = ScreenOrder.screen(of: before.first { $0.window === left }?.frame ?? own ?? left.frame, among: screens)
         let room = PairRoom.frames(areas: areas.map(\.frame), home: areas.firstIndex { $0.screen == read } ?? 0,
                                    hidden: Set(areas.indices.filter { underReport.contains(screens[areas[$0].screen]) }))
         // Ao abrir a janela do exame anterior, o IsiX repartiu as outras entre os monitores: as que não ficam atrás do par voltam ao lugar.
@@ -948,7 +950,7 @@ import IsiXPluginKit
         settle { [weak self] in
             pending?()
             let over = Self.planesOverSeries
-            guard planes.contains(where: { $0.isVisible && !over.contains($0) }) else { return }
+            guard planes.contains(where: { $0.isVisible && !over.contains($0) }) || (isLeading && self?.isReconstructionInFront == false) else { return }
             for window in planes.reversed() where window.isVisible { window.orderFront(nil) }
             // Com as imagens em dois monitores, a série que se lia no outro continua sendo a da vez.
             if isLeading { first.makeKeyAndOrderFront(nil) } else { self?.leading?.orderFront(nil) }

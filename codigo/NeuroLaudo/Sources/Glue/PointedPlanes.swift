@@ -18,12 +18,16 @@ extension NeuroLaudoPlugin {
         var isPointed: Bool
     }
 
-    /// Abre o MPR com a cruz no ponto apontado. Com um MPR na frente e o ponteiro fora das séries, volta a elas.
+    /// Abre o MPR com a cruz no ponto apontado. Com um MPR na frente, volta às séries, a não ser que se aponte outro ponto de uma delas, à vista
+    /// ao lado dele.
     func showPlanes(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
         guard let front = viewer, front.isOpen, let desk else { throw PluginFailure("Abra uma série do exame e repita o comando.") }
         planesTask?.cancel()
-        if desk.isReconstructionInFront, desk.pointed == nil { return leavePlanes(front, window) }
+        let isInPlanes = desk.isReconstructionInFront
+        if isInPlanes, desk.pointed == nil { return leavePlanes(front, window) }
         guard let spot = spot(front) else { throw PluginFailure("O IsiX não informou onde fica esta imagem.") }
+        if isInPlanes, let last = planesSpot, last.place == spot.place, (last.point - spot.point).length < 0.1 { return leavePlanes(front, window) }
+        planesSpot = (spot.place, spot.point)
         planesTask = Task { @MainActor [weak self] in
             do {
                 try await self?.showPlanes(at: spot, window)

@@ -115,6 +115,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var planesTask: Task<Void, Never>?
     /// A série em que se apontou, por MPR aberto: é nela que se volta a ler.
     var planesOrigins: [UUID: SeriesPlace] = [:]
+    /// O último ponto em que se apertou Y.
+    var planesSpot: (place: SeriesPlace, point: Vec3)?
     /// O encaixe dos dois volumes; trocado pelos testes, em que ele demora.
     var matchVolumes: @Sendable (CoarseVolume, CoarseVolume) -> RigidFit? = { RigidMatch.fit(from: $0, to: $1) }
     /// Os exames que U pôs lado a lado, enquanto os dois estiverem na tela e ninguém desfizer: mesmo sem o par, a janela do
