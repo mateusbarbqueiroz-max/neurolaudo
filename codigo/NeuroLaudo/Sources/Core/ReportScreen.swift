@@ -72,19 +72,21 @@ enum HiddenList {
         return CGPoint(x: first.midX.rounded(), y: first.midY.rounded())
     }
 
-    /// O usuário chamou o IsiX, por ⌘Tab ou pelo Dock, e quer ver a lista? O link do PACS vem logo depois de um clique na página. Na
-    /// dúvida, a lista aparece. `sinceClick` e `sinceKey`: há quantos segundos foi o último clique e a última tecla.
+    /// O usuário chamou o IsiX, por ⌘Tab ou pelo Dock, e quer ver a lista? O link do PACS vem depois de um clique na página, às vezes com
+    /// demora. `sinceClick` e `sinceKey`: há quantos segundos foi o último clique e a última tecla.
     static func isCalled(sinceClick: Double, sinceKey: Double, isOnDock: Bool) -> Bool {
-        sinceClick > 3 || sinceKey < sinceClick || isOnDock
+        (isOnDock || sinceKey < sinceClick) && min(sinceClick, sinceKey) < 5
     }
 
-    /// O ponteiro está no Dock? `side`: o lado em que ele fica. `tile`: o tamanho dos ícones.
-    static func isOnDock(_ point: CGPoint, screen: CGRect, side: String, tile: Double) -> Bool {
+    /// O ponteiro está no Dock? `docks`: os monitores em que ele está à mostra; na tela cheia, ele se esconde, e a página vai até a beirada.
+    /// A altura cresce para baixo. `side`: o lado em que ele fica. `tile`: o tamanho dos ícones.
+    static func isOnDock(_ point: CGPoint, docks: [CGRect], side: String, tile: Double) -> Bool {
+        guard let screen = docks.first(where: { $0.contains(point) }) else { return false }
         let room = tile + 40
         switch side {
         case "left": return point.x < screen.minX + room
         case "right": return point.x > screen.maxX - room
-        default: return point.y < screen.minY + room
+        default: return point.y > screen.maxY - room
         }
     }
 }

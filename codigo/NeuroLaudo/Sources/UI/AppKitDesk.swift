@@ -140,11 +140,12 @@ import CoreData
     }
 
     /// As janelas à mostra de todos os programas, da frente para trás. Para dizer onde estão, o macOS não pede permissão nenhuma.
-    private static var windowsOnScreen: [ScreenWindow] {
+    private static var windowsOnScreen: [ScreenWindow] { windows(at: .normalWindow) }
+    private static func windows(at level: CGWindowLevelKey) -> [ScreenWindow] {
         let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let mine = ProcessInfo.processInfo.processIdentifier
+        let mine = ProcessInfo.processInfo.processIdentifier, layer = Int(CGWindowLevelForKey(level))
         return all.compactMap { info in
-            guard info[kCGWindowLayer as String] as? Int == 0, let number = info[kCGWindowNumber as String] as? Int,
+            guard info[kCGWindowLayer as String] as? Int == layer, let number = info[kCGWindowNumber as String] as? Int,
                   let owner = info[kCGWindowOwnerPID as String] as? pid_t, let bounds = info[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
             return ScreenWindow(number: number, isOurs: owner == mine, frame: frame)
@@ -195,11 +196,13 @@ import CoreData
         }
     }
 
+    /// À mostra, o Dock é uma janela do tamanho do monitor; escondido, não está na lista.
     private static var isOnDock: Bool {
-        let point = NSEvent.mouseLocation, dock = UserDefaults(suiteName: "com.apple.dock")
-        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(point, $0.frame, false) }) else { return false }
-        let tile = max(dock?.double(forKey: "tilesize") ?? 0, dock?.bool(forKey: "magnification") == true ? dock?.double(forKey: "largesize") ?? 0 : 0)
-        return HiddenList.isOnDock(point, screen: screen.frame, side: dock?.string(forKey: "orientation") ?? "bottom", tile: tile > 0 ? tile : 64)
+        guard let point = CGEvent(source: nil)?.location else { return false }
+        let dock = UserDefaults(suiteName: "com.apple.dock"), plain = dock?.double(forKey: "tilesize") ?? 0
+        let large = dock?.bool(forKey: "magnification") == true ? dock?.double(forKey: "largesize") ?? 0 : 0
+        return HiddenList.isOnDock(point, docks: windows(at: .dockWindow).map(\.frame), side: dock?.string(forKey: "orientation") ?? "bottom",
+                                   tile: max(plain > 0 ? plain : 64, large))
     }
 
     /// O lugar de um monitor nas medidas de `windowsOnScreen`, em que a altura cresce para baixo.
