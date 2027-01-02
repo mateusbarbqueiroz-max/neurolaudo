@@ -433,7 +433,16 @@ import CoreData
     private func keepTurn() {
         guard !NSApp.isActive, let leading, leading.isVisible,
               let front = NSApp.orderedWindows.first(where: { $0.isVisible && Self.place(of: $0) != nil }), front !== leading else { return }
+        PluginLog.note("PROVA vez devolvida a \(leading.title), estava com \(front.title)")
         leading.makeKeyAndOrderFront(nil)
+        PluginLog.note("PROVA depois de devolver: \(provaOrdem)")
+    }
+
+    private var provaOrdem: String {
+        let mine = Set(shown.map(\.window.windowNumber)), names = Dictionary(uniqueKeysWithValues: shown.map { ($0.window.windowNumber, String($0.window.title.suffix(4))) })
+        let app = shown.map { names[$0.window.windowNumber] ?? "?" }.joined(separator: " ")
+        let server = Self.windowsOnScreen.filter { mine.contains($0.number) }.map { names[$0.number] ?? "?" }.joined(separator: " ")
+        return "AppKit: \(app) | tela: \(server) | chave: \(NSApp.keyWindow?.title.suffix(4) ?? "nenhuma")"
     }
 
     /// As janelas por cima da lista de exames, arrumadas pelo IsiX, com a da série `focus` ativa.
@@ -445,8 +454,19 @@ import CoreData
         for item in windows.reversed() { item.window.orderFront(nil) }
         first.window.makeKeyAndOrderFront(nil)
         hold(first.window, among: windows)
+        PluginLog.note("PROVA arranjo: escolhida \(first.window.title); pedida \(focus == nil ? "nenhuma" : "sim"); ativo \(NSApp.isActive); \(provaOrdem)")
         if !order.isEmpty { Self.line(up: windows, by: order, on: first.window.screen) }
         send("tileWindows:")
+        PluginLog.note("PROVA depois do lado a lado: \(provaOrdem)")
+        Task { @MainActor [weak self] in
+            var last = ""
+            for step in 0..<60 {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                guard let self else { return }
+                let now = "ativo \(NSApp.isActive); \(self.provaOrdem)"
+                if now != last { PluginLog.note("PROVA \(step): \(now)"); last = now }
+            }
+        }
     }
 
     // MARK: janela ativa com dois monitores
