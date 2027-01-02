@@ -125,6 +125,54 @@ Arquivos completos: `repeticao.txt`, `repeticao.json` e `repeticao-exames.csv` n
 versão `teste-volumetria` do repositório. O motor usa
 `engine/neurolaudo/volumetry/data/repeticao.json`.
 
+### A partir de 60 anos, o limite é maior (02/01/2027)
+
+Os voluntários acima tinham até 50 anos. Para saber se a medida se repete pior
+nos mais velhos, a volumetria foi rodada em outro banco público (OpenNeuro
+ds005405, CC0): 101 adultos de 21 a 79 anos, cada um com 4 exames da mesma
+sequência, em 2 dias. Foram 403 exames.
+
+| Quantas vezes o limite de quem tem 60 anos ou mais (24 pessoas) é maior que o de quem tem até 50 (61) | Razão | Intervalo de 95 % |
+| --- | --- | --- |
+| Hipocampos, córtex, substância branca e encéfalo, juntos | 1,32 | 1,12 a 1,55 |
+| Só os hipocampos | 1,32 | 1,00 a 1,71 |
+| Amígdalas, tálamos e ventrículos, juntos | 0,91 | 0,64 a 1,36 |
+
+Por isso, na comparação de exames de quem tem 60 anos ou mais, o limite dessas
+cinco estruturas ficou **1,3 vez maior** no mesmo aparelho. Entre aparelhos
+diferentes cresce só a parte que é imprecisão da medida; a diferença entre os
+aparelhos não depende da idade. A página diz quando esse limite foi usado.
+
+| Estrutura | Mesmo aparelho, 60 anos ou mais | Aparelhos diferentes, 60 anos ou mais |
+| --- | --- | --- |
+| Hipocampo esquerdo | ±3,2 % | ±4,2 % |
+| Hipocampo direito | ±3,6 % | ±4,7 % |
+| Córtex cerebral | ±1,1 % | ±2,6 % |
+| Substância branca cerebral | ±1,1 % | ±2,1 % |
+| Encéfalo (parênquima) | ±0,8 % | ±1,3 % |
+
+O que pesa contra essa conta:
+
+- As cinco estruturas foram separadas depois de ver os números. Aumentar o
+  limite é o lado prudente: marca menos mudanças, nunca mais.
+- Nesse banco, os limites são cerca do dobro dos que estão em uso, em todas as
+  idades (hipocampo esquerdo: ±5,1 % dos 21 aos 39 anos, ±7,2 % dos 60 aos 79).
+  Deve ser o aparelho ou a sequência, mas a causa não foi achada. Por isso só a
+  razão entre as idades foi usada, e não os valores. **Se o T1 do seu aparelho se
+  repetir tão mal quanto o desse banco, a página marcará mudanças que são só
+  imprecisão.** Dois exames do mesmo voluntário no aparelho da clínica
+  tirariam a dúvida.
+- Não há ninguém com mais de 79 anos nem com demência no banco.
+
+Em 1,5 T, só havia 10 pessoas de 50 a 58 anos (OpenNeuro ds000114), com 2 exames
+cada uma. Os limites saíram compatíveis com os em uso (hipocampos: ±3,5 %;
+intervalo de 1,5 a 5,4 % à esquerda e de 2,4 a 4,3 % à direita), menos no córtex
+(±2,0 %; 1,1 a 2,9 %), onde foram maiores. É pouca gente: nada mudou por isso.
+
+Arquivos completos: `repeticao-idade.txt`, `medidas-idade.json` e
+`repeticao-idade-exames.csv` na versão `teste-volumetria`. O motor usa
+`engine/neurolaudo/volumetry/data/repeticao-idade.json`.
+
 ## De onde vêm os programas e a referência
 
 | Peça | Origem | Licença |
@@ -198,8 +246,9 @@ exemplo, 4 ou 6) deve ser lido como limítrofe.
   saudáveis de um banco público.
 - **Comparação com o NeuroQuant**, se houver laudos dele dos mesmos exames.
 - **Comparação entre exames em pacientes.** O limite de repetição foi medido em
-  adultos jovens e saudáveis, em 3 T e com voxel de 1 mm. Em idosos (mais
-  movimento, mais atrofia), em 1,5 T e com voxels maiores a variação deve ser
+  voluntários saudáveis com voxel de 1 mm: até 50 anos em 3 T, e até 79 anos em
+  um só aparelho (seção acima). Em pacientes com demência (mais movimento, mais
+  atrofia), no aparelho da clínica e com voxels maiores a variação deve ser
   maior, e isso não foi medido. A página de comparação também ainda não foi vista
   dentro do IsiX com exames reais.
 
@@ -245,7 +294,7 @@ exemplo, 4 ou 6) deve ser lido como limítrofe.
   (tabela acima).
 - A página principal é medida de um único momento. A variação no tempo está
   na página de comparação, quando há exame anterior medido neste Mac; o limite
-  de repetição dela vale para adultos jovens em 3 T (seção acima).
+  de repetição dela vem de voluntários saudáveis em 3 T (seção acima).
 - A referência é de T1 sem contraste, com voxel de cerca de 1 mm. Acima de
   1,5 mm o relatório avisa.
 - A segmentação pode errar em anatomia muito alterada (grandes lesões, cirurgia,
@@ -255,8 +304,9 @@ exemplo, 4 ou 6) deve ser lido como limítrofe.
 
 No GitHub, aba Actions, fluxo "Volumetria (teste real)", opção `onde`:
 `linux` (8 voluntários), `miniatura` (o recorte em Linux e Mac),
-`diagnostico` (tempo e memória por configuração) ou `repeticao` (limite de
+`diagnostico` (tempo e memória por configuração), `repeticao` (limite de
 repetição: 20 voluntários do ON-Harmony, um servidor por pessoa, cerca de 15
-minutos). Depois de `repeticao`, copiar o `repeticao.json` publicado para
-`engine/neurolaudo/volumetry/data/`. Os resultados ficam na
+minutos) ou `repeticao-idade` (111 voluntários, até 79 anos e em 1,5 T). Depois
+de `repeticao` ou de `repeticao-idade`, copiar o arquivo `.json` do mesmo nome
+para `engine/neurolaudo/volumetry/data/`. Os resultados ficam na
 versão `teste-volumetria` do repositório.

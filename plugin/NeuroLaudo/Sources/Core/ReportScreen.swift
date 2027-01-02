@@ -8,6 +8,20 @@ struct ScreenWindow: Equatable {
     /// É do IsiX.
     var isOurs: Bool
     var frame: CGRect
+
+    /// Que parte de `area` está atrás de janelas de outros programas, de 0 a 1. `order`: as janelas à mostra, a da frente primeiro.
+    static func hidden(_ area: CGRect, behind order: [ScreenWindow]) -> Double {
+        let steps = 24
+        var count = 0
+        for row in 0..<steps {
+            for column in 0..<steps {
+                let x: CGFloat = area.minX + area.width * (CGFloat(column) + 0.5) / CGFloat(steps)
+                let y: CGFloat = area.minY + area.height * (CGFloat(row) + 0.5) / CGFloat(steps)
+                if let front = order.first(where: { $0.frame.contains(CGPoint(x: x, y: y)) }), !front.isOurs { count += 1 }
+            }
+        }
+        return Double(count) / Double(steps * steps)
+    }
 }
 
 /// Ao vir para a frente, o IsiX traz todas as janelas dele: a cada clique em uma imagem e a cada exame que chega, a lista de exames cobria o
@@ -59,6 +73,35 @@ struct ReportScreen {
     mutating func opened() -> [Place] {
         visited = Set(covered.map(\.screen)).subtracting([nil])
         return outside
+    }
+}
+
+/// A lista de exames escondida atrás do laudo em tela cheia (ou em outra mesa do macOS). Quando o IsiX não tem nenhuma janela à mostra, o
+/// macOS, ao trazê-lo para a frente, troca a tela cheia pela lista: o laudo sumia a cada exame que chegava. Com uma janela invisível no
+/// monitor das imagens, ele não troca.
+enum HiddenList {
+    /// Onde fica a janela invisível; `nil`: não precisa. Se o monitor da lista também recebe imagens, a troca é para mostrá-las.
+    static func anchor(list: CGRect, images: [CGRect]) -> CGPoint? {
+        guard let first = images.first, ScreenOrder.screen(of: list, among: images) == nil else { return nil }
+        return CGPoint(x: first.midX.rounded(), y: first.midY.rounded())
+    }
+
+    /// O usuário chamou o IsiX, por ⌘Tab ou pelo Dock, e quer ver a lista? O link do PACS vem depois de um clique na página, às vezes com
+    /// demora. `sinceClick` e `sinceKey`: há quantos segundos foi o último clique e a última tecla.
+    static func isCalled(sinceClick: Double, sinceKey: Double, isOnDock: Bool) -> Bool {
+        (isOnDock || sinceKey < sinceClick) && min(sinceClick, sinceKey) < 5
+    }
+
+    /// O ponteiro está no Dock? `docks`: os monitores em que ele está à mostra; na tela cheia, ele se esconde, e a página vai até a beirada.
+    /// A altura cresce para baixo. `side`: o lado em que ele fica. `tile`: o tamanho dos ícones.
+    static func isOnDock(_ point: CGPoint, docks: [CGRect], side: String, tile: Double) -> Bool {
+        guard let screen = docks.first(where: { $0.contains(point) }) else { return false }
+        let room = tile + 40
+        switch side {
+        case "left": return point.x < screen.minX + room
+        case "right": return point.x > screen.maxX - room
+        default: return point.y > screen.maxY - room
+        }
     }
 }
 

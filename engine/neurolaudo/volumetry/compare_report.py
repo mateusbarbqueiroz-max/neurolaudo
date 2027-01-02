@@ -153,9 +153,13 @@ def build_comparison_figure(norms: Norms, comparison: Mapping, records: Sequence
     lines = [f"Variação: diferença do {measured} entre o exame anterior e o atual. Por ano: a mesma variação "
              "convertida para 12 meses (só com intervalo de 6 meses ou mais)."]
     if repeatability:
+        by_age = repeatability.get("idade") if comparison.get("limite_da_idade") else None
+        older = "" if not by_age else (
+            f", ampliado no hipocampo, no córtex, na substância branca e no encéfalo: a partir de {by_age['a_partir_de']} anos a medida se "
+            f"repete {history.br(by_age['fator'])} vez pior ({by_age['fonte']})")
         lines.append("Repetição: maior variação que só a repetição do exame produz em 95 % das vezes, medida em "
                      f"{repeatability.get('pessoas', '?')} voluntários escaneados várias vezes ({repeatability.get('fonte', '')}). "
-                     f"Usado o limite de {scenario}. Variação menor que esse limite pode ser só a imprecisão da medida; "
+                     f"Usado o limite de {scenario}{older}. Variação menor que esse limite pode ser só a imprecisão da medida; "
                      "maior mostra mudança real, não necessariamente anormal: compare com a inclinação das faixas.")
     lines.append("Os gráficos mostram o volume ajustado de cada exame do paciente medido neste Mac, na idade de cada exame.")
     y = 0.19

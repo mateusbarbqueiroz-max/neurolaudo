@@ -126,7 +126,7 @@ final class ReturnTests: XCTestCase {
         }
         await MainActor.run { h.plugin.levelTask }?.value
         let shown = await MainActor.run { h.presenter.shown.last }
-        XCTAssertEqual(shown?.title, "Exame anterior ao lado")
+        XCTAssertEqual(shown?.title, "Exame anterior na tela")
         XCTAssertTrue(shown?.text.contains("de 28/10/1970") == true, shown?.text ?? "")
     }
 

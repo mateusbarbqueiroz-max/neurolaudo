@@ -33,11 +33,14 @@ import CoreData
     /// As que `uncover` mantém embaixo do laudo.
     private var lowered: [ReportScreen.Place] = []
     /// O clique que traz o IsiX para a frente chega antes do aviso do macOS.
+    private(set) var seriesClickedAt: Date?
     private weak var clickedWindow: NSWindow?
     private var clickedAt = 0.0
     /// Quando `returnToPreviousApp` devolveu a vez ao laudo.
     private var returnedAt = 0.0
     private var uncovering: Task<Void, Never>?
+    /// A janela invisível de `HiddenList`, enquanto o IsiX está atrás de outro programa.
+    private var anchor: NSWindow?
     private var onTransfer: (@MainActor @Sendable (String) -> Void)?
 
     override init() {
@@ -67,9 +70,12 @@ import CoreData
 
     private func watchReport() {
         NotificationCenter.default.addObserver(self, selector: #selector(willComeForward(_:)), name: NSApplication.willBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(cameForward(_:)), name: NSApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(wentBack(_:)), name: NSApplication.didResignActiveNotification, object: nil)
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            Self.clearOldTurns()
             if let self, let window = event.window, window.level == .normal {
+                if event.type == .leftMouseDown, Self.isOnSeriesOfList(event, window) { self.seriesClickedAt = Date() }
                 if self.report == nil {
                     self.clickedWindow = window
                     self.clickedAt = ProcessInfo.processInfo.systemUptime
@@ -81,11 +87,38 @@ import CoreData
         }
     }
 
+    /// Com outro programa na frente, a janela que o IsiX ativa depois de um comando fica marcada como a ativa, e o macOS não tira a marca da
+    /// que era antes. Um clique nesta não faria nada, e as teclas continuariam valendo para a outra série.
+    private static func clearOldTurns() {
+        for window in NSApp.windows {
+            if window.isKeyWindow, window !== NSApp.keyWindow { window.resignKey() }
+            if window.isMainWindow, window !== NSApp.mainWindow { window.resignMain() }
+        }
+    }
+
+    /// O clique foi na miniatura de uma série, na lista de exames, ou na linha dela em um exame aberto na lista?
+    private static func isOnSeriesOfList(_ event: NSEvent, _ window: NSWindow) -> Bool {
+        guard window === (browser as? NSWindowController)?.window, let content = window.contentView else { return false }
+        let spot = event.locationInWindow
+        var view = content.hitTest(content.superview?.convert(spot, from: nil) ?? spot)
+        while let here = view {
+            if String(describing: type(of: here)).contains("BrowserMatrix") { return true }
+            if let list = here as? NSOutlineView {
+                let row = list.row(at: list.convert(spot, from: nil))
+                return row >= 0 && list.level(forRow: row) > 0
+            }
+            view = here.superview
+        }
+        return false
+    }
+
     /// A cada aviso do macOS, e são pelo menos dois, o IsiX pede todas as janelas dele: só no primeiro elas ainda estão no lugar.
     @objc private func willComeForward(_ note: Notification) {
         guard report == nil else { return uncover(lowered) }
-        report = Self.reportScreen
+        let order = windowsInSight
+        report = reportScreen(order)
         let now = ProcessInfo.processInfo.systemUptime
+        weighAnchor(isAlone: !order.contains(where: \.isOurs) && now - returnedAt > 1)
         // Ao concluir, o IsiX vem para a frente por um instante, por conta do próprio complemento.
         if now - returnedAt > 1 { uncover([]) }
         // Com o IsiX ocupado (um exame que ainda abre), o aviso demora.
@@ -93,9 +126,12 @@ import CoreData
         clickedWindow = nil
     }
 
+    @objc private func cameForward(_ note: Notification) { Self.clearOldTurns() }
+
     @objc private func wentBack(_ note: Notification) {
         report = nil
         clickedWindow = nil
+        castAnchor()
     }
 
     private func clicked(_ window: NSWindow) {
@@ -121,9 +157,10 @@ import CoreData
         }
     }
 
-    private static var reportScreen: ReportScreen {
-        ReportScreen(order: windowsOnScreen, images: monitors.map { area($0) ?? .null })
+    private func reportScreen(_ order: [ScreenWindow]) -> ReportScreen {
+        ReportScreen(order: order, images: Self.monitors.map { Self.area($0) ?? .null })
     }
+    private var windowsInSight: [ScreenWindow] { Self.windowsOnScreen.filter { $0.number != anchor?.windowNumber } }
 
     private static func lower(_ places: [ReportScreen.Place]) {
         let order = windowsOnScreen.map(\.number)
@@ -134,15 +171,71 @@ import CoreData
     }
 
     /// As janelas à mostra de todos os programas, da frente para trás. Para dizer onde estão, o macOS não pede permissão nenhuma.
-    private static var windowsOnScreen: [ScreenWindow] {
+    private static var windowsOnScreen: [ScreenWindow] { windows(at: .normalWindow) }
+    private static func windows(at level: CGWindowLevelKey) -> [ScreenWindow] {
         let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let mine = ProcessInfo.processInfo.processIdentifier
+        let mine = ProcessInfo.processInfo.processIdentifier, layer = Int(CGWindowLevelForKey(level))
         return all.compactMap { info in
-            guard info[kCGWindowLayer as String] as? Int == 0, let number = info[kCGWindowNumber as String] as? Int,
+            guard info[kCGWindowLayer as String] as? Int == layer, let number = info[kCGWindowNumber as String] as? Int,
                   let owner = info[kCGWindowOwnerPID as String] as? pid_t, let bounds = info[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+            // A janela transparente de outro programa não cobre nada.
+            if owner != mine, info[kCGWindowAlpha as String] as? Double == 0 { return nil }
             return ScreenWindow(number: number, isOurs: owner == mine, frame: frame)
         }
+    }
+
+    // MARK: o laudo em tela cheia
+
+    /// A janela da lista de exames, se não está fechada nem no Dock.
+    private static var openList: NSWindow? {
+        guard let list = (browser as? NSWindowController)?.window, list.isVisible, !list.isMiniaturized else { return nil }
+        return list
+    }
+
+    private func castAnchor() {
+        anchor?.orderOut(nil)
+        anchor = nil
+        guard let list = Self.openList, let spot = HiddenList.anchor(list: list.frame, images: Self.monitors.map(\.frame)) else { return }
+        let window = NSWindow(contentRect: NSRect(origin: spot, size: NSSize(width: 1, height: 1)), styleMask: .borderless, backing: .buffered,
+                              defer: false)
+        window.isReleasedWhenClosed = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.ignoresMouseEvents = true
+        window.isExcludedFromWindowsMenu = true
+        window.collectionBehavior = .ignoresCycle
+        window.orderFrontRegardless()
+        anchor = window
+    }
+
+    /// O IsiX vem para a frente. `isAlone`: sem nenhuma janela dele à mostra. Se foi o usuário que o chamou, é para ver a lista.
+    private func weighAnchor(isAlone: Bool) {
+        guard let anchor else { return }
+        if isAlone, HiddenList.isCalled(sinceClick: Self.sinceClick, sinceKey: min(Self.sinceKey, Self.seconds(since: .flagsChanged)),
+                                        isOnDock: Self.isOnDock) {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                Self.openList?.makeKeyAndOrderFront(nil)
+            }
+        }
+        // Depois de decidida a troca, ela não serve mais; com ela, um clique no Dock não reabriria a lista fechada.
+        Task { @MainActor [weak self, weak anchor] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let self, let anchor, self.anchor === anchor else { return }
+            anchor.orderOut(nil)
+            self.anchor = nil
+        }
+    }
+
+    /// À mostra, o Dock é uma janela do tamanho do monitor; escondido, não está na lista.
+    private static var isOnDock: Bool {
+        guard let point = CGEvent(source: nil)?.location else { return false }
+        let dock = UserDefaults(suiteName: "com.apple.dock"), plain = dock?.double(forKey: "tilesize") ?? 0
+        let large = dock?.bool(forKey: "magnification") == true ? dock?.double(forKey: "largesize") ?? 0 : 0
+        return HiddenList.isOnDock(point, docks: windows(at: .dockWindow).map(\.frame), side: dock?.string(forKey: "orientation") ?? "bottom",
+                                   tile: max(plain > 0 ? plain : 64, large))
     }
 
     /// O lugar de um monitor nas medidas de `windowsOnScreen`, em que a altura cresce para baixo.
@@ -204,7 +297,10 @@ import CoreData
 
     /// O usuário escolheu outra área no menu, ou um monitor entrou ou saiu. O IsiX avisa antes de arrumar as janelas: o lugar do
     /// painel é descontado da área nova a tempo.
-    @objc private func screensChanged(_ note: Notification) { _ = makeRoom(beside: panelPlace) }
+    @objc private func screensChanged(_ note: Notification) {
+        _ = makeRoom(beside: panelPlace)
+        if !NSApp.isActive { castAnchor() }
+    }
 
     // MARK: transferências do PACS
 
@@ -535,9 +631,13 @@ import CoreData
     }
 
     private var kept: [Kept] = []
+    /// Os monitores em que o laudo cobria mais de um quarto das imagens quando a comparação foi pedida.
+    private var underReport: [NSRect] = []
 
     func keepLayout() {
         isAreaNew = false
+        let order = windowsInSight
+        underReport = Self.monitors.filter { screen in Self.area(screen).map { ScreenWindow.hidden($0, behind: order) > 0.25 } ?? false }.map(\.frame)
         kept = shown.map { item in
             let view = Self.image(item.window)
             return Kept(window: item.window, frame: item.window.frame, place: item.place, scale: view.flatMap { Self.number($0, "scaleValue") },
@@ -599,7 +699,8 @@ import CoreData
         areas.sort { $0.screen < $1.screen }
         if areas.isEmpty { areas = [(0, left.frame)] }
         let read = ScreenOrder.screen(of: before.first { $0.window === left }?.frame ?? left.frame, among: screens)
-        let room = PairRoom.frames(areas: areas.map(\.frame), home: areas.firstIndex { $0.screen == read } ?? 0)
+        let room = PairRoom.frames(areas: areas.map(\.frame), home: areas.firstIndex { $0.screen == read } ?? 0,
+                                   hidden: Set(areas.indices.filter { underReport.contains(screens[areas[$0].screen]) }))
         // Ao abrir a janela do exame anterior, o IsiX repartiu as outras entre os monitores: as que não ficam atrás do par voltam ao lugar.
         let taken = room.screens.map { areas[$0].screen }
         let others = before.filter { item in
@@ -775,11 +876,13 @@ import CoreData
     }
 
     func returnToPreviousApp(next: String?) {
-        let covered = (report ?? Self.reportScreen).covered
+        let order = windowsInSight, covered = (report ?? reportScreen(order)).covered
         if shown.isEmpty {
             // A lista de exames fica aberta no IsiX, com o foco e com o próximo exame marcado. O IsiX deixa o foco na miniatura da
             // última série, e ali Enter abriria de novo o exame que acabou de ser concluído.
-            send("showDatabase:")
+            // Atrás do laudo em tela cheia, ela não vem: o macOS trocaria a tela cheia por ela e, logo depois, de volta.
+            let isHidden = Self.openList.map { list in !order.contains { $0.number == list.windowNumber } } ?? false
+            if !isHidden || previousApp?.isTerminated != false { send("showDatabase:") }
             let focus = NSSelectorFromString("selectDatabaseOutline")
             if let browser = Self.browser, browser.responds(to: focus) { browser.perform(focus) }
             if let next, let list = Self.examList, let row = Self.row(of: next, in: list) {

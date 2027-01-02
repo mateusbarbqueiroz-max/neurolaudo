@@ -195,7 +195,8 @@ vem de fábrica (a lista em um monitor, as imagens nos outros) e com imagens em 
 
 - com imagens em dois monitores, o exame abria com uma série em cada um, e o NeuroLaudo o deixava assim, sem arrumar;
 - **U** empurrava as outras séries de um monitor para o outro e podia deixar um deles vazio. Agora os dois exames ficam lado a lado no
-  monitor em que você lia, e o outro não muda. Com monitores em pé, um exame em cada;
+  monitor em que você lia, e o outro não muda. Com monitores em pé, um exame em cada ou, se só um tem imagens, um em cima do
+  outro;
 - 1 a 2 segundos depois de abrir o exame ou de apertar U, a série ativa mudava sozinha para a última do outro monitor, e a tecla
   seguinte valia para ela. Agora a série que você lia continua ativa;
 - com o Laudite na frente, **também com um monitor só**, sair da comparação deixava valendo outra série: o U seguinte respondia que
@@ -214,14 +215,30 @@ texto no lugar do Laudite:
 - a lista aparece quando você a chama (o ícone do IsiX no Dock ou o botão **Banco de dados** da barra das imagens; com ⇧, ele não as fecha)
   ou quando fecha a última imagem, e sai da frente quando um exame abre;
 - os avisos, as escalas, o ASPECTS e o painel de teclas saíam por cima do laudo. Agora saem no monitor das imagens;
-- um painel que você arrastava para o segundo monitor voltava para o do laudo depois de fechar o IsiX. Agora abre onde você o deixou.
+- um painel que você arrastava para o segundo monitor voltava para o do laudo depois de fechar o IsiX. Agora abre onde você o deixou;
+- com o laudo **em tela cheia** e nenhuma imagem aberta, o macOS trocava a tela cheia pela lista a cada exame que chegava. Agora a tela cheia
+  fica, e a lista só aparece quando você a chama, pelo Dock ou por ⌘Tab.
 
-Conferi com exame aberto pelo link, pela lista e vindo de um PACS de teste, com a busca no PACS aberta atrás do laudo e com o laudo em tela
-cheia. Também li três exames seguidos só com as teclas ⌃⌥, e o laudo não saiu da vista em nenhum passo. O principal entrou no teste
-automático.
+Conferi com exame aberto pelo link, pela lista e vindo de um PACS de teste, e com a busca no PACS aberta atrás do laudo. Também li três
+exames seguidos só com as teclas ⌃⌥, e o laudo não saiu da vista em nenhum passo. O principal entrou no teste automático. Com a lista no
+monitor das imagens e só o laudo no outro, também funciona, com o laudo em janela ou em tela cheia.
 
-Com imagens nos dois monitores e o laudo por cima das de um deles, um clique em uma imagem agora só muda o monitor em que foi dado. Com um
-monitor só, nada mudou: o clique traz o IsiX inteiro para a frente.
+**Imagens nos dois monitores, e o laudo por cima das de um deles:**
+
+- um clique em uma imagem agora só muda o monitor em que foi dado. Com um monitor só, nada mudou: o clique traz o IsiX inteiro para a
+  frente;
+- se a série que você lia estava embaixo do laudo, **U** punha os dois exames ali embaixo, fora da vista. Agora eles vão para o outro
+  monitor;
+- depois de **U** em uma série e, com o laudo em tela cheia, em outra, um clique na primeira não a deixava ativa, e as teclas continuavam
+  valendo para a segunda. Agora o clique vale.
+
+**Duas coisas que apareceram nesse teste e valem para qualquer Mac** (02/01/2027):
+
+- um exame aberto de novo logo depois de concluído começava por outra série, e não pela primeira da sua ordem: **U** e **K** passavam a valer
+  para ela. Era a miniatura que o IsiX deixa selecionada na lista quando o exame fecha. Agora ele começa como da primeira vez, a não ser que
+  você escolha uma série clicando nela na lista;
+- **U** em uma série que o exame anterior não tem só dizia que não havia equivalente. Agora entra a mais parecida do mesmo plano, e o aviso
+  diz o que faltou.
 
 ## Em tela Retina, como a do MacBook (01/01/2027)
 

@@ -154,4 +154,53 @@ final class ReportScreenTests: XCTestCase {
         XCTAssertEqual(NoticeScreen.choose(images: [0], all: [0], report: 0), 0)
         XCTAssertNil(NoticeScreen.choose(images: [], all: [], report: 0))
     }
+
+    // MARK: o laudo em tela cheia, com a lista escondida atrás dele
+
+    private let right = CGRect(x: 1920, y: -360, width: 2560, height: 1440)
+
+    /// A janela invisível fica no monitor das imagens. Se a lista está em um que também as recebe, ou se só há um, não é preciso.
+    func testTheAnchorGoesToTheMonitorOfTheImages() {
+        let list = CGRect(x: 0, y: 90, width: 1920, height: 950)
+        XCTAssertEqual(HiddenList.anchor(list: list, images: [right]), CGPoint(x: 3200, y: 360))
+        XCTAssertNil(HiddenList.anchor(list: list, images: [left, right]))
+        XCTAssertNil(HiddenList.anchor(list: list, images: [left]))
+        XCTAssertNil(HiddenList.anchor(list: list, images: []))
+    }
+
+    /// O botão do PACS é um clique na página, e o link às vezes demora: o laudo fica. ⌘Tab e o Dock são para ver a lista.
+    func testALinkIsNotACallForTheList() {
+        func called(click: Double, key: Double, dock: Bool = false) -> Bool {
+            HiddenList.isCalled(sinceClick: click, sinceKey: key, isOnDock: dock)
+        }
+        XCTAssertFalse(called(click: 0.4, key: 20))
+        XCTAssertFalse(called(click: 12, key: 40), "o link demorou")
+        XCTAssertFalse(called(click: 12, key: 8), "o link demorou, e uma tecla no meio")
+        XCTAssertFalse(called(click: 12, key: 40, dock: true), "o link demorou, com o ponteiro parado no Dock")
+        XCTAssertTrue(called(click: 30, key: 0.1), "⌘Tab")
+        XCTAssertTrue(called(click: 0.2, key: 20, dock: true), "Dock")
+    }
+
+    /// Com a altura crescendo para baixo, como na lista de janelas do macOS.
+    func testTheDockIsOnOneSideOfAMonitorAndOnlyWhenShown() {
+        let low = CGPoint(x: 900, y: 1035)
+        XCTAssertTrue(HiddenList.isOnDock(low, docks: [left], side: "bottom", tile: 48))
+        XCTAssertFalse(HiddenList.isOnDock(low, docks: [], side: "bottom", tile: 48), "o botão do PACS na beirada da página em tela cheia")
+        XCTAssertFalse(HiddenList.isOnDock(low, docks: [right], side: "bottom", tile: 48), "o Dock no outro monitor")
+        XCTAssertFalse(HiddenList.isOnDock(CGPoint(x: 900, y: 600), docks: [left], side: "bottom", tile: 48))
+        XCTAssertTrue(HiddenList.isOnDock(CGPoint(x: 20, y: 500), docks: [left], side: "left", tile: 48))
+        XCTAssertTrue(HiddenList.isOnDock(CGPoint(x: 1900, y: 500), docks: [left], side: "right", tile: 48))
+    }
+
+    /// Que parte de um monitor está atrás do laudo. Em tela cheia, as imagens daquele monitor nem aparecem na lista de janelas.
+    func testHowMuchOfAMonitorIsBehindTheReport() {
+        let monitor = CGRect(x: -1920, y: 0, width: 1920, height: 1080)
+        let images = ScreenWindow(number: 1, isOurs: true, frame: monitor.insetBy(dx: 60, dy: 52))
+        let half = ScreenWindow(number: 2, isOurs: false, frame: CGRect(x: -960, y: 0, width: 960, height: 1080))
+        let whole = ScreenWindow(number: 3, isOurs: false, frame: monitor), elsewhere = ScreenWindow(number: 4, isOurs: false, frame: monitor.offsetBy(dx: 1920, dy: 0))
+        XCTAssertEqual(ScreenWindow.hidden(monitor, behind: [half, images]), 0.5, accuracy: 0.03)
+        XCTAssertEqual(ScreenWindow.hidden(monitor, behind: [elsewhere, images, half]), 0.03, accuracy: 0.05)
+        XCTAssertEqual(ScreenWindow.hidden(monitor, behind: [whole]), 1)
+        XCTAssertEqual(ScreenWindow.hidden(monitor, behind: []), 0)
+    }
 }

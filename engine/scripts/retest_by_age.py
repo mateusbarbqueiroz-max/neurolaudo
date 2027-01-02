@@ -11,7 +11,11 @@ Para cada faixa de idade, o desvio dentro da pessoa e o limite de 95 % da difere
 retest_summary.py, com o intervalo de confiança de 95 % (sorteio das pessoas com reposição). Um exame que saiu errado (movimento,
 corte) fica na conta: na rotina ele também existe.
 
-Grava repeticao-idade.json, repeticao-idade.txt e repeticao-idade-exames.csv.
+O limite que o motor usa foi medido em pessoas de até 50 anos (ON-Harmony), em outro aparelho e com outra sequência. Por isso daqui só
+sai uma razão: quantas vezes o limite de quem tem 60 anos ou mais é maior que o de quem tem até 50, no mesmo banco (`fator`).
+
+Grava repeticao-idade.txt, repeticao-idade-exames.csv, medidas-idade.json (tudo) e repeticao-idade.json (só a razão: é o arquivo que
+vai para neurolaudo/volumetry/data).
 """
 from __future__ import annotations
 
@@ -21,6 +25,7 @@ import math
 import random
 import sys
 from collections import defaultdict
+from datetime import date
 from pathlib import Path
 
 from neurolaudo.volumetry.history import DEFAULT_REPEATABILITY
@@ -31,6 +36,8 @@ from retest_summary import FACTOR, VARIANTS, br, within  # noqa: E402
 
 BANDS = {"21 a 39 anos": (0, 40), "40 a 59 anos": (40, 60), "60 a 79 anos": (60, 200)}
 DRAWS = 2000
+# As estruturas que se repetem pior com a idade. Nas outras cinco (amígdalas, tálamos e ventrículos) a razão não se distingue de 1.
+WORSE = ["hippocampus_left", "hippocampus_right", "cortical_grey_matter", "cerebral_white_matter", "whole_brain"]
 
 
 def interval(groups: list[list[float]]) -> tuple[float, float]:
@@ -47,6 +54,28 @@ def interval(groups: list[list[float]]) -> tuple[float, float]:
         limits.append(100 * FACTOR * math.sqrt(sum(s for s, _ in picked) / sum(n for _, n in picked)))
     limits.sort()
     return limits[round(0.025 * (DRAWS - 1))], limits[round(0.975 * (DRAWS - 1))]
+
+
+def age_factor(people: list[dict[str, dict]], structures: list[str]) -> tuple[float, float, float]:
+    """Quantas vezes o limite de quem tem 60 anos ou mais é maior que o de quem tem até 50: a média geométrica das estruturas, com o
+    intervalo de 95 %. As pessoas são sorteadas inteiras: as estruturas de um exame erram juntas."""
+    def parts(person):
+        out = []
+        for sid in structures:
+            logs = [math.log(r["ajustados_mm3"][sid]) for r in person.values()]
+            mean = sum(logs) / len(logs)
+            out.append((sum((x - mean) ** 2 for x in logs), len(logs) - 1))
+        return out
+
+    def ratio(a, b):
+        def spread(group, i):
+            return sum(p[i][0] for p in group) / sum(p[i][1] for p in group)
+        return math.exp(sum(math.log(spread(a, i) / spread(b, i)) / 2 for i in range(len(structures))) / len(structures))
+    ages = [next(iter(v.values()))["idade"] for v in people]
+    old, young = [parts(v) for v, a in zip(people, ages) if a >= 60], [parts(v) for v, a in zip(people, ages) if a < 51]
+    draw = random.Random(1)
+    drawn = sorted(ratio([draw.choice(old) for _ in old], [draw.choice(young) for _ in young]) for _ in range(DRAWS))
+    return ratio(old, young), drawn[round(0.025 * (DRAWS - 1))], drawn[round(0.975 * (DRAWS - 1))]
 
 
 def summary(groups: list[list[float]]) -> dict:
@@ -117,10 +146,24 @@ def main(argv: list[str]) -> int:
         days[structure.id] = {"mesmo_dia": round(limits[0], 2), "outro_dia": round(limits[1], 2), "segundo_menos_primeiro": round(mean, 2), "erro": round(error, 2)}
         lines.append(f"{structure.title:28s}{'±' + br(limits[0]):>12s}{'±' + br(limits[1]):>12s}{br(mean, 2) + ' ± ' + br(error, 2):>20s}")
     result["dias"] = days
+
+    bank = [v for v in main_bank.values() if len(v) >= 2]
+    groups = {"hipocampos, córtex, substância branca e encéfalo": WORSE, "só os hipocampos": WORSE[:2],
+              "amígdalas, tálamos e ventrículos": [s.id for s in norms.structures if s.id not in WORSE]}
+    factors = {name: age_factor(bank, ids) for name, ids in groups.items()}
+    lines += ["", "Volume ajustado: quantas vezes o limite de quem tem 60 anos ou mais é maior que o de quem tem até 50 (intervalo de 95 %)."]
+    lines += [f"{name:52s}{br(f, 2)} ({br(a, 2)} a {br(b, 2)})" for name, (f, a, b) in factors.items()]
+    factor, low, high = next(iter(factors.values()))
+    by_age = {"fonte": "OpenNeuro ds005405, CC0", "gerado_em": date.today().isoformat(), "pessoas": len(bank),
+              "exames": sum(len(v) for v in bank), "a_partir_de": 60, "fator": round(factor, 1), "ic95": [round(low, 2), round(high, 2)],
+              "estruturas": WORSE,
+              "explicacao": "fator: quantas vezes o limite de repetição de quem tem 60 anos ou mais é maior que o de quem tem até 50 anos, no "
+                            "mesmo aparelho; nas estruturas que não estão na lista, a diferença não se distinguiu do acaso"}
     text = "\n".join(lines)
     print(text)
     (out / "repeticao-idade.txt").write_text(text + "\n", encoding="utf-8")
-    (out / "repeticao-idade.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "medidas-idade.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "repeticao-idade.json").write_text(json.dumps(by_age, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     with open(out / "repeticao-idade-exames.csv", "w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
         ids = [s.id for s in norms.structures]

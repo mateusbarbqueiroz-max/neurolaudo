@@ -848,8 +848,10 @@ jobs:
           echo "--- versão do IsiX:"; /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist" || true
           echo "--- IsiX, links e buscas:"; grep -iE "xmlrpc|retrieve|link scheme" "$SAIDA/registro-isix.txt" | tail -30 || true
 
+      # Uma cópia. Se o GitHub não a guardar, o teste não falha por isso.
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: teste-no-isix
           path: saida

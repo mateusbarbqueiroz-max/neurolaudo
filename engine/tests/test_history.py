@@ -6,7 +6,7 @@ import stat
 import pytest
 
 from neurolaudo.lesions import pipeline as lesion_pipeline
-from neurolaudo.volumetry import history, pipeline
+from neurolaudo.volumetry import compare_report, history, pipeline
 from neurolaudo.volumetry.norms import assess, load_norms
 from neurolaudo.volumetry.report import ReportHeader
 from neurolaudo.volumetry.tables import read_volumes_csv
@@ -139,6 +139,33 @@ def test_different_acquisition_uses_the_wider_limit(tmp_path):
     assert any("Aquisição diferente" in n for n in comparison["avisos"])
     assert any("menor que 6 meses" in n for n in comparison["avisos"])
     assert "aquisição diferente" in comparison["frase"] and "nenhuma estrutura variou" in comparison["frase"]
+
+
+OLDER = {"a_partir_de": 60, "fator": 1.3, "estruturas": ["hippocampus_left"], "pessoas": 101, "fonte": "teste"}
+
+
+def test_from_sixty_on_the_same_measure_repeats_worse(tmp_path):
+    """O limite só cresce na idade e nas estruturas em que isso foi medido; entre aparelhos, cresce só a parte que é da medida."""
+    secret = history.load_secret(tmp_path)
+
+    def left(age, **changes):
+        exams = record(secret, exam="a", date="20250310", age=age - 1), record(secret, exam="b", date="20260310", age=age, **changes)
+        comparison = history.compare(NORMS, *exams, limits(3.0) | {"idade": OLDER})
+        figure = compare_report.build_comparison_figure(NORMS, comparison, exams, "Fantoma", limits(3.0) | {"idade": OLDER})
+        assert ("1,3 vez" in " ".join(t.get_text() for t in figure.texts)) is comparison["limite_da_idade"]
+        return comparison, {r["id"]: r["limite_pct"] for r in comparison["estruturas"]}
+    young, rows = left(59.9)
+    assert rows["hippocampus_left"] == 3.0 and not young["limite_da_idade"]
+    old, rows = left(60.0)
+    assert rows["hippocampus_left"] == 3.9 and rows["hippocampus_right"] == 3.0 and old["limite_da_idade"]
+    other, rows = left(60.0, tr=1900.0)
+    assert other["cenario"] == "aparelhos_diferentes" and rows["hippocampus_left"] == 6.5 and rows["hippocampus_right"] == 6.0
+
+
+def test_the_limit_for_older_people_comes_with_the_engine():
+    older = history.load_repeatability()["idade"]
+    assert older["a_partir_de"] == 60 and 1 < older["ic95"][0] < older["fator"] < older["ic95"][1]
+    assert {NORMS.structure(s).id for s in older["estruturas"]} == set(older["estruturas"])
 
 
 def test_without_repeat_data_nothing_is_marked(tmp_path):

@@ -112,12 +112,13 @@ struct ArrangedExam: Sendable {
     /// próxima parte do exame (outro bloco de cortes axiais da coluna), à próxima região e, depois, às séries que nenhum protocolo pediu.
     ///
     /// `onlyRecognized`: lança em vez de abrir séries que nenhum protocolo de neuro pediu.
+    /// `leftSelected`: por estas séries o IsiX pode ter aberto o exame sem ninguém as escolher.
     /// `seen`: séries que já passaram pela tela; fora do protocolo, essas não abrem de novo.
     /// `store`: onde está a arrumação que o usuário guardou.
     /// `swap`: troca a série de uma janela. O IsiX abre um exame pela primeira série, que em geral é o localizador: a
     /// janela dele recebe a primeira série do protocolo, em vez de ocupar um lugar na tela.
     /// `turn`: passa a janela de uma série já vista à da outra parte do exame ou, sem equivalente, a fecha.
-    static func apply(context: IsiXPluginContext, studyUID: String, onlyRecognized: Bool = false,
+    static func apply(context: IsiXPluginContext, studyUID: String, onlyRecognized: Bool = false, leftSelected: Set<String> = [],
                       seen: Set<String> = [], store: SettingsStore? = nil, swap: ((SeriesPlace, String) -> Bool)? = nil,
                       turn: ((SeriesPlace, String?) -> Bool)? = nil) throws -> ArrangedExam {
         let database = try context.database(), (series, protocols) = try protocols(of: studyUID, database: database)
@@ -127,7 +128,9 @@ struct ArrangedExam: Sendable {
         let alreadyOpen = openSeriesUIDs(context)
         // As séries pelas quais o IsiX abriu o exame (uma, ou uma por monitor de imagens) ninguém escolheu.
         let atOnce = series.filter { alreadyOpen.contains($0.uid) }.count
-        let unasked = Set(!onlyRecognized ? [] : series.filter { alreadyOpen.contains($0.uid) && isFirst($0, of: series, among: atOnce) }.map(\.uid))
+        let unasked = Set(!onlyRecognized ? [] : series.filter {
+            alreadyOpen.contains($0.uid) && (leftSelected.contains($0.uid) || isFirst($0, of: series, among: atOnce))
+        }.map(\.uid))
         // Elas não dizem em que parte do exame se quer começar.
         let chosen = alreadyOpen.subtracting(unasked)
         let exam = protocols.map { proto in

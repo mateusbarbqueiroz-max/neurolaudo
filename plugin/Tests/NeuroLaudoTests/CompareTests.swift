@@ -155,6 +155,61 @@ final class CompareTests: XCTestCase {
         }
     }
 
+    /// O exame anterior não tem a série que se lê, nem parecida: vem a primeira que os dois têm, e o aviso diz isso.
+    @MainActor func lackingSeriesBringsTheFirstPair() async throws {
+        let h = try Harness()
+        load(h)
+        _ = try h.context.stubDatabase.openViewer(forSeries: "h-flair")
+        let viewer = try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "h-t1"))
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        XCTAssertEqual(h.desk.requests, [.keep, .pair(SeriesPlace(study: "hoje", series: "h-flair"), SeriesPlace(study: "antes", series: "a-flair"))])
+        XCTAssertEqual(onScreen(h), ["h-flair", "h-t1", "a-flair"], "a série que se lia continua aberta")
+        await h.plugin.levelTask?.value
+        let notice = try XCTUnwrap(h.presenter.shown.last)
+        XCTAssertEqual(notice.style, .notice)
+        XCTAssertTrue(notice.text.hasPrefix("O exame anterior não tem equivalente a «t1_mprage_sag». Comparando «t2_tirm_tra_dark-fluid» com «Ax T2 FLAIR» de "), notice.text)
+    }
+    func testASeriesThePriorLacksStillBringsThePrior() async throws { try await lackingSeriesBringsTheFirstPair() }
+
+    /// Sem T1 com contraste no anterior, vale o T1 sem contraste do mesmo plano: a série que se lê continua à esquerda.
+    @MainActor func lackingSeriesIsPutBesideTheClosest() async throws {
+        let h = try Harness()
+        load(h)
+        func series(_ uid: String, _ study: String, _ name: String, _ number: Int) -> IsiXSeries {
+            IsiXSeries(stubUID: uid, studyUID: study, description: name, modality: "MR", number: number, imageCount: 30)
+        }
+        h.context.stubDatabase.stubSeries += [series("h-gd", "hoje", "t1_mprage_sag_GD", 5), series("h-swi", "hoje", "SWI_Images_tra", 6),
+                                              series("a-t1", "antes", "Sag T1", 4), series("a-gre", "antes", "Ax T2* GRE", 5)]
+        let viewer = try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "h-gd"))
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        XCTAssertEqual(onScreen(h), ["h-gd", "a-t1"])
+        await h.plugin.levelTask?.value
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.text).hasPrefix("O exame anterior não tem equivalente a «t1_mprage_sag_GD». Comparando com «Sag T1» de "),
+                      h.presenter.shown.last?.text ?? "")
+        // Com o par na tela, a miniatura também traz a parecida.
+        h.replace(viewer, series: "h-swi", study: "hoje")
+        XCTAssertEqual(onScreen(h), ["h-swi", "a-gre"])
+        // Com equivalente, nada de especial a dizer.
+        h.replace(viewer, series: "h-flair", study: "hoje")
+        XCTAssertEqual(onScreen(h), ["h-flair", "a-flair"])
+        await h.plugin.levelTask?.value
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.text).hasPrefix("«Ax T2 FLAIR» de "), h.presenter.shown.last?.text ?? "")
+    }
+    func testASeriesThePriorLacksIsPutBesideTheClosestOne() async throws { try await lackingSeriesIsPutBesideTheClosest() }
+
+    /// Enquanto o anterior ainda chega, a série que falta pode estar por vir: nada de outro par no lugar.
+    func testWhileThePriorArrivesAMissingSeriesIsWaitedFor() throws {
+        try onMain { h in
+        load(h)
+        h.context.stubEmit(h.arrival([("antes", "a-dwi")], complete: false), kind: .imagesAdded)
+        h.context.stubDatabase.stubSeries.removeAll { $0.seriesInstanceUID == "a-flair" }
+        let viewer = try XCTUnwrap(try h.context.stubDatabase.openViewer(forSeries: "h-flair"))
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        XCTAssertEqual(onScreen(h), ["h-flair"])
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.text).contains("ainda está chegando do PACS"), h.presenter.shown.last?.text ?? "")
+        }
+    }
+
     func testThumbnailOnTheRightIsKept() throws {
         try onMain { h in
         let viewer = try openToday(h)

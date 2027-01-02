@@ -49,6 +49,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     Um segundo toque de K, U, X, P ou Z antes de se ver o resultado do primeiro não vale (`isRepeatedKey`, `keyAge`); exame que chega com
     outro paciente na tela espera (`AutoOpen.behind`), e também com um aviso do IsiX à espera de resposta (`AutoOpen.whenAnswered`): até
     lá o IsiX não arruma janelas. Nome do paciente só na tela: nunca em erro, registro ou cópia. Testes: `FlowTests`.
+  - Um exame reaberto logo depois de fechado chega pela série da miniatura que ficou selecionada na lista: isso não é escolha do usuário,
+    a não ser que ele tenha clicado nela (`AutoOpen.leftSelected`, `seriesClickedAt`).
   - Abrir séries sempre dentro de `AutoOpen.quietly` (sem as arrumações do IsiX e sem as teclas do atalho apertadas) e arrumar
     uma vez no fim. `Glue/ScreenMemory.swift` guarda o que saiu da tela, para as teclas U e N Z.
   - A tecla G: `Core/SmartMeasure.swift` diz que medida é e se as linhas completam ou refazem uma lesão já medida (`completes`,
@@ -72,6 +74,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     o mesmo ao escolher a série do anterior (`PriorStudies.counterpart`). Mudar isso exige medir de novo nos exames reais (`docs/ANALISE-PLANTAO.md`).
   - Em um exame que acaba de abrir, o corte em que o IsiX pôs cada série não é escolha de ninguém (`ArrangedExam.atStart`): as sagitais vão
     para o meio, mesmo que só carreguem depois. O localizador que dá a janela não diz onde se lia (`PlaceKeeper.ignore`).
+  - Tecla U sem a mesma sequência no anterior: a mais parecida do mesmo plano (`PriorStudies.closest`) ou a primeira que os dois têm; o aviso
+    diz (`Plan.lacking`, `instead`). Com o anterior ainda chegando, só a equivalente serve.
   - Tecla U, nível no exame anterior. Encéfalo: `Core/LevelMatch.swift` (conteúdo dos cortes; série com menos de 7 cm de altura também
     procura a cabeça no plano; nas outras, também o ângulo entre os cortes dos dois exames, `LevelFit.tilt`. Com o gantry inclinado cada
     corte anda no plano da imagem, `LevelStack.shear`; exame sintético `tc-gantry` e o anterior dele). Coluna: `Glue/SpineShift.swift` e `Core/SagittalMatch.swift` (os sagitais dos dois exames, lidos dos
@@ -89,12 +93,15 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     e o que não conta: `Core/ExamList.swift` e `PriorStudies.isOld`. Com a busca automática do IsiX (`AutomaticFetch`), nada se abre sozinho.
   - `Glue/Presenting.swift`: o que as telas precisam fazer (avisos, painéis, `DeskManaging` para as janelas), com versões
     silenciosas para os testes; `UI/AppKitDesk.swift` faz isso no Mac com os comandos de menu do IsiX.
-  - Mais de um monitor: `Core/PairRoom.swift` diz onde fica o par do U. Ao arrumar, o macOS (com atraso) e o IsiX passam a vez a outra
+  - Mais de um monitor: `Core/PairRoom.swift` diz onde fica o par do U (nunca embaixo do laudo, se há outro monitor de imagens; em um só, em
+    pé, um em cima do outro). Ao arrumar, o macOS (com atraso) e o IsiX passam a vez a outra
     janela, e a tecla seguinte valeria para ela: `hold`, `becameKey` e `keepTurn` (`AppKitDesk`, `Core/LeadWindow.swift`) a devolvem à
     série que se lia, também com o Laudite na frente. Fatos em `docs/FATOS-ISIX.md`, "Mais de um monitor".
   - O laudo em um dos monitores: o IsiX traz todas as janelas para a frente a cada clique, e `Core/ReportScreen.swift` diz quais voltam
     para baixo dele (só muda o monitor em que se clicou). Avisos e painéis saem no monitor das imagens (`AppKitDesk.noticeScreen`), e cada
-    painel guarda o lugar em que foi deixado, um para cada conjunto de monitores (`Core/PanelPlace.swift`). Nos testes,
+    painel guarda o lugar em que foi deixado, um para cada conjunto de monitores (`Core/PanelPlace.swift`). Com o laudo em tela cheia, uma
+    janela invisível do complemento (`HiddenList`, `castAnchor`) impede o macOS de trocá-la pela lista. O clique em uma janela que o macOS
+    já dava por ativa não valia (`clearOldTurns`). Nos testes,
     `rato avista PROGRAMA [janela]` diz quanto da janela está à vista.
   - `SDK/`: kit do IsiX 6.2.2 (`kit.yml` busca um mais novo). Não editar. Trocar o kit pode exigir um IsiX mais novo:
     ajustar `MINIMA` em `mac/instalar.sh`.
@@ -106,7 +113,8 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
     `report.py` e `overlay.py` (páginas), `volume.py` (NIfTI), `tables.py`, `cli.py`,
     `history.py` (histórico local e comparação com o exame anterior), `compare_report.py` (página dela). Sem percentis abaixo de 20 anos
     e com aviso acima de 86: a amostra de referência termina ali. A idade é comparada com uma casa decimal.
-    `data/repeticao.json`: limite de repetição medido por `volumetria.yml -f onde=repeticao`.
+    `data/repeticao.json`: limite de repetição medido por `volumetria.yml -f onde=repeticao`; `data/repeticao-idade.json`: quanto ele cresce
+    a partir de 60 anos (`-f onde=repeticao-idade`).
   - `tests/fakes/`: segmentador de mentira no lugar do SynthSeg.
   - `scripts/`: fantomas (`make_phantom.py`, `--rm`, `--t1`; `to_jpeg2000.py` os comprime), validação e diagnóstico da volumetria.
 - `mac/`: scripts para o Mac do usuário (`instalar.sh`, `botao-pacs.sh`, `instalar-volumetria.sh`, `conferir-pacs.sh`: compara os

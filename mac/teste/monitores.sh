@@ -40,6 +40,11 @@ par_ao_lado() {
   [ "$(lugares | na_segunda)" = "$(na_segunda <<< "$1")" ] || return 1
   awk -v borda="$BORDA" '{ d = $5 - $1 - $3; exit !(NF == 8 && $5 < borda && d * d < 100 && $2 == $6 && $4 == $8 && ($3 - $7) ^ 2 < 100) }' <<< "$a $b"
 }
+# O par está na segunda tela, e o laudo continua à vista na primeira?
+par_na_segunda() {
+  local a b; a="$(janela t2_tirm)"; b="$(janela "Ax T2 FLAIR")"; echo "atual: $a; anterior: $b"
+  awk -v borda="$BORDA" '{ exit !(NF == 8 && $1 >= borda && $5 >= borda) }' <<< "$a $b" && laudo_a_vista
+}
 # A série está ativa no IsiX? Com outro programa na frente nenhuma está: vale a primeira da ordem.
 esta_ativa() {
   local nome; nome="$(/usr/bin/osascript -e 'tell application "System Events" to tell process "IsiX DICOM Viewer" to get name of (value of attribute "AXFocusedWindow")' 2>&1)"
@@ -60,6 +65,11 @@ texto() {
 }
 laudo_a_vista() { local a; a="$(rato avista TextEdit laudo)"; echo "laudo: $a"; [[ "$a" == "100 %"* ]]; }
 laudo_coberto() { ! laudo_a_vista; }
+tela_cheia() {
+  osascript -e 'tell application "TextEdit" to activate' >/dev/null; sleep 3
+  osascript -e "tell application \"System Events\" to tell process \"TextEdit\" to set value of attribute \"AXFullScreen\" of window \"laudo.txt\" to $1" >/dev/null
+  sleep 4
+}
 # Espera a janela de uma série aparecer, e as outras pararem.
 espera() { local i; for i in $(seq 1 30); do [ -n "$(janela "$1")" ] && break; sleep 0.5; done; sleep 4; }
 
@@ -92,7 +102,17 @@ sete 32 "$CO"; sleep 8
 conferir "com o laudo na frente, a série que se lia continua valendo" primeira t2_tirm
 conferir "com o laudo na frente, U devolve cada janela ao lugar" iguais "$ANTES"
 conferir "com o laudo na frente, o cursor continua nele" test "$(foco)" = TextEdit
-# O laudo por cima das imagens da primeira tela: um clique só muda a tela em que foi dado.
+# O laudo por cima da primeira tela, onde está a série que se lia: o par não pode aparecer embaixo dele.
+texto laudo.txt 0 31 $((BORDA - 20)) 650; laudo
+sete 32 "$CO"; espera "Ax T2 FLAIR"
+conferir "imagens nos dois monitores: com o laudo por cima de um, U põe os dois exames no outro" par_na_segunda
+sete 32 "$CO"; sleep 8
+conferir "imagens nos dois monitores: U de novo devolve cada janela ao lugar, também embaixo do laudo" iguais "$ANTES"
+# Com o laudo em tela cheia, U vale para outra série. As duas ficavam marcadas como ativas, e depois o clique na primeira não fazia nada.
+tela_cheia true; sete 32 "$CO"; sleep 8; sete 32 "$CO"; sleep 6; tela_cheia false; frente; sleep 2
+rato clique "$(na_imagem t2_tirm 64 64)"; sleep 2
+conferir "depois de teclas com o laudo na frente, o clique em uma série a deixa ativa" esta_ativa t2_tirm
+# Um clique só muda a tela em que foi dado.
 texto laudo.txt $((BORDA / 2)) 150 $((BORDA / 2 - 20)) 500
 laudo; rato clique "$(lugares | na_segunda | head -1 | awk -F ' [|] ' '{ split($3, p, /[, x]/); printf "@%d,%d", p[1] + p[3] / 2, p[2] + p[4] / 2 }')"; sleep 2.5
 conferir "imagens nos dois monitores: o clique em um deles não cobre o laudo no outro" laudo_a_vista
@@ -178,9 +198,32 @@ ARRASTADAS="$(lugar_das_escalas)"; echo "escalas: de $DE para $ARRASTADAS"
 sete 53; sleep 1; sete 7 "$CO"; sleep 4
 conferir "laudo em um monitor: concluir devolve a vez a ele, sem cobrir a página do PACS" textos_a_vista
 conferir "laudo em um monitor: depois de concluir, o cursor está nele" test "$(foco)" = TextEdit
+# Na lista fica selecionada a miniatura de uma das séries que estavam na tela, e é por ela que o IsiX reabre o exame.
+abrir PL03261229 6; sleep 4
+conferir "o exame reaberto logo depois de concluído começa de novo pela primeira série" esta_ativa t2_tirm
 fechar_isix; abrir_isix; sleep 2
 abrir PL03261229 6; sleep 3; laudo; sete 14 "$CO"; sleep 2
 mesmo_lugar() { local agora; agora="$(lugar_das_escalas)"; echo "antes: $DE; arrastadas: $1; agora: $agora"; [ -n "$1" ] && [ "$1" != "$DE" ] && [ "$agora" = "$1" ]; }
 conferir "as escalas abrem onde foram deixadas, também depois de fechar o IsiX" mesmo_lugar "$ARRASTADAS"
 sete 53
+
+# O laudo em tela cheia: sem imagens abertas, o macOS trocava a tela cheia pela lista a cada exame que chegava.
+laudo_inteiro() { local a; a="$(rato avista TextEdit laudo)"; echo "laudo: $a; na frente: $(foco)"; [[ "$a" == "100 %"* ]]; }
+# Um clique de verdade no ícone do IsiX, no monitor das imagens: o ponteiro na beirada de baixo mostra o Dock ali.
+no_dock() {
+  local meio base passo icone x y l a
+  read -r meio base <<< "$(rato telas | sed -n "s/^tela [0-9]*: $BORDA,\([-0-9]*\) \([0-9]*\)x\([0-9]*\)\$/\1 \2 \3/p" | awk -v b="$BORDA" '{ print b + int($2 / 2), $1 + $3 }')"
+  for passo in 140 40 2 1 1; do rato mover "@$meio,$((base - passo))"; sleep 0.4; done; sleep 1.5
+  icone="$(osascript -e 'tell application "System Events" to tell process "Dock" to get {position, size} of UI element "IsiX DICOM Viewer" of list 1' 2>&1 | tr -d ' ')"
+  IFS=, read -r x y l a <<< "$icone"; echo "ícone no Dock: $icone"
+  [ -n "$a" ] && [ "$x" -ge "$BORDA" ] && [ "$y" -lt "$base" ] && rato clique "@$((x + l / 2)),$((y + a / 2))"
+}
+fechar; osascript -e 'tell application "System Events" to tell process "TextEdit" to click (first button of window "pacs.txt" whose subrole is "AXCloseButton")' >/dev/null
+tela_cheia true; rato clique "@$((BORDA / 2)),500"; sleep 0.3; abrir PL03261229 6; sleep 3
+conferir "laudo em tela cheia: o exame que chega não o troca pela lista" laudo_inteiro
+sete 7 "$CO"; sleep 4
+conferir "laudo em tela cheia: concluir devolve a vez a ele" laudo_inteiro
+no_dock; sleep 3
+conferir "laudo em tela cheia: pelo Dock, sem imagens, a lista de exames aparece" lista_a_vista
+tela_cheia false
 frente

@@ -349,6 +349,10 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
   `Retrieve` com `then=Open` fecham **todas** as janelas antes de abrir, também as do mesmo paciente (código:
   `XMLRPCInterface+Opening.swift`, opção `closeAllWindowsBeforeXMLRPCOpen`); "Estudos recentes" também. O complemento guarda
   o que saiu da tela e, se o exame do link é anterior ao que se lia, põe os dois lado a lado (`Glue/ScreenMemory.swift`).
+- Também pelo link, o IsiX abre a série da **miniatura selecionada** na lista, se as miniaturas que estão nela são do exame pedido
+  (`ViewerOpener`, `thumbnailsStand`). Quando um exame fecha, fica selecionada a miniatura de uma das séries que estavam na tela: reaberto
+  logo depois, ele começava por ela, e o complemento tomava isso por escolha do usuário. Agora ele só respeita essa série se houve um clique
+  em uma miniatura, ou na linha de uma série da lista, depois que o exame fechou (`seriesClickedAt`, em `UI/AppKitDesk.swift`).
 - Ao fechar tudo, o IsiX esconde as janelas antes de avisar que vão fechar: nessa hora já não há "janela da frente", e uma
   janela que está fechando não responde mais em que corte está. O complemento anota os dois enquanto se lê.
 - `openViewer(forSeries:)` do kit abre só a série pedida: não restaura janelas guardadas nem fecha as que estão abertas.
@@ -394,6 +398,11 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - Com outro programa na frente (o Laudite), o IsiX não tem janela ativa e, ao arrumar, dá a vez à última janela que pôs no lugar
   (`ViewerWindowArranger.tile`): a tecla ⌃⌥ seguinte valia para outra série, também com um monitor só. O complemento devolve a vez
   (`AppKitDesk.keepTurn`).
+- Ainda com outro programa na frente, o macOS marca como ativa a janela que o IsiX ativa depois de um comando, mas não tira a marca da
+  que era antes: duas séries podiam ficar marcadas. Ao clicar na mais antiga, o macOS a dava por ativa e não fazia nada, e as teclas
+  continuavam valendo para a outra. Visto com o **U** em uma série e, com o laudo em tela cheia, em outra; com um só exame no arranjo de
+  fábrica não aconteceu. O complemento tira as marcas velhas a cada clique e quando o IsiX volta para a frente
+  (`AppKitDesk.clearOldTurns`).
 - Ao vir para a frente (um clique em uma imagem, um exame que chega por link), o IsiX traz todas as janelas dele
   (`ApplicationLifecycle.willBecomeActive`, com `.activateAllWindows`): com a lista em um monitor e as imagens no outro, a lista cobria o
   laudo inteiro. O clique chega antes do aviso do macOS, e o aviso vem duas vezes, a segunda meio segundo depois, já com a lista na frente. O
@@ -401,6 +410,14 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
   que as cobriam: `order(.below, relativeTo:)` aceita a janela de outro programa (`Core/ReportScreen.swift`, `UI/AppKitDesk.swift`). A cada
   aviso repetido, que com o IsiX ocupado pode vir segundos depois, faz isso de novo. Medido no Mac Intel virtual, bem mais lento que um Mac de
   verdade: o laudo fica coberto uns 50 a 100 milésimos de segundo por clique, e até meio segundo no primeiro clique depois de abrir um exame.
+- Com o laudo em tela cheia e sem imagens abertas, o IsiX não tem nenhuma janela à mostra: ao trazê-lo para a frente, o macOS troca a tela
+  cheia pela mesa em que está a lista (ajuste "Ao alternar para um aplicativo, alternar para um Espaço com janelas abertas", ligado de fábrica).
+  Enquanto o IsiX está atrás de outro programa, o complemento deixa uma janela invisível, de um ponto, no monitor das imagens, e o macOS não
+  troca mais. Quando é o usuário que chama o IsiX (⌘Tab ou Dock), o complemento traz a lista: o macOS não diz por que o programa veio para a
+  frente, e quem diz são o último clique, a última tecla e o Dock, que só está na lista de janelas (camada 20) quando está à mostra
+  (`HiddenList`, em `Core/ReportScreen.swift`; `castAnchor` e `weighAnchor`, em `UI/AppKitDesk.swift`).
+- O IsiX só guarda o lugar da lista ao ser encerrado (`DBWindowFrame`). Encerrado à força depois de ela ter sido levada para o segundo
+  monitor pela primeira vez, ele a abre no principal e passa a tê-lo como o escolhido. Encerrado normalmente, ela volta para onde estava.
 - O botão **Banco de dados** da barra das imagens fecha as imagens e mostra a lista (`databaseWindow:`); com ⇧, só mostra a lista. Ao fechar a
   última imagem com ⌘W, a lista passa a ser a janela ativa, e o complemento a põe à vista (`AppKitDesk.becameKey`).
 - O macOS guarda a posição de um painel (`setFrameAutosaveName`), mas, quando o IsiX é aberto de novo, leva para o monitor principal, na mesma

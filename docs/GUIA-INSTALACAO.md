@@ -206,6 +206,8 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
 2. **N T** copia a linha da técnica e a do exame anterior. Cole no Laudite.
 3. **U** põe o exame anterior ao lado, na mesma sequência e no mesmo corte, com as duas rolando juntas.
    **⌘→** e **⌘←** passam os dois para a sequência seguinte ou a anterior. **U** de novo volta.
+   Se o anterior não tem essa sequência, entra a mais parecida do mesmo plano (o T1 sem contraste ao lado do T1 com contraste, o T2
+   ao lado do FLAIR) ou, sem ela, a primeira que os dois exames têm. O aviso diz o que faltou e o que entrou no lugar.
    Na coluna, o nível vem do sagital: o NeuroLaudo compara as vértebras dos dois exames e acha a diferença de altura entre eles,
    porque o paciente nunca deita no mesmo lugar. Com o axial em partes, entra a parte do anterior que cobre o seu corte. Os dois
    seguem juntos de um disco para o outro, mesmo que cada exame tenha os blocos com a sua inclinação. Leia o aviso: **"em nível
@@ -282,18 +284,21 @@ imagens.
 
 **O laudo no monitor da lista, as imagens no outro** (como vem de fábrica):
 
-- o laudo continua à vista, e também o que estiver aberto ao lado dele, como a página do PACS. Sem o NeuroLaudo, o IsiX põe a lista
-  por cima a cada exame que chega e a cada clique em uma imagem;
+- o laudo continua à vista, também em tela cheia, e com ele o que estiver aberto ao lado, como a página do PACS. Sem o NeuroLaudo, o
+  IsiX põe a lista por cima a cada exame que chega e a cada clique em uma imagem;
 - para ver a lista, clique no ícone do IsiX no Dock ou, com **⇧** apertada, no botão **Banco de dados** da barra das imagens (sem ⇧, ele
   também fecha as imagens; em um monitor estreito, ele fica no **»** da direita). Ela sai da frente quando você abre um exame ou volta ao
-  laudo;
-- os avisos, as escalas e o painel de teclas aparecem no monitor das imagens.
+  laudo. Com o laudo em tela cheia e imagens abertas, o Dock só traz as imagens: use o botão;
+- os avisos, as escalas e o painel de teclas aparecem no monitor das imagens;
+- se o monitor das imagens fica em pé, **U** põe os dois exames um em cima do outro, com o atual em cima: lado a lado, cada um seria uma
+  tira.
 
 **Imagens nos dois monitores** (ligue **Visualizadores 2D** também no da lista):
 
 - o exame abre repartido entre eles, e a primeira série fica ativa no da esquerda;
 - um clique em uma imagem só muda o monitor em que você clicou: o laudo que está por cima das imagens do outro continua ali;
-- **U** põe os dois exames lado a lado no monitor em que você estava lendo, e o outro continua com as séries dele. Com dois
+- **U** põe os dois exames lado a lado no monitor em que você estava lendo, e o outro continua com as séries dele. Se o laudo está por
+  cima das imagens de um dos monitores, os dois exames vão para o outro. Com dois
   monitores em pé, cada exame ocupa um: o atual à esquerda, o anterior à direita. Se você lia na tela menor (a do MacBook, por
   exemplo) e há uma bem maior, os dois vão para a maior. **U** de novo devolve tudo ao lugar;
 - **N O** guarda a arrumação dos dois monitores.

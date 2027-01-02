@@ -1,6 +1,6 @@
 # Pendências
 
-Atualizado em 01/01/2027.
+Atualizado em 02/01/2027.
 
 ## Situação do Mac
 
@@ -86,7 +86,7 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
 | Volumetria em exame real: ajustar o que o primeiro teste no Mac mostrar (tempo, memória, nomes de série) | teste do usuário no Mac novo |
 | Volumetria: ver se as notas automáticas de qualidade cabem na memória do Mac novo e, se couberem, oferecê-las como conferência extra | Mac novo |
 | Volumetria: ajustar a página de comparação com o exame anterior (palavras, estruturas, limites) | opinião do usuário e primeiro uso em exame real |
-| Volumetria: medir o limite de repetição em idosos e em 1,5 T, se aparecer um banco público com exames repetidos nessas condições | dados públicos |
+| Volumetria: no banco público de 101 adultos, a medida se repetiu cerca de duas vezes pior que nos 20 voluntários que dão o limite em uso, em todas as idades, e a causa não foi achada. Saber de que lado fica o aparelho da clínica: dois T1 3D do mesmo voluntário, em dias diferentes | o usuário, se um dia puder |
 | Lesões no FLAIR: ajustar o que o primeiro uso em exame real mostrar (tempo, memória, qualidade do mapa) | teste do usuário no Mac novo |
 | Tecla U na coluna em exame real: ver no registro (arquivo do Passo 3 do guia) se o PACS do hospital manda as imagens em JPEG-LS ("sagitais sem leitura"). Nesse caso o nível sai sempre "aproximado", e vale a pena ensinar o NeuroLaudo a lê-las (sem compressão, em JPEG sem perda e em JPEG 2000 ele já lê) | o primeiro uso no Mac novo |
 | Ler o teste completo de segunda-feira, 4 de janeiro, a primeira rodada automática depois da versão de 01/01. Ela é no macOS 27, onde ainda não foi visto se o JPEG 2000 é lido como no 26 ("U na coluna lê os sagitais também em JPEG 2000") | a rodada automática |
@@ -117,8 +117,16 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
 - **O laudo em um monitor e as imagens no outro** (02/01/2027), o arranjo de fábrica, depois que o usuário disse que lauda com dois monitores.
   Corrigido: a lista de exames que cobria o laudo a cada exame e a cada clique em uma imagem; os avisos e painéis que saíam por cima dele; e os
   painéis arrastados para o segundo monitor, que voltavam para o do laudo ao reabrir o IsiX. Com imagens nos dois monitores, o clique em uma
-  imagem só muda o monitor em que foi dado. Conferido com um editor de texto no lugar do Laudite, em telas virtuais. Falta ver nos monitores
-  do usuário, com o Laudite de verdade.
+  imagem só muda o monitor em que foi dado, o **U** não põe mais os dois exames embaixo do laudo, e um clique em uma série sempre a deixa
+  ativa, também depois de teclas ⌃⌥ com o laudo na frente. Conferido em telas virtuais, com um editor de texto no lugar do Laudite, em
+  janela e em tela cheia, com a lista em um ou no outro monitor e com o das imagens em pé. Falta ver nos monitores do usuário, com o
+  Laudite de verdade.
+- **Exame reaberto e U sem a mesma sequência** (02/01/2027): um exame aberto de novo logo depois de concluído começava por outra série, e as
+  teclas valiam para ela. E **U** em uma série que o anterior não tem só dizia que não havia equivalente: agora entra a mais parecida do
+  mesmo plano, e o aviso diz o que faltou. Conferido no IsiX.
+- **Volumetria a partir de 60 anos** (02/01/2027): medida em 101 voluntários públicos de 21 a 79 anos, a repetição do hipocampo, do córtex,
+  da substância branca e do encéfalo piora com a idade. O limite da página de comparação ficou 1,3 vez maior nessa faixa
+  (`docs/VOLUMETRIA.md`). Em 1,5 T só havia 10 pessoas, e nada mudou.
 - **Versão publicada em 01/01/2027**: 698 testes do complemento e 80 do motor em Linux e, dentro do IsiX 6.2.2, o teste completo com
   77 de 77 conferências (servidor com chip da Apple, macOS 26). O que mudou desde 30/12:
   - a revisão do programa inteiro e o uso com exames reais públicos, também dentro do IsiX: erros corrigidos, medidas e limites em

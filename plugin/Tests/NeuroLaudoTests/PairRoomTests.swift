@@ -43,9 +43,20 @@ final class PairRoomTests: XCTestCase {
         XCTAssertNil(ScreenOrder.screen(of: CGRect(x: 5000, y: 100, width: 600, height: 500), among: screens))
     }
 
-    /// Um monitor em pé, sozinho, não tem com quem dividir.
-    func testOneUprightMonitorIsSplitInHalves() {
-        XCTAssertEqual(PairRoom.frames(areas: [tall], home: 0).prior.minX, 660)
+    /// Um monitor em pé, sozinho, não tem com quem dividir: uma imagem em cima da outra fica bem maior que em duas tiras.
+    func testOneUprightMonitorStacksThePair() {
+        let pair = PairRoom.frames(areas: [tall], home: 0)
+        XCTAssertEqual(pair.current, CGRect(x: 119, y: 852, width: 1081, height: 748))
+        XCTAssertEqual(pair.prior, CGRect(x: 119, y: 104, width: 1081, height: 748))
+        XCTAssertEqual(pair.screens, [0])
+        // Quase quadrado: lado a lado, como sempre.
+        XCTAssertEqual(PairRoom.frames(areas: [CGRect(x: 0, y: 0, width: 1000, height: 1100)], home: 0).prior.minX, 500)
+    }
+
+    /// Um em pé e um deitado: lendo no deitado, o par fica nele; lendo no em pé, cada exame ocupa um.
+    func testAnUprightMonitorBesideAWideOne() {
+        XCTAssertEqual(PairRoom.frames(areas: [tall, wide.offsetBy(dx: 1200, dy: 0)], home: 1).screens, [1])
+        XCTAssertEqual(PairRoom.frames(areas: [tall, wide.offsetBy(dx: 1200, dy: 0)], home: 0).screens, [0, 1])
     }
 
     /// A tela do portátil e um monitor grande: o par vai para o grande, mesmo que se lesse na pequena.
@@ -56,5 +67,24 @@ final class PairRoomTests: XCTestCase {
         // Entre dois parecidos, ninguém muda de lugar por pouca coisa.
         XCTAssertEqual(PairRoom.frames(areas: [wide, wider], home: 1).screens, [1])
         XCTAssertEqual(PairRoom.frames(areas: [wide, wider], home: 0).screens, [0])
+        // O grande está atrás do laudo: fica no pequeno.
+        XCTAssertEqual(PairRoom.frames(areas: [laptop, wider], home: 0, hidden: [1]).screens, [0])
+    }
+
+    /// O laudo por cima das imagens de um dos monitores: o par aparece no outro, mesmo que a série que se lia estivesse embaixo dele.
+    func testThePairIsNeverPutUnderTheReport() {
+        let areas = [wide, wide.offsetBy(dx: 1920, dy: 0)]
+        for home in [0, 1] {
+            let pair = PairRoom.frames(areas: areas, home: home, hidden: [0])
+            XCTAssertEqual(pair.screens, [1])
+            XCTAssertEqual(pair.current.minX, areas[1].minX)
+        }
+        // Por cima dos dois: fica onde se lia.
+        XCTAssertEqual(PairRoom.frames(areas: areas, home: 1, hidden: [0, 1]).screens, [1])
+        // Dois em pé, um deles com o laudo: um exame em cima do outro no que sobra.
+        let pile = PairRoom.frames(areas: [tall, tallToo], home: 0, hidden: [0])
+        XCTAssertEqual(pile.screens, [1])
+        XCTAssertEqual(pile.prior, CGRect(x: 1319, y: 104, width: 1081, height: 748))
+        XCTAssertEqual(pile.current.minY, pile.prior.maxY)
     }
 }

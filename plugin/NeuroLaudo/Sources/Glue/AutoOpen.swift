@@ -109,6 +109,9 @@ enum AutomaticFetch {
     var fetchesAlone: (() -> Bool)?
     /// Em quantos monitores o IsiX põe imagens.
     var imageScreens: (() -> Int)?
+    /// As séries que estavam na tela quando este exame saiu dela, se ele voltou: a miniatura de uma ficou marcada na lista do IsiX, que abre
+    /// o exame por ela sem ninguém a escolher.
+    var leftSelected: ((_ study: String) -> Set<String>)?
     /// Antes de abrir séries: para o IsiX, as teclas do atalho deixam de estar apertadas.
     var releaseKeys: (() -> Void)?
     /// Um aviso do IsiX está na tela, à espera de resposta.
@@ -412,7 +415,10 @@ enum AutomaticFetch {
         guard !viewers.isEmpty else { return }
         guard viewers.count <= max(1, imageScreens?() ?? 1) else { return didLeaveAsOpened?(study) ?? () }
         do {
-            let exam = try quietly { try ProtocolCommands.apply(context: context, studyUID: study, onlyRecognized: true, store: store, swap: swap) }
+            let exam = try quietly {
+                try ProtocolCommands.apply(context: context, studyUID: study, onlyRecognized: true, leftSelected: leftSelected?(study) ?? [],
+                                           store: store, swap: swap)
+            }
             didArrange?(study, exam)
         } catch {
             PluginLog.note("exame aberto não foi arrumado: \(NeuroLaudoPlugin.describe(error))")

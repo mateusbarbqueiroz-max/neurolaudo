@@ -28,12 +28,20 @@ def outside(fig):
     return found
 
 
+def overlapping(fig):
+    """As linhas de texto da página escritas uma por cima da outra."""
+    renderer = fig.canvas.get_renderer()
+    boxes = [(t.get_window_extent(renderer), t.get_text()[:60]) for t in fig.texts if t.get_visible() and t.get_text().strip()]
+    return [(a, b) for i, (box, a) in enumerate(boxes) for other, b in boxes[i + 1:]
+            if min(box.x1, other.x1) - max(box.x0, other.x0) > 1 and min(box.y1, other.y1) - max(box.y0, other.y0) > 1]
+
+
 @pytest.fixture()
 def pages(monkeypatch):
-    """As páginas de cada relatório: o que sai da folha e tudo o que está escrito nelas."""
+    """As páginas de cada relatório: o que sai da folha ou se sobrepõe, e tudo o que está escrito nelas."""
     seen = []
     monkeypatch.setattr(report, "save_figures_pdf", lambda _, figures: seen.extend(
-        (outside(fig), "\n".join(t.get_text() for t in fig.texts)) for fig in figures))
+        (outside(fig) + overlapping(fig), "\n".join(t.get_text() for t in fig.texts)) for fig in figures))
     return seen
 
 

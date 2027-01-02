@@ -177,6 +177,11 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         arranger.transfer = { [weak self] in self?.desk?.transfer(of: $0) }
         arranger.fetchesAlone = { [weak self] in self?.desk?.fetchesAlone ?? false }
         arranger.imageScreens = { [weak self] in self?.desk?.imageScreens ?? 1 }
+        arranger.leftSelected = { [weak self] study in
+            guard let self, let last = self.memory.lastVisit(of: study) else { return [] }
+            if let clicked = self.desk?.seriesClickedAt, clicked > last.at { return [] }
+            return Set(last.windows.map(\.place.series))
+        }
         desk?.watchTransfers { [weak self] in self?.autoOpen?.transferChanged($0) }
         arranger.didArrive = { [weak self] in self?.arrivedAside($0) }
         arranger.didComplete = { [weak self] in self?.completeArrivedPair($0) ?? false }

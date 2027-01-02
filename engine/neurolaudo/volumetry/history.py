@@ -9,7 +9,8 @@ histórico.
 
 A variação entre dois exames é comparada com a que só a repetição do exame produz, medida em voluntários
 públicos escaneados várias vezes (data/repeticao.json, feito por scripts/retest_summary.py): no mesmo aparelho,
-quando a aquisição dos dois exames é igual, e entre aparelhos diferentes, quando não é.
+quando a aquisição dos dois exames é igual, e entre aparelhos diferentes, quando não é. Esses voluntários tinham até
+50 anos; quanto a medida se repete pior nos mais velhos está em data/repeticao-idade.json (scripts/retest_by_age.py).
 """
 from __future__ import annotations
 
@@ -33,6 +34,7 @@ KEY_FILE = "chave"
 AGE_TOLERANCE_YEARS = 0.25    # a diferença de idade entre os exames tem de fechar com a das datas
 MIN_YEARS_FOR_RATE = 0.5      # abaixo disso a taxa por ano só aumentaria o ruído
 DEFAULT_REPEATABILITY = Path(__file__).parent / "data" / "repeticao.json"
+REPEATABILITY_BY_AGE = DEFAULT_REPEATABILITY.with_name("repeticao-idade.json")
 SCENARIO_TEXT = {"mesmo_aparelho": "mesmo aparelho", "aparelhos_diferentes": "aparelhos diferentes"}
 
 
@@ -213,7 +215,20 @@ def earlier_exams(folder: Path, record: Mapping) -> tuple[list[dict], list[str]]
 
 def load_repeatability(path: str | Path | None = None) -> dict | None:
     p = Path(path or DEFAULT_REPEATABILITY)
-    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+    if not p.is_file():
+        return None
+    data = json.loads(p.read_text(encoding="utf-8"))
+    if path is None and REPEATABILITY_BY_AGE.is_file():
+        data["idade"] = json.loads(REPEATABILITY_BY_AGE.read_text(encoding="utf-8"))
+    return data
+
+
+def _repeat_limit(limits: Mapping, scenario: str, factor: float) -> float | None:
+    """O limite de uma estrutura. `factor`: quantas vezes pior a medida se repete na idade do paciente; a diferença entre
+    aparelhos, que também está no limite de aparelhos diferentes, não muda com a idade."""
+    limit = (limits.get(scenario) or {}).get("limite_pct")
+    same = (limits.get("mesmo_aparelho") or {}).get("limite_pct")
+    return limit if limit is None or same is None else math.sqrt(limit ** 2 + (factor ** 2 - 1) * same ** 2)
 
 
 def _voxel_text(sizes: Sequence[float]) -> str:
@@ -255,6 +270,8 @@ def compare(norms: Norms, prior: Mapping, current: Mapping, repeatability: Mappi
     measure = (repeatability or {}).get("medida", "ajustado")
     limits = ((repeatability or {}).get("variantes") or {}).get(measure) or {}
     years = years_between(prior["data"], current["data"])
+    by_age, age = (repeatability or {}).get("idade") or {}, _number(current.get("idade"))
+    is_older = bool(limits and by_age) and age is not None and age >= by_age["a_partir_de"]
     key = current.get("sexo") if current.get("sexo") in ("female", "male") else prior.get("sexo") or "all"
     rows = []
     for structure in norms.structures:
@@ -265,7 +282,8 @@ def compare(norms: Norms, prior: Mapping, current: Mapping, repeatability: Mappi
             ratio = v1 / v0
         else:
             ratio = adjusted_mm3(norms, current, structure.id, key) / adjusted_mm3(norms, prior, structure.id, key)
-        limit = ((limits.get(structure.id) or {}).get(scenario) or {}).get("limite_pct")
+        limit = _repeat_limit(limits.get(structure.id) or {}, scenario,
+                              by_age["fator"] if is_older and structure.id in by_age["estruturas"] else 1)
         mark = ""
         if limit is not None and abs(100 * math.log(ratio)) > limit:
             mark = "redução" if ratio < 1 else "aumento"
@@ -292,6 +310,7 @@ def compare(norms: Norms, prior: Mapping, current: Mapping, repeatability: Mappi
     comparison = {"anterior": {"data": prior["data"], "idade": prior.get("idade"), "serie": prior.get("serie", "")},
                   "intervalo_anos": round(years, 2), "intervalo": interval_text(prior["data"], current["data"]),
                   "cenario": scenario, "aquisicao": acquisition, "diferencas_aquisicao": differences, "medida": measure,
+                  "limite_da_idade": is_older,
                   "estruturas": rows, "avisos": notes}
     comparison["frase"] = sentence(comparison)
     return comparison
