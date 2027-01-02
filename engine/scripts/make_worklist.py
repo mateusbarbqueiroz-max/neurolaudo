@@ -299,6 +299,17 @@ EXAMES = {
         RM_SIEMENS[0], RM_SIEMENS[3], RM_SIEMENS[6]]),
     "rm-3d-anterior": dict(vol=lambda: cabeca(0.6, flexao=14), modalidade="MR", nome="RM 3D", ident="PL17", exame="RM ENCEFALO", data="20260210", campo=1.5,
                            fabricante="GE MEDICAL SYSTEMS", mesa=(5, -8, -32), series=[RM_GE[0], RM_GE[3], ("Ax T1 BRAVO", "t1", "ax", 1.6, {"_margem": 30})]),
+    # A TC de crânio do plantão: 5 mm para ler, 1 mm em partes moles e em osso; no controle, a cabeça mais fletida e a mesa em outro lugar.
+    "tc-3d": dict(vol=lambda: cabeca(1), modalidade="CT", nome="TC 3D", ident="PL18", exame="TC CRANIO", data="20261229", series=[
+        ("Topograma 0.6 T20s", "tc", "cor", 5, {"_um": True}), ("Cranio 5.0 H31s", "tc", "ax", 5, {"ConvolutionKernel": "H31s"}),
+        ("Cranio 1.0 H60s", "tc", "ax", 1.6, {"ConvolutionKernel": "H60s"}), ("Cranio 1.0 H31s", "tc", "ax", 1.6, {"ConvolutionKernel": "H31s"})]),
+    "tc-3d-anterior": dict(vol=lambda: cabeca(0.6, flexao=14), modalidade="CT", nome="TC 3D", ident="PL18", exame="TC CRANIO", data="20261228",
+                           mesa=(5, -8, -32), series=[
+        ("Cranio 5.0 H31s", "tc", "ax", 5, {"ConvolutionKernel": "H31s"}), ("Cranio 1.0 H60s", "tc", "ax", 1.6, {"ConvolutionKernel": "H60s"}),
+        ("Cranio 1.0 H31s", "tc", "ax", 1.6, {"ConvolutionKernel": "H31s"})]),
+    # Um volume fino feito com o gantry inclinado: o IsiX só faz o MPR depois de corrigir a inclinação.
+    "tc-gantry-fina": dict(vol=lambda: cabeca(1), modalidade="CT", nome="TC GANTRY FINA", ident="PL19", exame="TC CRANIO", data="20261229", series=[
+        ("Cranio 5.0 inclinado", "tc", "gantry", 5, {"GantryDetectorTilt": GANTRY}), ("Cranio 1.0 inclinado", "tc", "gantry", 1.6, {"GantryDetectorTilt": GANTRY})]),
     "rm-lombar": dict(vol=coluna, modalidade="MR", nome="RM LOMBAR", ident="PL04", exame="RM COLUNA LOMBAR", data="20261229", campo=1.5,
                       series=COLUNA_SIEMENS),
     # Com a curva de uma lombar de verdade e o axial em blocos, cada um no plano do disco.
