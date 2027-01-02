@@ -1,0 +1,1 @@
+log show --start "2027-01-02 03:56:40" --end "2027-01-02 03:58:00" --style compact --predicate 'subsystem == "app.neurolaudo.isixplugin"' 2>/dev/null | grep -v "^Timestamp" | sed 's/^[0-9-]* \([0-9:.]*\).*isixplugin[^ ]* */\1  /' | grep -v "modo normal" | cut -c1-260 | tail -120
