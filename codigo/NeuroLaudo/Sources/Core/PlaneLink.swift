@@ -12,6 +12,7 @@ struct PlanePose: Equatable, Sendable {
     var columns: [Vec3]
     /// Quantos milímetros da cabeça cabem em um ponto da tela. Zero: o quadro está escondido.
     var scales: [Double] = []
+    var slab: PlaneSlab?
 
     var normals: [Vec3] { zip(rows, columns).map { $0.cross($1) } }
 
@@ -21,9 +22,16 @@ struct PlanePose: Equatable, Sendable {
         return (cross - other.cross).length < 0.02 && zip(rows + columns, other.rows + other.columns).allSatisfy { ($0 - $1).length < 0.0005 }
     }
 
-    /// E as imagens do mesmo tamanho.
+    /// E as imagens do mesmo tamanho, com a mesma espessura.
     func isSame(as other: PlanePose) -> Bool {
-        isSamePlace(as: other) && scales.count == other.scales.count && zip(scales, other.scales).allSatisfy { abs($0 - $1) <= 0.002 * $0 }
+        isSamePlace(as: other) && slab == other.slab && scales.count == other.scales.count
+            && zip(scales, other.scales).allSatisfy { abs($0 - $1) <= 0.002 * $0 }
+    }
+
+    /// O plano que enche a janela sozinho, se é assim que ela está.
+    var alone: Int? {
+        let shown = scales.indices.filter { scales[$0] > 0 }
+        return scales.count == 3 && shown.count == 1 ? shown[0] : nil
     }
 }
 
@@ -42,6 +50,21 @@ struct PlaneLook: Equatable, Sendable {
     var degrees: Double
     /// Por quanto multiplicar o tamanho.
     var zoom: Double
+}
+
+/// A soma de cortes de um MPR.
+struct PlaneSlab: Equatable, Sendable {
+    /// O modo, como o IsiX os numera: 1, o máximo (MIP); 2, o mínimo; 3, a média; 0, o volume (VR), que não é uma soma.
+    var mode: Int
+    var mm: Double
+}
+
+/// O que pedir ao MPR do outro exame, além do ponto e da inclinação.
+enum PlanesChange: Equatable, Sendable {
+    case look(PlaneLook)
+    /// Encher a janela com um plano ou, se ele já a enche, trazer os três de volta.
+    case fill(Int)
+    case slab(PlaneSlab)
 }
 
 /// Que corte de um MPR (quem é seguido) cada plano do outro (quem segue) mostra. Escolhe-se uma vez, ao abrir, e se mantém: por muito que se
@@ -107,6 +130,7 @@ struct PlaneLink: Equatable, Sendable {
         let normals = follower.normals
         guard normals.count == 3, leader.rows.count == 3 else { return [] }
         return normals.indices.compactMap { plane in
+            if follower.scales.count == 3, follower.scales[plane] == 0 { return nil }
             let model = partner[plane], now = follower.rows[plane], wanted = move.turn(leader.rows[model])
             // Visto pelo outro lado, o corte sai no espelho, e girar não ajuda.
             var degrees = side[plane] > 0 ? atan2(normals[plane].dot(now.cross(wanted)), now.dot(wanted)) * 180 / .pi : 0
@@ -119,6 +143,9 @@ struct PlaneLink: Equatable, Sendable {
             return degrees == 0 && zoom == 1 ? nil : PlaneLook(plane: plane, degrees: degrees, zoom: zoom)
         }
     }
+
+    /// O plano de quem segue que mostra o corte que enche a janela de `leader`.
+    func alone(like leader: PlanePose) -> Int? { leader.alone.flatMap { partner.firstIndex(of: $0) } }
 
     /// A que distância as duas cruzes estão uma da outra, na mesma cabeça, e quantos graus separam os cortes.
     func gap(of follower: PlanePose, to leader: PlanePose, by move: RigidMove) -> (mm: Double, degrees: Double)? {

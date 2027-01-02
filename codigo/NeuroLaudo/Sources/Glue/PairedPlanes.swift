@@ -1,7 +1,8 @@
-//  NeuroLaudo — o MPR do exame anterior ao lado do MPR do atual, os dois sempre no mesmo ponto da cabeça e com a mesma inclinação.
+//  NeuroLaudo — o MPR do exame anterior ao lado do MPR do atual, os dois sempre no mesmo ponto da cabeça, com a mesma inclinação, o mesmo
+//  tamanho e a mesma espessura.
 //
 //  A posição em milímetros de um exame não vale no outro: os dois volumes são encaixados pela imagem (`Core/RigidMatch.swift`), uma vez.
-//  Depois disso, mexer em um dos MPR (a cruz, a inclinação, os cortes) leva o outro junto.
+//  Depois disso, mexer em um dos MPR leva o outro junto.
 
 import Foundation
 import IsiXPluginKit
@@ -26,6 +27,8 @@ import IsiXPluginKit
     private var placed: [UUID: PlanePose] = [:]
     /// O tamanho da janela de cada um, quando o complemento o olhou pela última vez.
     private var sizes: [UUID: [Double]] = [:]
+    /// A espessura pedida a cada um, desde que não é nele que se mexe: o IsiX pode arredondá-la, e não adianta pedir de novo.
+    private var slabs: [UUID: PlaneSlab] = [:]
     private var rest: Task<Void, Never>?
     /// O complemento moveu um deles depois do último registro.
     private var hasMoved = false
@@ -86,7 +89,7 @@ import IsiXPluginKit
             + (link.looks(of: other, like: own, by: move).isEmpty ? "imagens iguais" : "imagens viradas ou de outro tamanho"))
     }
 
-    /// Leva o outro MPR ao ponto, à inclinação e ao tamanho deste. Falso se o IsiX não o moveu.
+    /// Deixa o outro MPR como este. Falso se o IsiX não o moveu.
     @discardableResult
     func bring(to id: UUID) -> Bool {
         let isCurrent = id == current.window.id, way = isCurrent ? move : move.inverse
@@ -98,6 +101,7 @@ import IsiXPluginKit
         }
         guard let link = isCurrent ? link : link?.reversed else { return false }
         placed[id] = nil
+        slabs[id] = nil
         if let order = link.order(for: other, toFollow: own, by: way) {
             do {
                 let window = follower.window
@@ -114,14 +118,26 @@ import IsiXPluginKit
             }
             other = pose(follower) ?? other
         }
+        func change(_ change: PlanesChange) {
+            desk?.changePlanes(of: follower.place, change)
+            hasMoved = true
+            other = pose(follower) ?? other
+        }
+        if let slab = own.slab, let before = other.slab, slab != before, slab.mode != 0, before.mode != 0, slab != slabs[follower.window.id] {
+            slabs[follower.window.id] = slab
+            change(.slab(slab))
+        }
+        // Um duplo clique encheu a janela com um plano ou trouxe os três de volta.
+        let alone = link.alone(like: own)
+        if alone != other.alone {
+            for plane in [other.alone, alone].compactMap({ $0 }) { change(.fill(plane)) }
+        }
         // Um quadro por vez: com o zoom dos três ligado no IsiX, ampliar um amplia os outros.
         var done: PlaneLook?
         for _ in 0..<4 {
             guard let look = link.looks(of: other, like: own, by: way).first, look != done else { break }
-            desk?.changePane(of: follower.place, look)
-            hasMoved = true
+            change(.look(look))
             done = look
-            other = pose(follower) ?? other
         }
         placed[follower.window.id] = other
         return true
@@ -133,9 +149,11 @@ import IsiXPluginKit
     }
 
     private func pose(_ side: Side) -> PlanePose? {
-        let panes = desk?.panes(of: side.place)
-        sizes[side.window.id] = panes?.window
-        return Self.pose(side.window, widths: panes?.widths ?? [])
+        let screen = desk?.screen(of: side.place)
+        sizes[side.window.id] = screen?.window
+        var pose = Self.pose(side.window, widths: screen?.widths ?? [])
+        pose?.slab = screen?.slab
+        return pose
     }
 
     /// Como está um MPR, com quadros destas larguras. `nil` se ele ainda está abrindo ou se não é o que gira os três planos juntos (o ortogonal e o curvo não giram).

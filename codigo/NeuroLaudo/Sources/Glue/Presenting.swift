@@ -214,12 +214,13 @@ struct Transfer: Equatable, Sendable {
     var expected: Int
 }
 
-/// O tamanho de um MPR na tela, em pontos.
-struct PaneSizes: Equatable, Sendable {
-    /// Largura e altura da janela.
+/// O que o kit não diz de um MPR que está na tela.
+struct PlanesOnScreen: Equatable, Sendable {
+    /// Largura e altura da janela, em pontos.
     var window: [Double]
-    /// A largura de cada quadro; zero se está escondido.
+    /// A largura de cada um dos três quadros, em pontos; zero se está escondido.
     var widths: [Double]
+    var slab: PlaneSlab?
 }
 
 @MainActor protocol DeskManaging: AnyObject {
@@ -245,10 +246,9 @@ struct PaneSizes: Equatable, Sendable {
     @discardableResult func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
     /// O MPR que já estava aberto volta ao tamanho que tinha antes de `openPlanes`.
     func unpairPlanes()
-    /// O tamanho da janela do MPR desta série e dos três quadros dela. `nil` se não há MPR dela.
-    func panes(of place: SeriesPlace) -> PaneSizes?
-    /// Gira e amplia a imagem de um quadro do MPR desta série.
-    func changePane(of place: SeriesPlace, _ look: PlaneLook)
+    /// Como o MPR desta série está na tela. `nil` se não há MPR dela.
+    func screen(of place: SeriesPlace) -> PlanesOnScreen?
+    func changePlanes(of place: SeriesPlace, _ change: PlanesChange)
     /// Troca a série da janela que mostra `place` por outra do mesmo exame. Falso se não conseguiu.
     func swap(_ place: SeriesPlace, to series: String) -> Bool
     /// Enquanto houver `handler`, ⌘→ (1) e ⌘← (-1) sobre as imagens vão para ele, e não para o IsiX.
@@ -307,7 +307,7 @@ extension DeskManaging {
 }
 
 @MainActor final class SilentDesk: DeskManaging {
-    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), openPlanes(SeriesPlace), pairPlanes(SeriesPlace, SeriesPlace), unpairPlanes, changePane(SeriesPlace, PlaneLook), swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
+    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), openPlanes(SeriesPlace), pairPlanes(SeriesPlace, SeriesPlace), unpairPlanes, changePlanes(SeriesPlace, PlanesChange), swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
     var requests: [Request] = []
     var takenKeys: Set<String> = []
     /// Chamado ao fechar exames, para o teste tirar as janelas.
@@ -343,13 +343,13 @@ extension DeskManaging {
     func openPlanes(of place: SeriesPlace) -> Bool { requests.append(.openPlanes(place)); return onOpenPlanes?(place) ?? false }
     func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pairPlanes(current, prior)); return true }
     func unpairPlanes() { requests.append(.unpairPlanes) }
-    /// Chamado ao girar ou ampliar um quadro.
-    var onChangePane: ((SeriesPlace, PlaneLook) -> Void)?
-    var panes: [SeriesPlace: PaneSizes] = [:]
-    func panes(of place: SeriesPlace) -> PaneSizes? { panes[place] ?? PaneSizes(window: [800, 800], widths: [400, 400, 400]) }
-    func changePane(of place: SeriesPlace, _ look: PlaneLook) {
-        requests.append(.changePane(place, look))
-        onChangePane?(place, look)
+    /// Chamado ao mudar a imagem de um MPR.
+    var onChangePlanes: ((SeriesPlace, PlanesChange) -> Void)?
+    var screens: [SeriesPlace: PlanesOnScreen] = [:]
+    func screen(of place: SeriesPlace) -> PlanesOnScreen? { screens[place] ?? PlanesOnScreen(window: [800, 800], widths: [400, 400, 400]) }
+    func changePlanes(of place: SeriesPlace, _ change: PlanesChange) {
+        requests.append(.changePlanes(place, change))
+        onChangePlanes?(place, change)
     }
     func swap(_ place: SeriesPlace, to series: String) -> Bool { requests.append(.swap(place, series)); return onSwap?(place, series) ?? false }
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) { seriesKeys = handler }

@@ -799,18 +799,47 @@ import CoreData
         return panes.count == 3 ? (window, panes) : nil
     }
 
-    func panes(of place: SeriesPlace) -> PaneSizes? {
+    func screen(of place: SeriesPlace) -> PlanesOnScreen? {
         guard let (window, panes) = Self.planes(of: place) else { return nil }
-        return PaneSizes(window: [Double(window.frame.width), Double(window.frame.height)],
-                         widths: panes.map { $0.isHiddenOrHasHiddenAncestor || $0.visibleRect.isEmpty ? 0 : Double($0.bounds.width) })
+        return PlanesOnScreen(window: [Double(window.frame.width), Double(window.frame.height)],
+                              widths: panes.map { $0.isHiddenOrHasHiddenAncestor || $0.visibleRect.isEmpty ? 0 : Double($0.bounds.width) },
+                              slab: Self.slab(of: window))
     }
 
-    /// O complemento não tem como pedir ao IsiX que vire ou amplie a imagem de um plano. O IsiX faz isso com dois dedos no trackpad: o
-    /// gesto, já terminado, é entregue ao quadro.
-    func changePane(of place: SeriesPlace, _ look: PlaneLook) {
-        guard let pane = Self.planes(of: place)?.panes[look.plane] else { return }
-        if look.degrees != 0 { pane.rotate(with: PaneGesture(degrees: look.degrees)) }
-        if look.zoom != 1 { pane.magnify(with: PaneGesture(zoom: look.zoom)) }
+    /// As chaves que os controles da janela do MPR usam.
+    private static let slabMode = "clippingRangeMode", slabThickness = "clippingRangeThicknessInMm"
+
+    private static func slab(of window: NSWindow) -> PlaneSlab? {
+        guard let controller = window.windowController,
+              ["clippingRangeMode", "setClippingRangeMode:", "getClippingRangeThicknessInMm", "setClippingRangeThicknessInMm:"]
+                  .allSatisfy({ controller.responds(to: NSSelectorFromString($0)) }),
+              let mode = controller.value(forKey: slabMode) as? NSNumber, let mm = controller.value(forKey: slabThickness) as? NSNumber else { return nil }
+        return PlaneSlab(mode: mode.intValue, mm: (mm.doubleValue * 100).rounded() / 100)
+    }
+
+    /// O kit só move a cruz e inclina os planos. O resto é pedido como o usuário pediria: o gesto de dois dedos no trackpad, que vira e amplia
+    /// a imagem de um plano; o duplo clique, que enche a janela com ele ou traz os três de volta; e os controles da espessura.
+    func changePlanes(of place: SeriesPlace, _ change: PlanesChange) {
+        guard let (window, panes) = Self.planes(of: place) else { return }
+        switch change {
+        case let .look(look):
+            if look.degrees != 0 { panes[look.plane].rotate(with: PaneGesture(degrees: look.degrees)) }
+            if look.zoom != 1 { panes[look.plane].magnify(with: PaneGesture(zoom: look.zoom)) }
+        case let .fill(plane):
+            // No canto do quadro, longe das marcas, que com uma ferramenta de medida na mão abririam a janela delas.
+            let corner = panes[plane].convert(NSPoint(x: 3, y: 3), to: nil)
+            func click(_ type: NSEvent.EventType) -> NSEvent? {
+                NSEvent.mouseEvent(with: type, location: corner, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 2, pressure: 1)
+            }
+            guard let press = click(.leftMouseDown), let release = click(.leftMouseUp) else { return }
+            panes[plane].mouseDown(with: press)
+            panes[plane].mouseUp(with: release)
+        case let .slab(slab):
+            guard let controller = window.windowController, let now = Self.slab(of: window) else { return }
+            if now.mode != slab.mode { controller.setValue(slab.mode, forKey: Self.slabMode) }
+            if now.mm != slab.mm { controller.setValue(slab.mm, forKey: Self.slabThickness) }
+        }
     }
 
     private static func isPlaced(_ window: NSWindow, _ frame: NSRect) -> Bool {
