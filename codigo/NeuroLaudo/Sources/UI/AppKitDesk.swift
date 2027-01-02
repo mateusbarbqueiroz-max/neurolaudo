@@ -65,18 +65,11 @@ import CoreData
 
     // MARK: o laudo no outro monitor
 
-    private static var marco = 0.0
-    private static func prova(_ text: String) {
-        PluginLog.note("PROVA \(Int((ProcessInfo.processInfo.systemUptime - marco) * 1000)) ms: \(text)")
-    }
-
     private func watchReport() {
         NotificationCenter.default.addObserver(self, selector: #selector(willComeForward(_:)), name: NSApplication.willBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(wentBack(_:)), name: NSApplication.didResignActiveNotification, object: nil)
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             if let self, let window = event.window, window.level == .normal {
-                Self.marco = ProcessInfo.processInfo.systemUptime
-                Self.prova("clique na janela \(window.windowNumber) \(window.className), feito \(Int((Self.marco - event.timestamp) * 1000)) ms antes; na frente: \(self.report != nil)")
                 if self.report == nil {
                     self.clickedWindow = window
                     self.clickedAt = ProcessInfo.processInfo.systemUptime
@@ -90,12 +83,8 @@ import CoreData
 
     /// A cada aviso do macOS, e são pelo menos dois, o IsiX pede todas as janelas dele: só no primeiro elas ainda estão no lugar.
     @objc private func willComeForward(_ note: Notification) {
-        guard report == nil else {
-            Self.prova("aviso repetido; embaixo: \(lowered.count)")
-            return uncover(lowered)
-        }
+        guard report == nil else { return uncover(lowered) }
         report = Self.reportScreen
-        Self.prova("primeiro aviso; cobertas: \(report?.covered.count ?? 0)")
         let now = ProcessInfo.processInfo.systemUptime
         // Ao concluir, o IsiX vem para a frente por um instante, por conta do próprio complemento.
         if now - returnedAt > 1 { uncover([]) }
@@ -105,7 +94,6 @@ import CoreData
     }
 
     @objc private func wentBack(_ note: Notification) {
-        Self.prova("saiu da frente")
         report = nil
         clickedWindow = nil
     }
@@ -120,7 +108,6 @@ import CoreData
     /// Põe estas janelas embaixo do laudo, e de novo enquanto os pedidos atrasados do IsiX as trouxerem para a frente.
     private func uncover(_ places: [ReportScreen.Place]) {
         uncovering?.cancel()
-        if lowered != places { Self.prova("embaixo do laudo: \(places.map(\.window))") }
         lowered = places
         guard !places.isEmpty else { return }
         Self.lower(places)
@@ -142,7 +129,6 @@ import CoreData
         let order = windowsOnScreen.map(\.number)
         for place in places {
             guard let mine = order.firstIndex(of: place.window), let cover = order.firstIndex(of: place.under), mine < cover else { continue }
-            prova("volta para baixo: \(place.window)")
             NSApp.window(withWindowNumber: place.window)?.order(.below, relativeTo: place.under)
         }
     }
@@ -412,14 +398,12 @@ import CoreData
     /// A vez volta depois que os avisos atrasados do macOS passaram; antes, eles a tirariam de novo.
     @objc private func becameKey(_ note: Notification) {
         guard let window = note.object as? NSWindow else { return }
-        Self.prova("ativa: \(window.windowNumber) \(window.className)")
         guard isStray(window) else {
             // Ao concluir, o próprio complemento chama a lista, e ela fica embaixo do laudo.
             guard ProcessInfo.processInfo.systemUptime - returnedAt > 1,
                   let place = report?.called(window.windowNumber, sinceAction: min(Self.sinceClick, Self.sinceKey)) else { return }
-            Self.prova("chamada: \(place.window)")
             uncover(lowered.filter { $0.screen != place.screen })
-            // Ao fechar a última imagem, o macOS passa a vez à lista sem a trazer para a frente.
+            // Ao fechar a última imagem, a lista passa a ser a ativa: não pode ficar escondida atrás do laudo.
             window.orderFront(nil)
             return
         }
