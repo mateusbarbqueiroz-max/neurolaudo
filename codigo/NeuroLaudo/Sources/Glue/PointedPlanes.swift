@@ -62,6 +62,8 @@ extension NeuroLaudoPlugin {
         guard desk?.showPlanes(of: place, from: spot.place) == true, let opened = await planesWindow(of: source) else {
             throw PluginFailure("O IsiX não abriu o MPR de «\(name)».")
         }
+        planesOrigins[opened.id] = spot.place
+        if PairedPlanes.isTilted(source) { throw PluginFailure(Self.tilted) }
         // Logo que abre, o IsiX ainda pode não ter as câmeras prontas.
         var tries = autoOpenTiming.window > 0 ? 20 : 1
         while (try? opened.moveCross(to: Self.vector(spot.point))) == nil {
@@ -69,7 +71,6 @@ extension NeuroLaudoPlugin {
             guard tries > 0 else { throw PluginFailure("O MPR abriu, mas não consegui levar a cruz ao ponto apontado.") }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
-        planesOrigins[opened.id] = spot.place
         let miss = (try? opened.snapshot())?.cross.map { (Vec3($0) - spot.point).length }
         PluginLog.note("MPR com a cruz a \(miss.map(Fmt.mm) ?? "?") do ponto \(spot.isPointed ? "apontado" : "do meio do corte")")
         // Com a comparação na tela, entra também o do outro exame.
@@ -81,6 +82,8 @@ extension NeuroLaudoPlugin {
 
     // MARK: de que série
 
+    private static let tilted = "O IsiX abriu o MPR sem corrigir a inclinação do gantry: os planos estão distorcidos, e a cruz não fica no ponto "
+        + "apontado. Feche-o, aperte Y de novo e responda «Sim». Se o IsiX não perguntar: Ajustes… > 3D, «Inclinação do gantry»."
     private static let noVolume = "Nenhuma série deste exame tem cortes finos o bastante para o MPR (até 2,5 mm, sem intervalo) neste ponto."
 
     /// A janela de que o MPR sai: a apontada ou, se os cortes dela são grossos, a da melhor série de cortes finos do exame, que abre se ainda não está
@@ -117,10 +120,10 @@ extension NeuroLaudoPlugin {
 
     /// A série desta janela é um volume de cortes finos e, se `point` é dado, ele está dentro dela.
     private static func isVolume(_ viewer: IsiXViewer, around point: Vec3?) -> Bool {
-        guard let planes = SlicePlanes(of: viewer), let any = planes.stack.first, let image = try? viewer.geometry(slice: any),
-              planes.volume(pixel: min(image.columnSpacing, image.rowSpacing)) != nil else { return false }
+        guard SlicePlanes.volume(of: viewer) != nil else { return false }
         guard let point else { return true }
-        guard let direction = planes.direction, let slice = planes.slice(through: point, like: direction), let near = try? viewer.geometry(slice: slice),
+        guard let planes = SlicePlanes(of: viewer), let direction = planes.direction, let slice = planes.slice(through: point, like: direction),
+              let near = try? viewer.geometry(slice: slice),
               abs((point - planes.centers[slice]).dot(planes.normals[slice])) <= SlicePlanes.thinMM else { return false }
         let pixel = near.pixelPoint(of: vector(point))
         return (0...Double(near.columns)).contains(pixel.x) && (0...Double(near.rows)).contains(pixel.y)

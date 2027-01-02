@@ -54,6 +54,11 @@ extension NeuroLaudoPlugin {
     /// `run` recebe a janela, as janelas do mesmo exame e o número da lesão, se já se sabe qual é.
     func measured(_ viewer: IsiXViewer?, _ window: NSWindow?, _ run: (IsiXViewer, [IsiXViewer], Int?) throws -> MeasureOutcome) throws {
         guard let viewer else { return }
+        // O que está desenhado em um MPR que perdeu a série não chega aqui: melhor dizer do que medir só o resto.
+        if desk?.isReconstructionInFront == true, let front = ((try? context?.mprWindows()) ?? []).first, (try? front.snapshot()) == nil {
+            throw PluginFailure("A série deste MPR deu lugar a outra, e o IsiX não informa mais o que está desenhado nele. "
+                + "Aponte o lugar em uma série do exame e aperte Y: o MPR abre de novo.")
+        }
         let open = (try? context?.openViewers()) ?? []
         guard let pair = pairShown, [pair.viewer, pair.priorViewer].contains(viewer.id),
               let current = open.first(where: { $0.id == pair.viewer }), let prior = open.first(where: { $0.id == pair.priorViewer }),
@@ -747,16 +752,22 @@ extension NeuroLaudoPlugin {
         guard let own = await PairedPlanes.volume(of: current), let other = await PairedPlanes.volume(of: prior) else {
             return "O MPR dele não abre: a série não é um volume de cortes finos."
         }
+        // O que estava na frente pode ser o do exame antigo.
+        let isFromPrior = source == prior.id, missing = isFromPrior ? current : prior
+        guard !PairedPlanes.isTilted(isFromPrior ? prior : current) else {
+            return "O MPR dele não abriu, porque este está sem a correção da inclinação do gantry: feche-o, abra de novo e responda «Sim» ao IsiX."
+        }
         let match = matchVolumes
         let fit = await Task.detached(priority: .userInitiated) { match(own, other) }.value
         guard !Task.isCancelled, isShowing(plan) else { return nil }
         PluginLog.note("MPR dos dois exames: " + (fit.map { "semelhança \(Fmt.number($0.score, decimals: 2)), confirmado em \(Int(($0.agreement * 100).rounded())) %, \(Int($0.move.degrees.rounded())) graus" }
             ?? "sem encaixe"))
         guard let fit, fit.isCertain else { return "O MPR dele não abriu: não deu para alinhar os dois exames com segurança." }
-        // O que estava na frente pode ser o do exame antigo.
-        let isFromPrior = source == prior.id, missing = isFromPrior ? current : prior
         guard desk.openPlanes(of: isFromPrior ? plan.current : plan.prior), let opened = await planesWindow(of: missing) else {
             return "O IsiX não abriu o MPR dele."
+        }
+        guard !PairedPlanes.isTilted(missing) else {
+            return "O MPR dele abriu sem a correção da inclinação do gantry, e assim não acompanha o outro: feche-o, abra de novo e responda «Sim» ao IsiX."
         }
         guard !Task.isCancelled, isShowing(plan) else { return nil }
         let paired = PairedPlanes(current: .init(window: isFromPrior ? opened : asked, place: plan.current),
