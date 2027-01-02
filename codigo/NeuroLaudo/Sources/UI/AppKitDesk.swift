@@ -166,6 +166,8 @@ import CoreData
             guard info[kCGWindowLayer as String] as? Int == layer, let number = info[kCGWindowNumber as String] as? Int,
                   let owner = info[kCGWindowOwnerPID as String] as? pid_t, let bounds = info[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+            // A janela transparente de outro programa não cobre nada.
+            if owner != mine, info[kCGWindowAlpha as String] as? Double == 0 { return nil }
             return ScreenWindow(number: number, isOurs: owner == mine, frame: frame)
         }
     }
@@ -616,9 +618,13 @@ import CoreData
     }
 
     private var kept: [Kept] = []
+    /// Os monitores em que o laudo cobria mais de um quarto das imagens quando a comparação foi pedida.
+    private var underReport: [NSRect] = []
 
     func keepLayout() {
         isAreaNew = false
+        let order = windowsInSight
+        underReport = Self.monitors.filter { screen in Self.area(screen).map { ScreenWindow.hidden($0, behind: order) > 0.25 } ?? false }.map(\.frame)
         kept = shown.map { item in
             let view = Self.image(item.window)
             return Kept(window: item.window, frame: item.window.frame, place: item.place, scale: view.flatMap { Self.number($0, "scaleValue") },
@@ -680,7 +686,8 @@ import CoreData
         areas.sort { $0.screen < $1.screen }
         if areas.isEmpty { areas = [(0, left.frame)] }
         let read = ScreenOrder.screen(of: before.first { $0.window === left }?.frame ?? left.frame, among: screens)
-        let room = PairRoom.frames(areas: areas.map(\.frame), home: areas.firstIndex { $0.screen == read } ?? 0)
+        let room = PairRoom.frames(areas: areas.map(\.frame), home: areas.firstIndex { $0.screen == read } ?? 0,
+                                   hidden: Set(areas.indices.filter { underReport.contains(screens[areas[$0].screen]) }))
         // Ao abrir a janela do exame anterior, o IsiX repartiu as outras entre os monitores: as que não ficam atrás do par voltam ao lugar.
         let taken = room.screens.map { areas[$0].screen }
         let others = before.filter { item in

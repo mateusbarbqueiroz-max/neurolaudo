@@ -19,8 +19,16 @@ enum PairRoom {
     ///
     /// As duas ficam lado a lado no monitor em que se lia. Em um monitor em pé, a metade seria uma tira: havendo outro, cada exame ocupa
     /// um, o atual à esquerda; sem outro, o atual fica em cima e o anterior embaixo. Se se lia na tela pequena e há uma bem maior, o par
-    /// vai para ela.
-    static func frames(areas: [CGRect], home: Int) -> Place {
+    /// vai para ela. `hidden`: os monitores em que o laudo está por cima das imagens; havendo outro, o par não fica neles.
+    static func frames(areas: [CGRect], home: Int, hidden: Set<Int> = []) -> Place {
+        let open = areas.indices.filter { !hidden.contains($0) }
+        if !open.isEmpty, open.count < areas.count {
+            let free = open.map { areas[$0] }
+            let widest = free.indices.max { side(halves(of: free[$0], $0)) < side(halves(of: free[$1], $1)) } ?? 0
+            var place = frames(areas: free, home: open.firstIndex(of: home) ?? widest)
+            place.screens = place.screens.map { open[$0] }
+            return place
+        }
         let here = halves(of: areas[home], home)
         var best = here
         for (index, area) in areas.enumerated() where index != home { best = larger(best, halves(of: area, index)) }

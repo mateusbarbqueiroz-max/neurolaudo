@@ -8,6 +8,20 @@ struct ScreenWindow: Equatable {
     /// É do IsiX.
     var isOurs: Bool
     var frame: CGRect
+
+    /// Que parte de `area` está atrás de janelas de outros programas, de 0 a 1. `order`: as janelas à mostra, a da frente primeiro.
+    static func hidden(_ area: CGRect, behind order: [ScreenWindow]) -> Double {
+        let steps = 24
+        var count = 0
+        for row in 0..<steps {
+            for column in 0..<steps {
+                let x: CGFloat = area.minX + area.width * (CGFloat(column) + 0.5) / CGFloat(steps)
+                let y: CGFloat = area.minY + area.height * (CGFloat(row) + 0.5) / CGFloat(steps)
+                if let front = order.first(where: { $0.frame.contains(CGPoint(x: x, y: y)) }), !front.isOurs { count += 1 }
+            }
+        }
+        return Double(count) / Double(steps * steps)
+    }
 }
 
 /// Ao vir para a frente, o IsiX traz todas as janelas dele: a cada clique em uma imagem e a cada exame que chega, a lista de exames cobria o
