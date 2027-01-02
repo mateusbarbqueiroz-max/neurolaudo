@@ -495,7 +495,7 @@ extension NeuroLaudoPlugin {
     // MARK: comparação
 
     func compare(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
-        guard let front = viewer, front.isOpen else { throw PluginFailure("Abra a série que você quer comparar e repita o comando.") }
+        guard var front = viewer, front.isOpen else { throw PluginFailure("Abra a série que você quer comparar e repita o comando.") }
         if let pair = pairShown {
             endPair(pair, from: front)
             if front.id == pair.viewer || front.id == pair.priorViewer {
@@ -503,6 +503,7 @@ extension NeuroLaudoPlugin {
                 return
             }
         }
+        front = underCross(front)
         guard let study = place(of: front)?.study else { throw PluginFailure("Esta janela não está ligada a um exame do banco de dados.") }
         let found = try sides(of: study)
         // O último exame anterior só está no PACS: U o traz, e ele entra ao lado quando chegar.
@@ -521,6 +522,19 @@ extension NeuroLaudoPlugin {
         } catch where [sides.current.uid, sides.prior.uid].contains(where: { autoOpen?.isArriving($0) == true }) {
             throw PluginFailure("O outro exame ainda está chegando do PACS. Espere alguns segundos e repita o comando.")
         }
+    }
+
+    /// Com o MPR na frente, o que se lê é o ponto em que a cruz está: vale a série de onde ele veio, no corte que passa por ali.
+    private func underCross(_ front: IsiXViewer) -> IsiXViewer {
+        guard desk?.isReconstructionInFront == true, let context, let study = ReportCommands.study(of: front) else { return front }
+        let scenes = ((try? context.mprWindows()) ?? []).compactMap { try? $0.snapshot() }.filter { $0.kind != .curved }
+        for scene in scenes.filter({ $0.source == front.id }) + scenes.filter({ $0.source != front.id }) {
+            guard let source = try? context.viewer(withID: scene.source), source.isOpen, ReportCommands.study(of: source) == study else { continue }
+            if let cross = scene.cross, let planes = SlicePlanes(of: source), let direction = planes.direction,
+               let slice = planes.slice(through: Vec3(cross), like: direction) { try? source.setCurrentSlice(slice) }
+            return source
+        }
+        return front
     }
 
     static let noPriorAnywhere = "Não há exame anterior deste paciente, da mesma modalidade e região, nem neste Mac nem no PACS."
