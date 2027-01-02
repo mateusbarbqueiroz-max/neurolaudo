@@ -11,7 +11,7 @@ enum HelpText {
               coluna com o axial em partes: passa para a próxima parte, nas mesmas janelas
           U   exame anterior ao lado, no mesmo nível, rolando junto (U de novo: volta)
               se ele não está neste Mac, U o traz do PACS
-              no MPR do crânio, com cortes finos nos dois exames: o MPR dele ao lado, alinhado, e um acompanha o outro
+              no MPR do crânio: o MPR dele ao lado, alinhado, ou a série, se só tem cortes grossos; um acompanha o outro
           Y   MPR com a cruz no ponto em que está o ponteiro; de uma série de cortes grossos, o do T1 3D do exame
               Y de novo volta às séries, no corte em que a cruz ficou; com a comparação na tela, os MPR dos dois exames
           J   fechar as janelas de outros pacientes

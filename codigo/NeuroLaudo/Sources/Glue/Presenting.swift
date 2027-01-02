@@ -265,7 +265,10 @@ struct PlanesOnScreen: Equatable, Sendable {
     /// Põe os MPR destas duas séries lado a lado, na frente de tudo. Falso se não achou os dois.
     @discardableResult func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
     /// Põe o MPR de `current` no lugar da série de que ele veio, ao lado da série `prior`, os dois na frente. Falso se não achou as janelas.
-    @discardableResult func pairPlanes(_ current: SeriesPlace, withSeries prior: SeriesPlace) -> Bool
+    /// `check` é chamado enquanto as janelas se acomodam: com o tamanho delas, o IsiX muda o das imagens.
+    @discardableResult func pairPlanes(_ current: SeriesPlace, withSeries prior: SeriesPlace, check: @escaping @MainActor @Sendable () -> Void) -> Bool
+    /// Quantos mm da cabeça cabem em um ponto da tela na janela desta série. `nil` se não há como saber.
+    func scale(of place: SeriesPlace) -> Double?
     /// O MPR desta série está à vista: nenhuma série o cobre.
     func showsPlanes(of place: SeriesPlace) -> Bool
     /// O MPR que já estava aberto volta ao tamanho que tinha antes do par.
@@ -393,11 +396,16 @@ extension DeskManaging {
     func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pairPlanes(current, prior)); return true }
     /// O MPR que está ao lado de uma série do outro exame.
     var planesInSight: SeriesPlace?
-    func pairPlanes(_ current: SeriesPlace, withSeries prior: SeriesPlace) -> Bool {
+    /// Confere o tamanho das imagens do par, como o IsiX faria depois de arrumar as janelas.
+    var onPaired: (@MainActor @Sendable () -> Void)?
+    func pairPlanes(_ current: SeriesPlace, withSeries prior: SeriesPlace, check: @escaping @MainActor @Sendable () -> Void) -> Bool {
         requests.append(.pairSlices(current, prior))
         planesInSight = current
+        onPaired = check
         return true
     }
+    var scales: [SeriesPlace: Double] = [:]
+    func scale(of place: SeriesPlace) -> Double? { scales[place] }
     func showsPlanes(of place: SeriesPlace) -> Bool { planesInSight == place }
     func unpairPlanes() { requests.append(.unpairPlanes); planesInSight = nil }
     /// Chamado ao fechar o MPR de uma série, para o teste tirar a janela.

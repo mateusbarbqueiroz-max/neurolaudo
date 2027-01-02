@@ -10,6 +10,8 @@ import IsiXPluginKit
     private let planes: SlicePlanes
     private let stack: [Int]
     private let row: Vec3, column: Vec3
+    /// Qual dos três planos de `pose` é o do corte.
+    let plane: Int
     /// Distância entre dois cortes, em mm.
     private let gap: Double
     /// O ponto que se compara, nas coordenadas deste exame, e o corte que o mostra.
@@ -26,6 +28,8 @@ import IsiXPluginKit
         self.planes = planes
         stack = planes.stack
         (row, column) = (Vec3(image.rowDirection), Vec3(image.columnDirection))
+        let normal = row.cross(column), normals = PlanePose(slice: row, column, cross: point).normals
+        plane = normals.indices.max { abs(normals[$0].dot(normal)) < abs(normals[$1].dot(normal)) } ?? 0
         let depths = stack.map { planes.centers[$0].dot(planes.normals[first]) }
         gap = ((depths.max() ?? 0) - (depths.min() ?? 0)) / Double(max(1, stack.count - 1))
         aim(at: point)

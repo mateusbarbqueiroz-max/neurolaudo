@@ -239,8 +239,8 @@ import IsiXPluginKit
             + "«\(plan.priorSeries.description)»\(plan.contrastText)\(dateText(plan.priorStudy.date))\(thickness), ao lado do MPR, "
             + (isInside ? "no corte da cruz." : "que ela não alcança: este é o corte mais próximo da cruz.")
         if isFirst {
-            text += " O MPR ficou na inclinação dela. Mexa em um e o outro acompanha; ⌘→ mostra outra série dele no mesmo ponto. Y volta às séries, e U, "
-                + "ao MPR de antes."
+            text += " O MPR ficou no plano dela, na mesma inclinação e do mesmo tamanho; dois cliques nele mostram os três planos. Mexa em um e o outro "
+                + "acompanha; ⌘→ mostra outra série dele no mesmo ponto. Y volta às séries, e U, ao MPR de antes."
         }
         return MeasureOutcome(title: "MPR e o exame anterior", text: text, copyText: "")
     }

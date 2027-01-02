@@ -144,8 +144,11 @@ struct PlaneLink: Equatable, Sendable {
         }
     }
 
+    /// O plano de quem segue que mostra o mesmo corte que o plano `plane` de quem é seguido.
+    func match(of plane: Int) -> Int? { partner.firstIndex(of: plane) }
+
     /// O plano de quem segue que mostra o corte que enche a janela de `leader`.
-    func alone(like leader: PlanePose) -> Int? { leader.alone.flatMap { partner.firstIndex(of: $0) } }
+    func alone(like leader: PlanePose) -> Int? { leader.alone.flatMap(match) }
 
     /// A que distância as duas cruzes estão uma da outra, na mesma cabeça, e quantos graus separam os cortes.
     func gap(of follower: PlanePose, to leader: PlanePose, by move: RigidMove) -> (mm: Double, degrees: Double)? {

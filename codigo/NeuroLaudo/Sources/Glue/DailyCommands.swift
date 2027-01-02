@@ -758,7 +758,7 @@ extension NeuroLaudoPlugin {
     /// O crânio não muda de forma de um exame para o outro. O pescoço e a coluna dobram, e ali nenhum encaixe de um corpo só serve.
     private func isHead(_ viewer: IsiXViewer) -> Bool { regions(of: viewer).contains { $0 != .neck && $0 != .spine } }
 
-    /// O plano que enche a janela deste MPR ou, com os três à vista, o axial, que é o maior. `nil` se não é o MPR que se inclina.
+    /// O plano que enche a janela deste MPR ou, com os três à vista, o axial. `nil` se não é o MPR que se inclina.
     private func planeInView(_ window: IsiXMPRWindow, of place: SeriesPlace) -> ImagePlane? {
         guard let pose = PairedPlanes.pose(window, widths: desk?.screen(of: place)?.widths ?? []) else { return nil }
         return pose.alone.flatMap { ImagePlane.of(row: pose.rows[$0], column: pose.columns[$0]) } ?? .axial
@@ -828,8 +828,7 @@ extension NeuroLaudoPlugin {
         let paired = PairedPlanes(current: .init(window: window, place: plan.current), prior: .init(slices: slices, place: plan.prior), move: move, desk: desk)
         guard paired.arrange() else { return "O MPR não ficou ao lado: ele não está mais aberto." }
         planes = paired
-        slices.show()
-        paired.bring(to: slices.id)
+        paired.join()
         presenter?.show(CompareCommand.slicesOutcome(plan, isInside: slices.isInside, isFirst: true), in: nil)
         return nil
     }
@@ -848,6 +847,7 @@ extension NeuroLaudoPlugin {
                 self.desk?.pair(plan.current, with: plan.prior)
                 return self.level(plan, nil)
             }
+            planes.join()
             self.presenter?.show(CompareCommand.slicesOutcome(plan, isInside: slices.isInside, isFirst: false), in: nil)
         }
     }

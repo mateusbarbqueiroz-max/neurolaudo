@@ -46,6 +46,8 @@ import IsiXPluginKit
     private var isStopped = false
     /// Como o MPR estava antes de se inclinar como os cortes do anterior.
     private var before: PlanePose?
+    /// O plano que o complemento pôs para encher a janela do MPR, o que a enchia antes e por quanto a imagem foi ampliada.
+    private var filled: (plane: Int, before: Int?, zoom: Double)?
     private weak var desk: DeskManaging?
 
     init(current: Side, prior: Side, move: RigidMove, desk: DeskManaging?) {
@@ -68,7 +70,8 @@ import IsiXPluginKit
 
     /// Põe os dois lados um ao lado do outro, na frente das séries. Falso se um deles não está mais aberto.
     @discardableResult func arrange() -> Bool {
-        prior.slices == nil ? desk?.pairPlanes(current.place, with: prior.place) == true : desk?.pairPlanes(current.place, withSeries: prior.place) == true
+        guard prior.slices != nil else { return desk?.pairPlanes(current.place, with: prior.place) == true }
+        return desk?.pairPlanes(current.place, withSeries: prior.place) { [weak self] in self?.resize() } == true
     }
 
     // MARK: um segue o outro
@@ -126,8 +129,9 @@ import IsiXPluginKit
         hasMoved = false
         guard let link, let own = pose(current), let other = pose(prior), let gap = link.gap(of: other, to: own, by: move) else { return }
         guard prior.slices == nil else {
+            let sizes = [own.alone.map { own.scales[$0] }, desk?.scale(of: prior.place)].map { $0.map { Fmt.number($0, decimals: 3) } ?? "?" }
             return PluginLog.note("MPR e série do exame anterior a \(Fmt.mm(gap.mm)) e \(Fmt.number(gap.degrees, decimals: 1)) graus um do outro, em "
-                + "\(Int(seconds * 1000)) ms; corte \(((try? prior.slices?.viewer.currentPosition().slice) ?? -1) + 1)")
+                + "\(Int(seconds * 1000)) ms; corte \(((try? prior.slices?.viewer.currentPosition().slice) ?? -1) + 1); \(sizes[0]) e \(sizes[1]) mm por ponto")
         }
         PluginLog.note("MPR dos dois exames a \(Fmt.mm(gap.mm)) e \(Fmt.number(gap.degrees, decimals: 1)) graus um do outro, em \(Int(seconds * 1000)) ms; "
             + (link.looks(of: other, like: own, by: move).isEmpty ? "imagens iguais" : "imagens viradas ou de outro tamanho"))
@@ -187,9 +191,7 @@ import IsiXPluginKit
         }
         // Um duplo clique encheu a janela com um plano ou trouxe os três de volta.
         let alone = own.scales.isEmpty ? other.alone : link.alone(like: own)
-        if alone != other.alone {
-            for plane in [other.alone, alone].compactMap({ $0 }) { change(.fill(plane)) }
-        }
+        for wanted in Self.fills(from: other.alone, to: alone) { change(wanted) }
         // Um quadro por vez: com o zoom dos três ligado no IsiX, ampliar um amplia os outros.
         var done: PlaneLook?
         for _ in 0..<4 {
@@ -203,6 +205,58 @@ import IsiXPluginKit
 
     // MARK: ao lado de uma série
 
+    /// Leva a série ao ponto da cruz, e o MPR ao plano dela.
+    func join() {
+        guard let slices = prior.slices else { return }
+        slices.show()
+        bring(to: slices.id)
+        fill()
+    }
+
+    /// Com os três planos à vista, o que mostra o corte da série pode ser um dos pequenos: ele enche a janela, com a imagem do tamanho da dela.
+    private func fill() {
+        guard let slices = prior.slices, let plane = link?.reversed.match(of: slices.plane) else { return }
+        if filled?.plane != plane {
+            unfill()
+            let alone = pose(current)?.alone
+            show(plane)
+            filled = (plane, alone, 1)
+        }
+        resize()
+    }
+
+    /// Antes de desfazer o par ou de encher a janela com outro plano: a imagem volta ao tamanho que tinha, e os outros planos voltam, a não ser que
+    /// o usuário já os tenha trazido.
+    private func unfill() {
+        guard let last = filled else { return }
+        filled = nil
+        guard let now = pose(current), now.scales.count == 3, now.scales[last.plane] > 0 else { return }
+        if last.zoom != 1 { desk?.changePlanes(of: current.place, .look(PlaneLook(plane: last.plane, degrees: 0, zoom: 1 / last.zoom))) }
+        if now.alone == last.plane { show(last.before) }
+        placed[current.id] = pose(current)
+    }
+
+    /// Só este plano à vista; com `nil`, os três.
+    private func show(_ plane: Int?) {
+        for change in Self.fills(from: pose(current)?.alone, to: plane) { desk?.changePlanes(of: current.place, change) }
+    }
+
+    /// O que pedir para trocar o plano que enche a janela.
+    private static func fills(from now: Int?, to wanted: Int?) -> [PlanesChange] {
+        now == wanted ? [] : [now, wanted].compactMap { $0 }.map { .fill($0) }
+    }
+
+    /// A imagem do MPR do tamanho da imagem da série. O IsiX muda o das duas com o das janelas, às vezes só ao desenhar.
+    private func resize() {
+        guard let last = filled, !isStopped, let wanted = desk?.scale(of: prior.place), wanted > 0, let now = pose(current), now.alone == last.plane else { return }
+        let zoom = now.scales[last.plane] / wanted
+        if abs(zoom - 1) > PlaneLink.sameSize {
+            desk?.changePlanes(of: current.place, .look(PlaneLook(plane: last.plane, degrees: 0, zoom: zoom)))
+            filled?.zoom = last.zoom * zoom
+        }
+        placed[current.id] = pose(current)
+    }
+
     /// Compara este ponto da série do anterior: o MPR vai ao mesmo ponto da cabeça.
     func compare(at point: Vec3) {
         guard let slices = prior.slices else { return }
@@ -215,8 +269,6 @@ import IsiXPluginKit
     func reslice(_ viewer: IsiXViewer, _ place: SeriesPlace) -> Bool {
         guard let point = cross(of: current), let slices = ThickSlices(of: viewer, at: move.apply(point)) else { return false }
         prior = Side(slices: slices, place: place)
-        placed[slices.id] = slices.aim(at: slices.point)
-        slices.show()
         return true
     }
 
@@ -224,6 +276,7 @@ import IsiXPluginKit
     func stop() {
         isStopped = true
         rest?.cancel()
+        unfill()
         guard var wanted = before, let now = pose(current) else { return }
         let still = RigidMove.shift(now.cross, to: now.cross)
         (wanted.cross, wanted.scales, wanted.slab) = (now.cross, [], nil)

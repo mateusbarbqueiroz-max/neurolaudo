@@ -925,7 +925,14 @@ import IsiXPluginKit
         return true
     }
 
-    func pairPlanes(_ current: SeriesPlace, withSeries prior: SeriesPlace) -> Bool {
+    func scale(of place: SeriesPlace) -> Double? {
+        guard let window = shown.first(where: { $0.place == place })?.window, let view = Self.image(window), let spacing = Self.pixelSpacing(view),
+              let scale = Self.number(view, "scaleValue"), scale > 0 else { return nil }
+        // O zoom do IsiX conta os pontos da tela como ela os tem: dois para cada um na Retina.
+        return spacing / scale * Double(window.backingScaleFactor)
+    }
+
+    func pairPlanes(_ current: SeriesPlace, withSeries prior: SeriesPlace, check: @escaping @MainActor @Sendable () -> Void) -> Bool {
         let windows = shown
         guard let planes = Self.planesShown.first(where: { Self.source(of: $0) == current }), let home = windows.first(where: { $0.place == current })?.window,
               let series = windows.first(where: { $0.place == prior })?.window else { return false }
@@ -938,6 +945,7 @@ import IsiXPluginKit
             pending?()
             guard let planes, let home, let series, planes.isVisible, series.isVisible else { return }
             if !Self.isPlaced(planes.frame, home.frame) { planes.setFrame(home.frame, display: true) }
+            check()
             let front = NSApp.orderedWindows.filter { $0.isVisible && (Self.isReconstruction($0) || Self.place(of: $0) != nil) }.prefix(2)
             guard !front.contains(planes) || !front.contains(series) else { return }
             series.orderFront(nil)
