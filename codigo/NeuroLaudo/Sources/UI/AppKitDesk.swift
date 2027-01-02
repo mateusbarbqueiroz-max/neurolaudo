@@ -52,9 +52,24 @@ import CoreData
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged(_:)),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(becameKey(_:)), name: NSWindow.didBecomeKeyNotification, object: nil)
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didBecomeMainNotification,
+                     NSWindow.didResignMainNotification, NSWindow.willCloseNotification,
+                     NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification, NSApplication.didHideNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(sonda(_:)), name: name, object: nil)
+        }
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { event in
+            Self.diz("clique em outro programa, janela \(event.windowNumber)")
+        }
         watchReport()
     }
 
+    private static func diz(_ text: String) {
+        PluginLog.note("SONDA \(text); ativo \(NSApp.isActive), chave «\(NSApp.keyWindow?.title ?? "-")» \(NSApp.keyWindow?.windowNumber ?? 0), principal «\(NSApp.mainWindow?.title ?? "-")», modal \(NSApp.modalWindow != nil), modo \(RunLoop.current.currentMode?.rawValue ?? "-")")
+    }
+    @objc private func sonda(_ note: Notification) {
+        let window = note.object as? NSWindow
+        Self.diz("\(note.name.rawValue.replacingOccurrences(of: "Notification", with: "")) «\(window?.title ?? "-")» \(window?.windowNumber ?? 0) \(window.map { String(describing: type(of: $0)) } ?? "-")")
+    }
     @objc private func appActivated(_ note: Notification) {
         if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { remember(app) }
     }
@@ -72,6 +87,7 @@ import CoreData
         NotificationCenter.default.addObserver(self, selector: #selector(willComeForward(_:)), name: NSApplication.willBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(wentBack(_:)), name: NSApplication.didResignActiveNotification, object: nil)
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            Self.diz("clique na janela «\(event.window?.title ?? "-")» \(event.windowNumber) \(event.window.map { String(describing: type(of: $0)) } ?? "-"), nível \(event.window?.level.rawValue ?? -99), pode ser chave \(event.window?.canBecomeKey ?? false), laudo \(self?.report != nil)")
             if let self, let window = event.window, window.level == .normal {
                 if event.type == .leftMouseDown, Self.isOnSeriesOfList(event, window) { self.seriesClickedAt = Date() }
                 if self.report == nil {
@@ -453,6 +469,7 @@ import CoreData
     private func keepTurn() {
         guard !NSApp.isActive, let leading, leading.isVisible,
               let front = NSApp.orderedWindows.first(where: { $0.isVisible && Self.place(of: $0) != nil }), front !== leading else { return }
+        Self.diz("vez mantida")
         leading.makeKeyAndOrderFront(nil)
     }
 
@@ -493,6 +510,7 @@ import CoreData
         Task { @MainActor [weak self, weak window] in
             try? await Task.sleep(nanoseconds: 150_000_000)
             guard let self, let window, self.isStray(window) else { return }
+            Self.diz("vez devolvida")
             self.lead?.returns += 1
             self.leading?.makeKeyAndOrderFront(nil)
         }
