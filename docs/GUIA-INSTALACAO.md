@@ -285,7 +285,8 @@ imagens.
 - o laudo continua à vista, e também o que estiver aberto ao lado dele, como a página do PACS. Sem o NeuroLaudo, o IsiX põe a lista
   por cima a cada exame que chega e a cada clique em uma imagem;
 - para ver a lista, clique no ícone do IsiX no Dock ou, com **⇧** apertada, no botão **Banco de dados** da barra das imagens (sem ⇧, ele
-  também fecha as imagens). Ela sai da frente quando você abre um exame ou volta ao laudo;
+  também fecha as imagens; em um monitor estreito, ele fica no **»** da direita). Ela sai da frente quando você abre um exame ou volta ao
+  laudo;
 - os avisos, as escalas e o painel de teclas aparecem no monitor das imagens.
 
 **Imagens nos dois monitores** (ligue **Visualizadores 2D** também no da lista):

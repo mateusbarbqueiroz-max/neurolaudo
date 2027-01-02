@@ -163,10 +163,11 @@ laudo; rato clique "$(na_imagem t2_tirm 64 64)"; sleep 2.5
 conferir "laudo em um monitor: o clique em uma imagem não o cobre" textos_a_vista
 laudo; frente; sleep 2
 conferir "laudo em um monitor: pelo Dock, a lista de exames aparece" lista_a_vista
-# O primeiro botão da barra das imagens chama a lista e, com ⇧, não as fecha. Logo depois de um clique em uma imagem, ela não pode sumir.
-laudo; rato clique "$(na_imagem t2_tirm 64 64)"; sleep 0.3; rato clique "@$((BORDA + 57)),51" shift; sleep 2.5
+# Chamada logo depois de um clique em uma imagem, ela não pode voltar para baixo do laudo. Pelo menu: nesta tela, estreita, o botão «Banco de
+# dados» da barra das imagens fica escondido no ».
+laudo; rato clique "$(na_imagem t2_tirm 64 64)"; sleep 0.3; menu "Arquivo" "Mostrar janela do banco de dados"; sleep 2.5
 lista_e_imagens() { lista_a_vista && [ "$(imagens)" = 7 ]; }
-conferir "laudo em um monitor: ⇧ com o botão Banco de dados mostra a lista e deixa as imagens" lista_e_imagens
+conferir "laudo em um monitor: chamada pelo menu, a lista aparece e as imagens ficam" lista_e_imagens
 laudo; sete 14 "$CO"; sleep 2
 conferir "laudo em um monitor: as escalas saem no das imagens" na_tela_das_imagens "Escalas visuais"
 # Arrastadas pelo título, elas abrem ali também depois de fechar o IsiX: o macOS as levava para o monitor do laudo.
