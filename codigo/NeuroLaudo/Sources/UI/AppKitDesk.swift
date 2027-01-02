@@ -31,6 +31,8 @@ import CoreData
     /// As janelas do IsiX que o laudo cobria quando o IsiX veio para a frente, com as imagens em outro monitor; `nil`: ele não está na frente.
     private var report: ReportScreen?
     private var cameForwardAt = 0.0
+    private weak var clickedWindow: NSWindow?
+    private var clickedAt = 0.0
     private var uncovering: Task<Void, Never>?
     private var onTransfer: (@MainActor @Sendable (String) -> Void)?
 
@@ -63,7 +65,11 @@ import CoreData
         NotificationCenter.default.addObserver(self, selector: #selector(willComeForward(_:)), name: NSApplication.willBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(wentBack(_:)), name: NSApplication.didResignActiveNotification, object: nil)
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-            if let window = event.window, window.level == .normal { self?.clicked(window) }
+            if let self, let window = event.window, window.level == .normal {
+                self.clickedWindow = window
+                self.clickedAt = ProcessInfo.processInfo.systemUptime
+                self.clicked(window)
+            }
             return event
         }
     }
@@ -73,6 +79,8 @@ import CoreData
         guard report == nil else { return }
         report = ReportScreen(order: Self.windowsOnScreen, images: Self.monitors.compactMap(Self.area))
         cameForwardAt = ProcessInfo.processInfo.systemUptime
+        // O clique que traz o IsiX para a frente chega antes deste aviso.
+        if let clickedWindow, cameForwardAt - clickedAt < 1 { clicked(clickedWindow) }
     }
 
     @objc private func wentBack(_ note: Notification) {
@@ -94,7 +102,7 @@ import CoreData
         guard !places.isEmpty else { return }
         Self.lower(places)
         uncovering = Task { @MainActor in
-            for pause in [30, 70, 150, 250, 500, 1000] {
+            for pause in Array(repeating: 10, count: 80) + [200, 500, 1000] {
                 try? await Task.sleep(nanoseconds: UInt64(pause) * 1_000_000)
                 guard !Task.isCancelled else { return }
                 Self.lower(places)
