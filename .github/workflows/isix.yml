@@ -816,6 +816,7 @@ jobs:
         run: |
           python engine/scripts/make_worklist.py "$RUNNER_TEMP/monitores" rm-encefalo rm-encefalo-anterior
           python engine/scripts/make_worklist.py "$RUNNER_TEMP/retina" rm-lombar-curva
+          python engine/scripts/make_worklist.py "$RUNNER_TEMP/mpr" rm-3d rm-3d-anterior
           bash mac/teste/monitores.sh
 
       - name: Vídeo do teste (trechos parados encurtados)

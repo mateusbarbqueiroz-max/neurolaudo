@@ -1,7 +1,7 @@
 #!/bin/bash
 # Dois monitores, com imagens nos dois: uma etapa de isix.yml. Os servidores do GitHub só têm uma tela; a segunda é virtual (tela.m).
-# Precisa de APP, RATO e RUNNER_TEMP, e dos exames sintéticos rm-encefalo e rm-encefalo-anterior em $RUNNER_TEMP/monitores e
-# rm-lombar-curva em $RUNNER_TEMP/retina.
+# Precisa de APP, RATO e RUNNER_TEMP, e dos exames sintéticos rm-encefalo e rm-encefalo-anterior em $RUNNER_TEMP/monitores,
+# rm-lombar-curva em $RUNNER_TEMP/retina e rm-3d e rm-3d-anterior em $RUNNER_TEMP/mpr.
 aqui="$(cd "$(dirname "$0")" && pwd)"
 RAIZ="${RAIZ:-$(cd "$aqui/../.." && pwd)}"
 BANCO="${BANCO:-$RUNNER_TEMP/banco}"
@@ -213,6 +213,53 @@ no_ponto_da_cruz() {
 conferir "no MPR, com o laudo na frente, U compara no ponto da cruz" no_ponto_da_cruz
 sete 32 "$CO"; sleep 6
 conferir "U de novo devolve o MPR à frente" primeira "MPR"
+sete 7 "$CO"; sleep 4
+
+# Y: o ponteiro na lesão de um FLAIR de 5 mm, e o MPR do T1 3D do exame abre com a cruz nela. Com a comparação na tela, abrem os dos dois
+# exames, no mesmo ponto e na mesma inclinação (a cabeça estava 14 graus mais fletida no anterior).
+frente; open -a "$APP" "$RUNNER_TEMP/mpr"/*/ || echo "open falhou"
+for i in $(seq 1 12); do sleep 1; clicar_isix "Copiar links" | grep "^clicado" && break; done
+sleep 8; fechar; abrir PL17261229 3; sleep 4
+cruz_no_ponto() {
+  local r; r="$(registro 1m | grep "MPR com a cruz a" | tail -1)"; echo "${r:-sem o registro da cruz}"
+  grep -q "a 0,[0-2] mm do ponto apontado" <<< "$r" && primeira "MPR: t1_mprage"
+}
+laudo; rato mover "$(na_imagem t2_tirm 41 69)"; sleep 0.5; sete 16 "$CO"; sleep 10
+screencapture -x "$RUNNER_TEMP/comum.png" "$SAIDA/12f-mpr-apontado.png" || echo "captura falhou"
+conferir "Y: do FLAIR, o MPR do T1 3D abre com a cruz no ponto apontado" cruz_no_ponto
+conferir "Y com o laudo na frente: o cursor continua nele" test "$(foco)" = TextEdit
+sete 16 "$CO"; sleep 4
+conferir "Y de novo volta às séries" primeira t2_tirm
+rato clique "$(na_imagem t1_mprage 64 64)"; sleep 1.5; sete 32; espera "Ax T1 BRAVO"
+rato mover "$(na_imagem t1_mprage 69 56)"; sleep 0.5; sete 16; sleep 20
+screencapture -x "$RUNNER_TEMP/comum.png" "$SAIDA/12g-mpr-dos-dois.png" || echo "captura falhou"
+mpr_lado_a_lado() {
+  local r l; r="$(registro 1m | grep "MPR dos dois exames a" | tail -1)"; echo "${r:-sem o registro do par}"
+  l="$(rato janelas | grep "^MPR: .*| camada 0 |" | sort -u)"; echo "$l"
+  grep -q "a 0,[0-3] mm e 0,[0-2] graus um do outro.*imagens iguais" <<< "$r" && [ "$(na_segunda <<< "$l" | grep -c .)" = 2 ] && [ "$(cobertas <<< "$l")" = 0 ]
+}
+conferir "Y com a comparação na tela: os MPR dos dois exames lado a lado, no mesmo ponto e na mesma inclinação" mpr_lado_a_lado
+sete 16; sleep 4
+conferir "Y de novo volta aos dois exames" primeira t1_mprage
+sete 16; sleep 4; sete 32; sleep 7
+conferir "U encerra a comparação e deixa o MPR do exame atual" primeira "MPR: t1_mprage"
+largura_do_mpr() { rato janelas | sed -n 's/^MPR: t1_mprage.* | camada 0 | .* \([0-9]*\)x[0-9]*$/\1/p' | head -1; }
+LARGO="$(largura_do_mpr)"; sete 45; sleep 0.6; sete 45; sleep 4
+mpr_ao_lado_do_painel() {
+  local l; l="$(rato janelas | grep -E "^MPR: t1_mprage.*camada 0|^NeuroLaudo .*camada 3")"; echo "$l"
+  [ "$(grep -c "^NeuroLaudo" <<< "$l")" = 1 ] && [ "$(cobertas <<< "$l")" = 0 ] && primeira "MPR: t1_mprage"
+}
+conferir "painel de teclas com o MPR na frente: os dois lado a lado, e o MPR continua à vista" mpr_ao_lado_do_painel
+sete 45; sleep 0.6; sete 45; sleep 4
+mpr_largo() { local l; l="$(largura_do_mpr)"; echo "antes $LARGO, agora $l"; [ -n "$l" ] && [ "$l" = "$LARGO" ] && primeira "MPR: t1_mprage"; }
+conferir "sem o painel, o MPR volta à largura de antes" mpr_largo
+# A janela que passa a outra série solta o MPR, e o IsiX não o fecha mais, nem com o exame.
+sem_mpr() { local l; l="$(rato janelas | grep "^MPR: ")"; echo "${l:-nenhum MPR}"; [ -z "$l" ]; }
+sete 16; sleep 4; sete 32; espera "Ax T1 BRAVO"; sete 124 "command down"; sleep 8
+conferir "outra sequência nos dois exames: o MPR da que saiu não fica por trás" sem_mpr
+sete 7 "$CO"; sleep 4
+conferir "exame concluído: nenhum MPR dele fica na tela" sem_mpr
+
 fechar_isix; abrir_isix; sleep 2
 abrir PL03261229 6; sleep 3; laudo; sete 14 "$CO"; sleep 2
 mesmo_lugar() { local agora; agora="$(lugar_das_escalas)"; echo "antes: $DE; arrastadas: $1; agora: $agora"; [ -n "$1" ] && [ "$1" != "$DE" ] && [ "$agora" = "$1" ]; }

@@ -10,7 +10,7 @@ A mesma letra funciona de quatro jeitos:
 - com o cursor no Laudite, sem clicar na imagem: também **⌃⌥** e a letra, depois de ligar a opção **Teclas ⌃⌥ também com o
   Laudite na frente** no painel. Vem desligada, porque uma dessas teclas pode já ser de outro programa.
 
-Seis letras dispensam o N sobre a imagem: **G F K U J** e o próprio **N**. Se você der uma delas a uma ferramenta nas
+Sete letras dispensam o N sobre a imagem e dentro do MPR: **G F K U Y J** e o próprio **N**. Se você der uma delas a uma ferramenta nas
 preferências do IsiX, vale a sua escolha, e o comando continua no N e no ⌃⌥.
 
 ## Em todo exame
@@ -18,7 +18,8 @@ preferências do IsiX, vale a sua escolha, e o comando continua no N e no ⌃⌥
 | Tecla | O que faz |
 | --- | --- |
 | **N T** | Copia a linha da técnica e a do exame anterior, no formato da clínica. |
-| **U** | Exame anterior ao lado, na mesma sequência, no mesmo corte e no mesmo zoom, rolando junto. ⌘→ e ⌘← trocam a sequência nos dois. U de novo volta às janelas de antes. No MPR (⌃⌥U), parte do ponto em que a cruz está. Se o anterior não tem a sequência, entra a mais parecida, e o aviso diz qual. Na coluna, o nível vem do sagital; com dúvida, o aviso diz "aproximado". Se o anterior só está no PACS, U o traz, e ele entra ao lado quando chega; o que vem pelo botão do PACS também entra sozinho. |
+| **U** | Exame anterior ao lado, na mesma sequência, no mesmo corte e no mesmo zoom, rolando junto. ⌘→ e ⌘← trocam a sequência nos dois. U de novo volta às janelas de antes. No MPR, parte do ponto em que a cruz está; no crânio, com cortes finos nos dois exames, entra ao lado o MPR do anterior, alinhado, e um acompanha o outro. Se o anterior não tem a sequência, entra a mais parecida, e o aviso diz qual. Na coluna, o nível vem do sagital; com dúvida, o aviso diz "aproximado". Se o anterior só está no PACS, U o traz, e ele entra ao lado quando chega; o que vem pelo botão do PACS também entra sozinho. |
+| **Y** | MPR com a cruz no ponto em que está o ponteiro. Em uma série de cortes grossos, abre o do T1 3D do mesmo exame, ou de outra série fina, no mesmo ponto. Y de novo volta às séries, no corte em que a cruz ficou. Com a comparação na tela, abre os MPR dos dois exames. |
 | **G** | Mede: reconhece a medida pelas linhas, pelo ângulo ou pela área que você desenhou e copia o resultado. As ferramentas são as do IsiX: L comprimento, P ponto, A ângulo, E oval. Com o anterior ao lado e a lesão medida nos dois, escreve a comparação. |
 | **K** | Abre as séries que ainda não passaram pela tela, na ordem do protocolo; repetido, traz as que nenhum protocolo pede. Coluna com o axial em partes (cervical e torácica, alto e baixo): passa para a parte seguinte, nas mesmas janelas. |
 | **F** | Copia todas as frases do exame, na ordem do laudo. |

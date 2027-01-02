@@ -214,6 +214,24 @@ struct Transfer: Equatable, Sendable {
     var expected: Int
 }
 
+/// O ponto de uma imagem em que o ponteiro está.
+struct PointedImage {
+    var place: SeriesPlace
+    /// Com a janela dividida em vários cortes, não é sempre o da vez. `nil`: o da vez.
+    var slice: Int?
+    /// Em pixels; o centro do primeiro é 0,0.
+    var pixel: IsiXPixelPoint
+}
+
+/// O que o kit não diz de um MPR que está na tela.
+struct PlanesOnScreen: Equatable, Sendable {
+    /// Largura e altura da janela, em pontos.
+    var window: [Double]
+    /// A largura de cada um dos três quadros, em pontos; zero se está escondido.
+    var widths: [Double]
+    var slab: PlaneSlab?
+}
+
 @MainActor protocol DeskManaging: AnyObject {
     /// Janela › Janelas do visualizador 2D lado a lado. A janela de `focus` fica ativa; sem ela, a que já estava na frente.
     /// As séries de `order` ocupam os lugares nessa ordem, da esquerda para a direita e de cima para baixo, e as outras vêm
@@ -231,6 +249,28 @@ struct Transfer: Equatable, Sendable {
     func restoreLayout(focus: SeriesPlace?) -> Bool
     /// Põe as duas séries lado a lado, na área das imagens e na frente das outras janelas. Falso se não achou as janelas.
     @discardableResult func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
+    /// Abre o MPR da série que esta janela mostra, ou traz o que já está aberto. Falso se não conseguiu.
+    func openPlanes(of place: SeriesPlace) -> Bool
+    /// O mesmo, e o MPR continua na frente enquanto o IsiX ainda arruma as séries. Ele abre no monitor da série dele ou, se o laudo cobre esse
+    /// monitor, no de `pointed`, a série em que se apontou.
+    func showPlanes(of place: SeriesPlace, from pointed: SeriesPlace) -> Bool
+    /// Faz `open`, que abre uma série, e deixa a janela nova atrás da de `place`, no lugar dela: a arrumação da tela não muda.
+    func opening(behind place: SeriesPlace, _ open: () throws -> IsiXViewer) rethrows -> IsiXViewer
+    /// As séries do monitor do MPR passam para a frente dele, cada uma no lugar em que está; `places` ficam na frente das outras, com a primeira ativa.
+    func showSeries(_ places: [SeriesPlace])
+    /// A imagem que está embaixo do ponteiro. `nil` se outra coisa está ali.
+    var pointed: PointedImage? { get }
+    /// A série de que foi feito o MPR que está na frente.
+    var sourceInFront: SeriesPlace? { get }
+    /// Põe os MPR destas duas séries lado a lado, na frente de tudo. Falso se não achou os dois.
+    @discardableResult func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
+    /// O MPR que já estava aberto volta ao tamanho que tinha antes de `openPlanes`.
+    func unpairPlanes()
+    /// Faz `arrange`, que arruma as séries, sem tirar da frente delas os MPR que as cobrem.
+    func behindPlanes(_ arrange: () -> Void)
+    /// Como o MPR desta série está na tela. `nil` se não há MPR dela.
+    func screen(of place: SeriesPlace) -> PlanesOnScreen?
+    func changePlanes(of place: SeriesPlace, _ change: PlanesChange)
     /// Troca a série da janela que mostra `place` por outra do mesmo exame. Falso se não conseguiu.
     func swap(_ place: SeriesPlace, to series: String) -> Bool
     /// Enquanto houver `handler`, ⌘→ (1) e ⌘← (-1) sobre as imagens vão para ele, e não para o IsiX.
@@ -256,6 +296,9 @@ struct Transfer: Equatable, Sendable {
     func close(studies: Set<String>)
     /// Fecha a janela que mostra `place`.
     func close(_ place: SeriesPlace)
+    /// Fecha os MPR que perderam a série: quando a janela dela passa a mostrar outra, o IsiX os deixa abertos, sem dono, e não os fecha mais, nem
+    /// com o exame. `study`: todos os deste exame, que já saiu da tela; `nil`: só os que as séries cobrem, e os que estão à vista ficam.
+    func closeLostPlanes(of study: String?)
     /// Antes de abrir séries: para o IsiX, as teclas do atalho deixam de estar apertadas.
     func releaseKeys()
     /// Pede ao IsiX que traga um exame do servidor `server`, sem abri-lo.
@@ -289,7 +332,7 @@ extension DeskManaging {
 }
 
 @MainActor final class SilentDesk: DeskManaging {
-    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
+    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), openPlanes(SeriesPlace), showPlanes(SeriesPlace), openBehind(SeriesPlace), showSeries([SeriesPlace]), pairPlanes(SeriesPlace, SeriesPlace), unpairPlanes, planesOverSeries, changePlanes(SeriesPlace, PlanesChange), swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
     var requests: [Request] = []
     var takenKeys: Set<String> = []
     /// Chamado ao fechar exames, para o teste tirar as janelas.
@@ -320,6 +363,40 @@ extension DeskManaging {
         return true
     }
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pair(current, prior)); return true }
+    /// Chamado ao abrir o MPR de uma série; responde se conseguiu.
+    var onOpenPlanes: ((SeriesPlace) -> Bool)?
+    func openPlanes(of place: SeriesPlace) -> Bool { requests.append(.openPlanes(place)); return onOpenPlanes?(place) ?? false }
+    func opening(behind place: SeriesPlace, _ open: () throws -> IsiXViewer) rethrows -> IsiXViewer {
+        requests.append(.openBehind(place))
+        return try open()
+    }
+    func showPlanes(of place: SeriesPlace, from pointed: SeriesPlace) -> Bool {
+        requests.append(.showPlanes(place))
+        isReconstructionInFront = onOpenPlanes?(place) ?? false
+        return isReconstructionInFront
+    }
+    func showSeries(_ places: [SeriesPlace]) {
+        requests.append(.showSeries(places))
+        focus = places.first
+        isReconstructionInFront = false
+    }
+    /// Onde o teste põe o ponteiro.
+    var pointed: PointedImage?
+    var sourceInFront: SeriesPlace?
+    func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pairPlanes(current, prior)); return true }
+    func unpairPlanes() { requests.append(.unpairPlanes) }
+    func behindPlanes(_ arrange: () -> Void) {
+        arrange()
+        if isReconstructionInFront { requests.append(.planesOverSeries) }
+    }
+    /// Chamado ao mudar a imagem de um MPR.
+    var onChangePlanes: ((SeriesPlace, PlanesChange) -> Void)?
+    var screens: [SeriesPlace: PlanesOnScreen] = [:]
+    func screen(of place: SeriesPlace) -> PlanesOnScreen? { screens[place] ?? PlanesOnScreen(window: [800, 800], widths: [400, 400, 400]) }
+    func changePlanes(of place: SeriesPlace, _ change: PlanesChange) {
+        requests.append(.changePlanes(place, change))
+        onChangePlanes?(place, change)
+    }
     func swap(_ place: SeriesPlace, to series: String) -> Bool { requests.append(.swap(place, series)); return onSwap?(place, series) ?? false }
     func captureSeriesKeys(_ handler: (@MainActor @Sendable (Int) -> Void)?) { seriesKeys = handler }
 
@@ -349,6 +426,9 @@ extension DeskManaging {
     /// Chamado ao fechar uma janela.
     var onCloseWindow: ((SeriesPlace) -> Void)?
     func close(_ place: SeriesPlace) { requests.append(.closeWindow(place)); onCloseWindow?(place) }
+    /// Chamado ao fechar os MPR sem série; os de um exame, ou só os escondidos.
+    var onCloseLostPlanes: ((String?) -> Void)?
+    func closeLostPlanes(of study: String?) { onCloseLostPlanes?(study) }
     /// O usuário ainda está com as teclas do atalho apertadas.
     var holdsKeys = false
     func releaseKeys() { holdsKeys = false }

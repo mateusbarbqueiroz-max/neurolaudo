@@ -447,11 +447,11 @@ final class SpineMarkingTests: XCTestCase {
             let key = try XCTUnwrap(h.desk.reconstructionKeys)
             XCTAssertTrue(key(KeyPress(keyCode: 51)))
             XCTAssertEqual(texts(1), ["L5-S1"])
-            XCTAssertFalse(key(KeyPress(characters: "g", keyCode: 5)))
+            XCTAssertFalse(key(KeyPress(characters: "w", keyCode: 13)))
             XCTAssertTrue(h.context.stubClick(window, plane: 1, 106, 162))
             XCTAssertFalse(h.context.stubClick(window, plane: 0, 100, 100), "no axial, o clique é do MPR e termina")
             XCTAssertFalse(h.context.stubClick(window, plane: 1, 100, 100))
-            XCTAssertNil(h.desk.reconstructionKeys)
+            XCTAssertFalse(key(KeyPress(keyCode: 51)), "⌫ volta a apagar a marca do IsiX")
             // O axial de onde o MPR veio também mostra.
             h.presenter.drawn = []
             source.stubDraw()

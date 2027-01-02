@@ -8,13 +8,13 @@
   * { box-sizing: border-box; }
   body { margin: 0; font: 10pt/1.32 "Inter", "Helvetica Neue", Arial, sans-serif; color: #14181d; }
   header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.6pt solid #14181d; padding-bottom: 5pt; }
-  h1 { font-size: 19pt; line-height: 1.1; margin: 0; letter-spacing: -.01em; }
+  h1 { font-size: 19pt; line-height: 1.1; margin: 0; letter-spacing: -.01em; white-space: nowrap; }
   header p { margin: 0; color: #4a535d; }
-  h2 { font-size: 11.4pt; margin: 8pt 0 2.5pt; }
+  h2 { font-size: 11.4pt; margin: 7pt 0 2pt; }
   h2 span { font-weight: 400; color: #4a535d; font-size: 10.2pt; }
   kbd { display: inline-block; min-width: 17pt; padding: 1.4pt 4pt; border: .9pt solid #14181d; border-radius: 3.2pt; font: 600 10.4pt/1.25 "Inter", Arial, sans-serif; text-align: center; background: #fff; }
   table { width: 100%; border-collapse: collapse; }
-  td { padding: 1.7pt 0; border-bottom: .5pt solid #cfd5db; vertical-align: top; }
+  td { padding: 1.25pt 0; border-bottom: .5pt solid #cfd5db; vertical-align: top; }
   td.k { width: 47pt; white-space: nowrap; }
   td b { font-weight: 600; }
   .two { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20pt; }
@@ -28,12 +28,13 @@
 </style>
 </head>
 <body>
-<header><h1>Teclas do NeuroLaudo</h1><p>sobre a imagem; em qualquer janela do IsiX, ⌃⌥ e a letra</p></header>
+<header><h1>Teclas do NeuroLaudo</h1><p>na imagem e no MPR; em qualquer janela do IsiX, ⌃⌥ e a letra</p></header>
 
 <h2>Em todo exame</h2>
 <table>
   <tr><td class="k"><kbd>N</kbd> <kbd>T</kbd></td><td><b>Técnica e exame anterior.</b> Copia as duas linhas do cabeçalho do laudo.</td></tr>
   <tr><td class="k"><kbd>U</kbd></td><td><b>Comparar.</b> Exame anterior ao lado, no mesmo corte, rolando junto; se ele só está no PACS, U o traz. ⌘→ troca a sequência nos dois. U de novo volta.</td></tr>
+  <tr><td class="k"><kbd>Y</kbd></td><td><b>MPR no ponto apontado.</b> Do FLAIR, abre o do T1 3D; na comparação, o dos dois exames.</td></tr>
   <tr><td class="k"><kbd>G</kbd></td><td><b>Medir.</b> Desenhe (L comprimento, P ponto, A ângulo, E oval) e aperte G: o resultado fica copiado.</td></tr>
   <tr><td class="k"><kbd>K</kbd></td><td><b>Séries que faltam.</b> Na coluna em partes, abre a seguinte.</td></tr>
   <tr><td class="k"><kbd>F</kbd></td><td><b>Copiar as frases.</b> Todas as do exame, na ordem do laudo.</td></tr>
@@ -97,6 +98,6 @@
 <p style="margin:7pt 0 0">Com o exame anterior ao lado, meça nos dois e aperte G: a frase sai com o valor de hoje e o de antes.</p>
 <p style="margin:4pt 0 0"><b>Do próprio IsiX.</b> Option e a roda, sobre uma série fina: corte grosso em MIP; ao contrário, volta. A roda passa os cortes mesmo com o cursor no Laudite. Na lista, depois de N X: <b>Enter</b> ou <b>⌃⌥P</b> abre o próximo por laudar. <b>Visualizador 2D &gt; Área da tela</b>: imagens de um lado, Laudite do outro.</p>
 
-<footer>⌃⌥ (Control e Option) e a letra valem também no MPR e na lista de exames e, com a opção do painel ligada, com o cursor no Laudite. Volumetria e lesões no FLAIR: uso em pesquisa, não validado para diagnóstico.</footer>
+<footer>⌃⌥ (Control e Option) e a letra valem também na lista de exames e, com a opção do painel ligada, com o cursor no Laudite. Volumetria e lesões no FLAIR: uso em pesquisa, não validado para diagnóstico.</footer>
 </body>
 </html>

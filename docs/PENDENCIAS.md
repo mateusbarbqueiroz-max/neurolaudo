@@ -124,8 +124,17 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
 - **Exame reaberto e U sem a mesma sequência** (02/01/2027): um exame aberto de novo logo depois de concluído começava por outra série, e as
   teclas valiam para ela. E **U** em uma série que o anterior não tem só dizia que não havia equivalente: agora entra a mais parecida do
   mesmo plano, e o aviso diz o que faltou. Conferido no IsiX.
-- **U no MPR** (02/01/2027): a comparação parte do ponto em que a cruz está, e não do corte em que a série ficou; **U** de novo devolve o
-  MPR, que antes ficava escondido atrás das séries. Conferido no IsiX, com o laudo na frente e sem ele.
+- **MPR dos dois exames lado a lado** (02/01/2027): no crânio, com cortes finos nos dois, **U** no MPR abre o do anterior no mesmo ponto, na
+  mesma inclinação e no mesmo tamanho, e o que se faz em um o outro acompanha. O encaixe das duas cabeças foi medido em 99 pares de RM e 4 de
+  TC de crânio de pacientes reais do acervo público: nenhum errado passou; na dúvida, entram as séries, e o aviso diz. Nos outros casos, **U**
+  compara as séries no ponto da cruz. **U** de novo devolve o MPR. Conferido no IsiX com exames sintéticos, com um e com dois monitores.
+- **Tecla Y** (02/01/2027): MPR com a cruz no ponto em que está o ponteiro. De uma série de cortes grossos, abre o do T1 3D do exame. **Y** de novo
+  volta às séries, no ponto da cruz; com a comparação na tela, abre os MPR dos dois exames. As letras do NeuroLaudo passaram a valer também
+  dentro do MPR, sem **⌃⌥**, e ele fica ao lado do painel fixo. Conferido no IsiX, com o laudo na frente e sem ele, com as imagens em um e nos
+  dois monitores. Falta ver com exames do hospital e no Mac do usuário.
+- **MPR que sobrava na tela** (02/01/2027): com o MPR aberto, se a janela da série passava a mostrar outra (miniatura, **⌘→**, **K**), o IsiX
+  deixava o MPR sem dono: ele não fechava mais, nem com o exame concluído, e o paciente seguinte abria com o MPR do anterior ainda na tela.
+  Agora o NeuroLaudo o fecha quando as outras séries o cobrem e sempre que o exame sai da tela. Conferido no IsiX.
 - **Volumetria a partir de 60 anos** (02/01/2027): medida em 101 voluntários públicos de 21 a 79 anos, a repetição do hipocampo, do córtex,
   da substância branca e do encéfalo piora com a idade. O limite da página de comparação ficou 1,3 vez maior nessa faixa
   (`docs/VOLUMETRIA.md`). Em 1,5 T só havia 10 pessoas, e nada mudou.
@@ -137,7 +146,7 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
     localizador está longe dela;
   - volumetria: criança e adolescente sem percentis, aviso acima de 86 anos, um resultado antigo estragado não impede a comparação dos
     outros, e a falta de espaço em disco é dita;
-  - o que está nos seis itens acima.
+  - o que está nos itens de 01/01/2027 acima.
   Falta o uso com exames do hospital.
 - **Conferência com exames reais de acervo público** (31/12/2026; Imaging Data Commons, anonimizados; nenhum entrou no repositório).
   Até aqui tudo tinha sido testado com exames sintéticos. Os números e os limites estão em `docs/ANALISE-PLANTAO.md`. O que mudou:

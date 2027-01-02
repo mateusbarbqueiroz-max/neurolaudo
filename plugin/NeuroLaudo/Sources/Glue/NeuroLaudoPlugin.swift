@@ -28,6 +28,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         static let clinicToggle = "texto-laudo-clinica"
         static let protocolAuto = Palette.nextSeries
         static let comparePrior = Palette.comparePrior
+        static let planes = Palette.planes
         static let finish = Palette.finish
         static let closeOthers = Palette.closeOthers
         static let saveArrangement = Palette.saveArrangement
@@ -94,9 +95,30 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     var pairShown: ShownPair? {
         didSet {
             guard (pairShown == nil) != (oldValue == nil) else { return }
+            if pairShown == nil {
+                planes = nil
+                askedFrom = nil
+                triedPlanes = []
+            }
             if pairShown == nil { desk?.captureSeriesKeys(nil) } else { desk?.captureSeriesKeys { [weak self] step in self?.stepPair(step) } }
         }
     }
+    /// Os MPR dos dois exames do par, lado a lado e andando juntos.
+    var planes: PairedPlanes? {
+        didSet { if planes == nil, oldValue != nil { desk?.unpairPlanes() } }
+    }
+    /// O MPR que estava na frente quando se pediu a comparação: o do outro exame entra ao lado dele.
+    var askedFrom: IsiXMPRWindow?
+    /// Os MPR que já receberam, ou não puderam receber, o do outro exame: neles, U desfaz a comparação.
+    var triedPlanes: Set<UUID> = []
+    /// Abre o MPR no ponto apontado.
+    var planesTask: Task<Void, Never>?
+    /// A série em que se apontou, por MPR aberto: é nela que se volta a ler.
+    var planesOrigins: [UUID: SeriesPlace] = [:]
+    /// O último ponto em que se apertou Y.
+    var planesSpot: (place: SeriesPlace, point: Vec3)?
+    /// O encaixe dos dois volumes; trocado pelos testes, em que ele demora.
+    var matchVolumes: @Sendable (CoarseVolume, CoarseVolume) -> RigidFit? = { RigidMatch.fit(from: $0, to: $1) }
     /// Os exames que U pôs lado a lado, enquanto os dois estiverem na tela e ninguém desfizer: mesmo sem o par, a janela do
     /// antigo que sobrou responde pelo atual, que é o do laudo.
     var roles: (prior: String, current: String)?
@@ -195,7 +217,6 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         let marker = LevelMarker(context: context) { [weak self] in self?.presenter?.draw($0, on: $1, pointSize: $2) }
         marker.firstDisc = { [weak self] in self?.firstDisc(of: $0) ?? .l5s1 }
         marker.finished = { [weak self] in self?.presenter?.show($0, in: nil) }
-        marker.captureKeys = { [weak self] in self?.captureLevelKeys($0) }
         levels = marker
 
         keeper = PlaceKeeper(viewer: { try? context.viewer(withID: $0) }, place: { [weak self] in self?.place(of: $0) }, frame: { uid in
@@ -205,10 +226,14 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         try registerCommands(context)
         // As teclas sobre a imagem. O que não é do complemento segue para o IsiX.
         observations.append(try context.interceptInput([.keyDown]) { [weak self] event in self?.handleKey(event) ?? false })
+        desk?.captureReconstructionKeys { [weak self] in self?.handleReconstructionKey($0) ?? false }
         observations.append(try context.observe([.imagesAdded, .viewerOpened, .viewerWillClose, .sliceChanged]) { [weak self] event in
             self?.handle(event)
         })
-        observations.append(try context.observeMPR { [weak self] in self?.levels?.reconstructionChanged($0) })
+        observations.append(try context.observeMPR { [weak self] event in
+            self?.levels?.reconstructionChanged(event)
+            self?.planesChanged(event)
+        })
         makeRoomForPanel()
         listenEverywhere()
         // Prova de que o IsiX carregou e ativou o complemento; ver PluginLog.
@@ -220,6 +245,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         TiltedSlices.restore()
         desk?.watchTransfers(nil)
         desk?.captureGlobalKeys(nil)
+        desk?.captureReconstructionKeys(nil)
         _ = desk?.makeRoom(beside: nil)
         observations.forEach { $0.invalidate() }
         observations = []
@@ -261,8 +287,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         }
     }
 
-    /// Comandos que mudam a tela e podem demorar: K, U, X, P e Z.
-    private static let screenCommands: Set<String> = [Command.protocolAuto, Command.comparePrior, Command.finish, Command.next, Command.reopen]
+    /// Comandos que mudam a tela e podem demorar: K, U, Y, X, P e Z.
+    private static let screenCommands: Set<String> = [Command.protocolAuto, Command.comparePrior, Command.planes, Command.finish, Command.next, Command.reopen]
     /// Entre ver o que o comando fez e apertar de novo passa mais do que isto.
     static let unseenSeconds: TimeInterval = 0.4
 
@@ -285,7 +311,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         if id == Command.finish, finishedAt.map({ now().timeIntervalSince($0) <= 5 }) ?? false, (try? context.frontmostViewer()) == nil { return }
         noticeStudy = nil
         presenter?.showKeys(for: nil, in: window)
-        let front = given ?? (try? context.frontmostViewer())
+        let front = reconstructedViewer ?? given ?? (try? context.frontmostViewer())
         let viewer = Palette.aboutExam.contains(id) ? examViewer(front) : front
         noteFront(front, isCertain: true)
         if let study = ReportCommands.study(of: viewer) { autoOpen?.startedReading(study) }
@@ -297,6 +323,12 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             presenter?.show(.problem(entry.title, Self.describe(error)), in: window)
         }
         refreshPanel()
+    }
+
+    /// Com um MPR na frente, é do exame dele que se fala, e não do da série que está atrás.
+    private var reconstructedViewer: IsiXViewer? {
+        guard let source = desk?.sourceInFront else { return nil }
+        return ((try? context?.openViewers()) ?? []).first { place(of: $0) == source }
     }
 
     private func registerCommands(_ context: IsiXPluginContext) throws {
@@ -344,6 +376,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         // Exames.
         try add(Command.protocolAuto, "Protocolo de neuro (RM ou TC)", .database, needsViewer: false, to: context) { try $0.nextSeries($1, $2) }
         try add(Command.comparePrior, "Comparar com exame anterior", .database, needsViewer: false, to: context) { try $0.compare($1, $2) }
+        try add(Command.planes, "MPR no ponto apontado", .database, to: context) { try $0.showPlanes($1, $2) }
         try add(Command.finish, "Concluir o exame", .database, to: context) { try $0.finish($1, $2) }
         try add(Command.closeOthers, "Fechar janelas de outros pacientes", .database, to: context) { try $0.closeOthers($1, $2) }
         try add(Command.next, "Próximo exame da lista", .database, needsViewer: false, to: context) { plugin, viewer, _ in
@@ -415,6 +448,18 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
         Task { @MainActor in action() }
     }
 
+    /// O kit só entrega as teclas apertadas sobre as séries; as do MPR chegam por aqui, e as letras são as mesmas. Os números, não: no MPR, são as
+    /// janelas do IsiX.
+    private func handleReconstructionKey(_ press: KeyPress) -> Bool {
+        // Segurada, a tecla que trouxe o MPR (ou que levou de volta às séries) se repete na outra janela.
+        if isRepeatedKey(), let last = lastKey, last.code == press.keyCode { return last.isTaken }
+        let isNumber = press.keyCode.map { KeyRouter.digits[$0] != nil } ?? false
+        let isTaken = !router.isArmed(at: now()) && levels?.handleKey(press) == true
+            || !isNumber && (reconstructedViewer ?? (try? context?.frontmostViewer())).map { route(press, in: $0, isCT: false, nil) } ?? false
+        lastKey = (0, press.keyCode, isTaken)
+        return isTaken
+    }
+
     private func routeKey(_ event: IsiXViewerInput) -> Bool {
         guard let context, let viewer = try? context.viewer(withID: event.viewerID) else { return false }
         let flags = event.modifierFlags
@@ -422,9 +467,11 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
                              option: flags.contains(.option), command: flags.contains(.command), shift: flags.contains(.shift))
         // Depois de N, a letra é de um comando.
         if !router.isArmed(at: now()), levels?.handleKey(press, in: viewer) == true { return true }
+        return route(press, in: viewer, isCT: (try? viewer.series().modality)?.uppercased() == "CT", desk?.window(number: event.windowNumber))
+    }
+
+    private func route(_ press: KeyPress, in viewer: IsiXViewer, isCT: Bool, _ window: NSWindow?) -> Bool {
         router.takenByIsiX = desk?.keysTakenByIsiX() ?? []
-        let isCT = (try? viewer.series().modality)?.uppercased() == "CT"
-        let window = desk?.window(number: event.windowNumber)
         switch router.route(press, isCT: isCT, now: now()) {
         case .pass:
             return false

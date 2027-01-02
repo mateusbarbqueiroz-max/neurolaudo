@@ -206,7 +206,9 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
 2. **N T** copia a linha da técnica e a do exame anterior. Cole no Laudite.
 3. **U** põe o exame anterior ao lado, na mesma sequência e no mesmo corte, com as duas rolando juntas.
    **⌘→** e **⌘←** passam os dois para a sequência seguinte ou a anterior. **U** de novo volta.
-   No MPR, **⌃⌥U** compara a série de onde ele veio, no ponto em que a cruz está: leve-a até a lesão antes. **U** de novo volta ao MPR.
+   No MPR, **U** compara no ponto em que a cruz está. No crânio, com cortes finos nos dois exames, entra ao lado o MPR do anterior, no mesmo
+   ponto e na mesma inclinação ([abaixo](#o-mpr-dos-dois-exames-lado-a-lado)); nos outros casos, a série de onde o MPR veio. **U** de novo
+   volta ao MPR.
    Se o anterior não tem essa sequência, entra a mais parecida do mesmo plano (o T1 sem contraste ao lado do T1 com contraste, o T2
    ao lado do FLAIR) ou, sem ela, a primeira que os dois exames têm. O aviso diz o que faltou e o que entrou no lugar.
    Na coluna, o nível vem do sagital: o NeuroLaudo compara as vértebras dos dois exames e acha a diferença de altura entre eles,
@@ -223,10 +225,14 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
    O botão do PACS no exame antigo também serve: o IsiX fecha as janelas para abri-lo, e o NeuroLaudo põe
    de volta o exame que você lia, com o antigo ao lado. **U** devolve o exame inteiro, cada série no corte
    em que estava. Para ver só o antigo, clique no botão mais uma vez.
-4. **Meça**: tecla **L** (ferramenta de comprimento do IsiX), desenhe e aperte **G**. O número já fica
+4. **Y** abre o MPR com a cruz no ponto em que está o ponteiro. Viu algo no FLAIR? Deixe o ponteiro em cima e aperte **Y**: como cortes de
+   5 mm não dão MPR, abre o do T1 3D do mesmo exame (o com contraste, se houver), no mesmo ponto. **Y** de novo volta às séries, todas no
+   corte em que a cruz ficou. O MPR continua pronto atrás delas: o **Y** seguinte, em outro ponto, é imediato.
+   As letras são as mesmas dentro do MPR: **G** mede, **U** compara, **N** mostra as outras.
+5. **Meça**: tecla **L** (ferramenta de comprimento do IsiX), desenhe e aperte **G**. O número já fica
    copiado, e a frase entra no texto do exame.
-5. **F** copia todas as frases do exame, na ordem do laudo.
-6. **N X** conclui: se alguma série que mostra algo diferente não foi aberta, avisa uma vez; copia as frases
+6. **F** copia todas as frases do exame, na ordem do laudo.
+7. **N X** conclui: se alguma série que mostra algo diferente não foi aberta, avisa uma vez; copia as frases
    que ainda não foram copiadas, fecha as janelas do paciente e volta ao programa do laudo. Na lista de
    exames do IsiX, a coluna **Estado** passa a dizer "ditado": o que foi aberto e não concluído fica à vista.
    Se o paciente tem outro exame do dia na tela (encéfalo e cervical, por exemplo), só o que você lia é fechado:
@@ -236,10 +242,10 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
    Outro **N X** logo em seguida, com mais um exame na tela, pergunta antes: o segundo toque pode ter sido engano, e o exame
    ficaria como "ditado" sem laudo. Se o aparelho mandar mais imagens de um exame que você já concluiu, ele não volta sozinho
    para a tela, mas um aviso diz de quem é.
-7. **N Z** traz de volta o exame que estava aberto antes, do mesmo jeito: serve para o que foi concluído cedo
+8. **N Z** traz de volta o exame que estava aberto antes, do mesmo jeito: serve para o que foi concluído cedo
    demais e para o que um link do PACS tirou da tela. Repita para alternar entre os dois. Sem exame na tela,
    use **⌃⌥Z** na lista de exames do IsiX.
-8. **N P** passa ao próximo por laudar da lista do IsiX sem concluir o que está na tela: serve para o exame que vai
+9. **N P** passa ao próximo por laudar da lista do IsiX sem concluir o que está na tela: serve para o exame que vai
    esperar (falta uma sequência, falta o pedido). **N Z** volta a ele. O aviso diz o nome do paciente que abriu, só na
    tela: confira se é o mesmo do laudo antes de ditar. Exame que ainda não tem imagens neste Mac é pulado até elas chegarem.
 
@@ -247,6 +253,25 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
 sobre o Laudite e some quando não há exame na tela. Encostado em um lado da tela, ele não cobre as imagens:
 elas ficam ao lado dele. Arraste-o para o lado (ou o monitor) que preferir. Ele, as escalas e o ASPECTS abrem onde você os deixou;
 se você muda de monitores (em casa e no hospital, por exemplo), há um lugar guardado para cada conjunto.
+
+### O MPR dos dois exames lado a lado
+
+No crânio (encéfalo, sela, órbitas, ouvidos), com cortes finos nos dois exames (um T1 ou um FLAIR 3D, uma TC de 1 mm): leve a cruz do MPR até
+a lesão e aperte **U**. O MPR do exame anterior abre ao lado, no mesmo ponto, na mesma inclinação e no mesmo tamanho, mesmo que a cabeça
+estivesse em outra posição naquele dia. Com a comparação das séries já na tela, **Y** sobre a lesão abre os dois de uma vez.
+
+- **O que você faz em um, o outro acompanha:** levar a cruz, girar as linhas, a roda do mouse, o zoom, os dois cliques que enchem a janela
+  com um plano, o MIP ou a média e a espessura do corte. Brilho e contraste são de cada um.
+- **Meça nos dois** e aperte **G**: a frase sai com a comparação.
+- **Y** volta às duas séries, no ponto da cruz, e de novo aos dois MPR. **U** fecha o anterior, e o seu MPR volta ao tamanho de antes.
+- **Outra sequência:** volte às séries (**Y**) e aperte **⌘→**. Os MPR da sequência que saiu fecham; **Y** abre os da que estiver na tela.
+- **Se não dá**, porque o anterior não tem cortes finos ou porque o NeuroLaudo não consegue alinhar os dois com segurança, o aviso diz, e
+  entram as séries, no ponto da cruz. No pescoço e na coluna são sempre as séries: ali cada parte se move por si.
+- O alinhamento é o do crânio inteiro. O que mudou de lugar dentro dele (efeito de massa, ventrículos, cirurgia) aparece deslocado.
+
+**Um clique a menos ao medir no outro MPR.** De fábrica, o primeiro clique em uma janela do IsiX que não é a ativa só a ativa, e a linha só
+começa no segundo. Para medir direto, abra **Ajustes… > Visualizadores** e desmarque, em **Mouse e interação**, **O primeiro clique num
+visualizador inativo apenas o ativa**. Vale também para as séries.
 
 ### Do seu jeito
 
@@ -259,8 +284,8 @@ se você muda de monitores (em casa e no hospital, por exemplo), há um lugar gu
   paciente anterior ao abrir outro (vem desligada); trazer sozinho o exame anterior do PACS (vem desligada:
   poupa a espera do U, mas cada exame aberto puxa mais um pela rede); teclas ⌃⌥ também com o Laudite na frente (abaixo).
 - **Sem tirar o cursor do laudo.** Ligue no painel **Teclas ⌃⌥ também com o Laudite na frente**. Daí em diante, com o IsiX
-  aberto, ⌃⌥ e a letra valem enquanto você dita: **⌃⌥U** põe o anterior ao lado, **⌃⌥T** copia a técnica, **⌃⌥X** conclui, **⌃⌥P**
-  abre o próximo da lista: dá para laudar um exame atrás do outro sem pegar o mouse.
+  aberto, ⌃⌥ e a letra valem enquanto você dita: **⌃⌥U** põe o anterior ao lado, **⌃⌥Y** abre o MPR no ponto em que está o ponteiro,
+  **⌃⌥T** copia a técnica, **⌃⌥X** conclui, **⌃⌥P** abre o próximo da lista: dá para laudar um exame atrás do outro sem clicar em nada.
   Escalas (**⌃⌥E**) e ASPECTS (**⌃⌥A**) recebem as notas pelo teclado, Enter copia, e o cursor volta ao laudo. Vem desligada:
   se alguma dessas teclas já fizer algo no Laudite ou em outro programa, desligue.
 
@@ -291,6 +316,7 @@ imagens.
   também fecha as imagens; em um monitor estreito, ele fica no **»** da direita). Ela sai da frente quando você abre um exame ou volta ao
   laudo. Com o laudo em tela cheia e imagens abertas, o Dock só traz as imagens: use o botão;
 - os avisos, as escalas e o painel de teclas aparecem no monitor das imagens;
+- o MPR (**Y**) cobre as séries no monitor delas, e o laudo continua à vista no outro;
 - se o monitor das imagens fica em pé, **U** põe os dois exames um em cima do outro, com o atual em cima: lado a lado, cada um seria uma
   tira.
 
@@ -298,6 +324,8 @@ imagens.
 
 - o exame abre repartido entre eles, e a primeira série fica ativa no da esquerda;
 - um clique em uma imagem só muda o monitor em que você clicou: o laudo que está por cima das imagens do outro continua ali;
+- o MPR (**Y**) cobre as séries de um dos monitores; as do outro continuam à vista. **Y** em outro ponto delas leva a cruz até lá; no mesmo
+  ponto, volta às séries;
 - **U** põe os dois exames lado a lado no monitor em que você estava lendo, e o outro continua com as séries dele. Se o laudo está por
   cima das imagens de um dos monitores, os dois exames vão para o outro. Com dois
   monitores em pé, cada exame ocupa um: o atual à esquerda, o anterior à direita. Se você lia na tela menor (a do MacBook, por
@@ -404,7 +432,7 @@ está reduzido (abaixo de 90°; Ishii et al., 2008). Num T1 3D, faça esse coron
 1. No sagital do MPR, gire o eixo até o coronal ficar perpendicular à linha CA-CP e arraste-o até a comissura posterior.
 2. Dê **dois cliques no coronal**: ele ocupa a janela toda e as linhas dos eixos somem. É preciso, porque um clique em
    cima de um eixo gira o eixo em vez de marcar o ponto, e o vértice cai justo ali. (A barra de espaço também as esconde.)
-3. Tecla **A**, três cliques e **⌃⌥G**.
+3. Tecla **A**, três cliques e **G**.
 
 Se o coronal estiver inclinado mais de 20° em relação ao da mesa, aparece um aviso: pode ser o coronal do hipocampo.
 
@@ -446,7 +474,7 @@ axial do exame traz no alto o nível em que está: "L4-L5" no disco, "L4" no cor
 - **Coluna em duas séries sagitais** (cervical e torácica, por exemplo): marque cada parte na janela dela. **C**, **T**, **L**,
   **↑** e **↓** valem para a janela da frente, e os nomes da outra não mudam. Se a distância entre as duas partes não fecha com a
   contagem, a imagem diz que elas não combinam e os nomes saem com "?": acerte a que estiver errada.
-- No MPR, a tecla é **⌃⌥R**: marque no sagital dele, e o axial, mesmo inclinado no disco, mostra o nível.
+- Vale também no MPR: marque no sagital dele, e o axial, mesmo inclinado no disco, mostra o nível.
 - Quem reconhece e conta os discos é você; o NeuroLaudo só dá os nomes. Eles ficam na tela, não no exame, e somem quando o
   IsiX fecha. Se o paciente foi reposicionado no meio do exame, o nível não aparece nas séries da outra posição, e um aviso
   diz isso.

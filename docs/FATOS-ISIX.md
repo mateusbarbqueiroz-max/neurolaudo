@@ -589,12 +589,38 @@ Lido no código e visto no servidor Mac, com o mouse:
 - A lista de marcas de um corte vem da última desenhada para a primeira, e um clique muda a ordem.
 - O primeiro clique em outra janela só a traz para a frente.
 
+## MPR 3D (02/01/2027, IsiX 6.2.2 em português)
+
+Lido no código e visto no servidor Mac:
+
+- **Abrir:** `mprViewer:` da janela da série. Se o MPR dela já está aberto, só o traz para a frente; senão, abre outro na parte útil inteira
+  do monitor da série (`visibleFrame`), e não na área das imagens. Com cortes irregulares o IsiX faz perguntas: o complemento só abre
+  séries com corte até 2,5 mm, sem falha e com 3 cm ou mais (`SlicePlanes.volume`).
+- **Pelo kit:** `snapshot()` diz os três planos e a cruz; `moveCross(to:)` a leva a um ponto do paciente; `align` gira os planos, menos com o
+  mouse apertado naquela janela. Os eventos são `.opened`, `.planesChanged` e `.willClose`. Mover e girar pede a permissão
+  `viewer.mpr.drive`. Zoom, rotação da imagem, o plano que enche a janela e o corte grosso não estão no kit: o complemento usa o gesto do
+  trackpad, o duplo clique e as chaves `clippingRangeMode` e `clippingRangeThicknessInMm` da janela (`AppKitDesk.changePlanes`).
+- **O MPR que perde a série:** se a janela de que ele saiu passa a mostrar outra (miniatura, ⌘→, tecla K), o IsiX solta o MPR (`detachSource`,
+  `PreviousSeriesHold`): ele continua aberto e funcionando, mas sem dono. `viewer2D` fica vazio, o `snapshot()` do kit dá erro
+  (`viewerClosed`), **Fechar este exame** não o fecha, e a mesma série reaberta ganha outro MPR. Ele ficava na tela depois do exame
+  concluído. O complemento fecha os que as séries cobrem e, quando o exame sai da tela, todos os dele (`closeLostPlanes`); o exame vem das
+  imagens do próprio MPR (`pixList`, `studyObj`). Com o MPR ortogonal 2D, o curvo ou o 3D abertos, o IsiX não troca a série da janela.
+- **Com o mouse:** arrastar uma linha longe do centro gira os outros dois planos, e não o plano em que ela está. Dois cliques em um plano o
+  fazem encher a janela, e mais dois trazem os três de volta. A barra de espaço esconde as linhas.
+- **Teclas:** o kit não entrega as do MPR; o complemento as ouve pelo AppKit. De fábrica, **Y** é a ferramenta da cruz do **MPR ortogonal
+  2D** (`OrthoMPRCross`, valor 40 em `HOTKEYS`), que não faz nada sobre uma série nem no MPR 3D. No ortogonal, continua sendo dele.
+- **O ponto embaixo do ponteiro:** o kit só o diz em um clique. Em uma tecla, o complemento pergunta à vista da imagem
+  (`ConvertFromNSView2GL:`, menos meio pixel; o corte é `curImage`, que em uma janela dividida é o de cada quadro).
+- **O primeiro clique** em uma janela que não é a ativa só a ativa (`FirstClickOnlyActivatesViewer`, ligado de fábrica). Desligado em
+  **Ajustes… > Visualizadores > Mouse e interação**, ele já desenha com uma ferramenta de medida, também no MPR; para arrastar as linhas dos
+  eixos, continua precisando do clique que ativa.
+
 ## Áreas, pontos e rótulos (30/12/2026, IsiX 6.2.2 em português)
 
 Lido no código e visto no servidor Mac, com o mouse:
 
 - **Teclas das ferramentas, de fábrica:** L comprimento, A ângulo, E oval, P ponto, C polígono fechado, O polígono aberto, D lápis,
-  T texto, Q seta, S seletor, R repulsor, B pincel; W janela, M mover, Z zoom, I girar; Y a cruz do MPR; V e H espelham; 0 a 9 e ~ são
+  T texto, Q seta, S seletor, R repulsor, B pincel; W janela, M mover, Z zoom, I girar; Y a cruz do MPR ortogonal 2D; V e H espelham; 0 a 9 e ~ são
   as janelas.
 - **A oval cresce do centro para fora:** o clique é o centro, e o arraste leva o canto.
 - **A ordem das marcas muda.** `rois()` traz na frente a última desenhada **ou a última em que se clicou**; as criadas pelo kit

@@ -1275,9 +1275,116 @@ public struct IsiXMPRSnapshot: Sendable {
 
     public init(stubSnapshot: IsiXMPRSnapshot) { self.stubSnapshot = stubSnapshot }
 
-    public func snapshot() throws -> IsiXMPRSnapshot { stubSnapshot }
+    /// A janela de que ele saiu passou a mostrar outra série: o IsiX o deixa aberto, mas não diz mais nada dele.
+    public var stubIsLost = false
+
+    public func snapshot() throws -> IsiXMPRSnapshot {
+        if stubIsLost { throw IsiXPluginError.viewerClosed }
+        return stubSnapshot
+    }
 
     public func setNeedsDisplay(on plane: Int) {}
+
+    weak var stubContext: IsiXPluginContext?
+    /// Só do stub: quantas vezes o complemento mexeu nesta janela.
+    public private(set) var stubDrives = 0
+    /// Só do stub: quantos graus a mais o IsiX gira do que se pediu. As câmeras dele têm menos casas que a conta.
+    public var stubSlack = 0.0
+
+    public func moveCross(to point: IsiXVector3) throws {
+        stubDrives += 1
+        stubShift(to: point)
+    }
+
+    /// Como no IsiX: a cruz vai para `a`, as linhas do plano apontam para `b`, e os três planos giram juntos até este conter `c`.
+    public func align(_ plane: Int, through a: IsiXVector3, _ b: IsiXVector3, _ c: IsiXVector3) throws {
+        guard let target = stubSnapshot.planes.first(where: { $0.index == plane }), stubSnapshot.cross != nil,
+              let from = Self.basis(target.geometry.rowDirection, target.geometry.columnDirection), let to = Self.basis(Self.minus(b, a), Self.minus(c, a))
+        else { throw IsiXPluginError.invalidValue("Invalid MPR alignment.") }
+        stubDrives += 1
+        stubTurn(stubSlack) { v in
+            let parts = from.map { Self.dot($0, v) }
+            return Self.plus(Self.plus(Self.times(to[0], parts[0]), Self.times(to[1], parts[1])), Self.times(to[2], parts[2]))
+        }
+        stubShift(to: a)
+    }
+
+    /// Só do stub: o usuário leva a cruz a um ponto.
+    public func stubShift(to point: IsiXVector3) {
+        guard let cross = stubSnapshot.cross else { return }
+        let way = Self.minus(point, cross)
+        stubReplace(cross: point) { geometry in geometry.imagePosition = Self.plus(geometry.imagePosition, way) }
+    }
+
+    /// Só do stub: o usuário gira os planos em torno do eixo z, em graus.
+    public func stubRotate(_ degrees: Double) { stubTurn(degrees) { $0 } }
+
+    /// Só do stub: o usuário gira as linhas desenhadas em um plano. Como no IsiX, a imagem dele fica parada, e os outros dois se inclinam.
+    public func stubTurnLines(in plane: Int, _ degrees: Double) {
+        guard let cross = stubSnapshot.cross, let still = stubSnapshot.planes.first(where: { $0.index == plane })?.geometry,
+              let axis = Self.basis(still.rowDirection, still.columnDirection)?[2] else { return }
+        let c = cos(degrees * .pi / 180), s = sin(degrees * .pi / 180)
+        func turn(_ v: IsiXVector3) -> IsiXVector3 {
+            let along = Self.times(axis, Self.dot(axis, v) * (1 - c)), side = Self.times(Self.cross(axis, v), s)
+            return Self.plus(Self.plus(Self.times(v, c), side), along)
+        }
+        stubReplace(cross: cross, except: plane) { geometry in
+            geometry.imagePosition = Self.plus(cross, turn(Self.minus(geometry.imagePosition, cross)))
+            geometry.rowDirection = turn(geometry.rowDirection)
+            geometry.columnDirection = turn(geometry.columnDirection)
+        }
+    }
+
+    /// Só do stub: gira a imagem de um plano, sem mudar o corte, e a amplia.
+    public func stubLook(_ plane: Int, degrees: Double = 0, zoom: Double = 1) {
+        guard let cross = stubSnapshot.cross else { return }
+        let c = cos(degrees * .pi / 180), s = sin(degrees * .pi / 180)
+        stubReplace(cross: cross, only: plane) { geometry in
+            let row = geometry.rowDirection, column = geometry.columnDirection
+            geometry.rowDirection = Self.plus(Self.times(row, c), Self.times(column, s))
+            geometry.columnDirection = Self.minus(Self.times(column, c), Self.times(row, s))
+            geometry.columnSpacing /= zoom
+            geometry.rowSpacing /= zoom
+        }
+    }
+
+    private func stubTurn(_ degrees: Double, _ rotate: (IsiXVector3) -> IsiXVector3) {
+        guard let cross = stubSnapshot.cross else { return }
+        let angle = degrees * .pi / 180
+        func turn(_ v: IsiXVector3) -> IsiXVector3 {
+            let w = rotate(v)
+            return IsiXVector3(x: w.x * cos(angle) - w.y * sin(angle), y: w.x * sin(angle) + w.y * cos(angle), z: w.z)
+        }
+        stubReplace(cross: cross) { geometry in
+            geometry.imagePosition = Self.plus(cross, turn(Self.minus(geometry.imagePosition, cross)))
+            geometry.rowDirection = turn(geometry.rowDirection)
+            geometry.columnDirection = turn(geometry.columnDirection)
+        }
+    }
+
+    private func stubReplace(cross: IsiXVector3, except still: Int? = nil, only one: Int? = nil, _ change: (inout IsiXImageGeometry) -> Void) {
+        let planes = stubSnapshot.planes.map { plane -> IsiXMPRPlane in
+            var geometry = plane.geometry
+            if plane.index != still, one == nil || plane.index == one { change(&geometry) }
+            return IsiXMPRPlane(stubIndex: plane.index, geometry: geometry, isInteractive: plane.isInteractive, measurements: plane.measurements)
+        }
+        stubSnapshot = IsiXMPRSnapshot(stubSource: stubSnapshot.source, planes: planes, cross: cross)
+        stubContext?.stubMoved.insert(id)
+    }
+
+    private static func plus(_ a: IsiXVector3, _ b: IsiXVector3) -> IsiXVector3 { IsiXVector3(x: a.x + b.x, y: a.y + b.y, z: a.z + b.z) }
+    private static func minus(_ a: IsiXVector3, _ b: IsiXVector3) -> IsiXVector3 { IsiXVector3(x: a.x - b.x, y: a.y - b.y, z: a.z - b.z) }
+    private static func times(_ a: IsiXVector3, _ s: Double) -> IsiXVector3 { IsiXVector3(x: a.x * s, y: a.y * s, z: a.z * s) }
+    private static func dot(_ a: IsiXVector3, _ b: IsiXVector3) -> Double { a.x * b.x + a.y * b.y + a.z * b.z }
+    private static func cross(_ a: IsiXVector3, _ b: IsiXVector3) -> IsiXVector3 {
+        IsiXVector3(x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x)
+    }
+    private static func basis(_ x: IsiXVector3, _ y: IsiXVector3) -> [IsiXVector3]? {
+        let z = cross(x, y), a = dot(x, x).squareRoot(), b = dot(z, z).squareRoot()
+        guard a > 1e-8, b > 1e-8 else { return nil }
+        let u = times(x, 1 / a), n = times(z, 1 / b)
+        return [u, cross(n, u), n]
+    }
 
     private var stubOverlays: [(plane: Int, observation: IsiXObservation, draw: @MainActor @Sendable (IsiXMPRPlane, CGContext) -> Void)] = []
 
@@ -1347,7 +1454,27 @@ public enum IsiXMPREvent: Sendable {
     public func openViewers() throws -> [IsiXViewer] { stubViewers }
 
     /// Janelas de MPR abertas (só do stub).
-    public var stubMPRWindows: [IsiXMPRWindow] = []
+    public var stubMPRWindows: [IsiXMPRWindow] = [] { didSet { stubMPRWindows.forEach { $0.stubContext = self } } }
+
+    /// Os MPR que se mexeram e cujo aviso ainda não foi dado: o IsiX junta os avisos e os dá depois.
+    public internal(set) var stubMoved: Set<UUID> = []
+
+    /// Só do stub: dá os avisos que faltam, até nenhum MPR se mexer mais. Falso se eles não param de mexer um no outro.
+    public func stubDeliverMPR() -> Bool {
+        for _ in 0..<20 {
+            guard !stubMoved.isEmpty else { return true }
+            let moved = stubMoved
+            stubMoved = []
+            for id in moved { stubMPRObservers.forEach { $0(.planesChanged(id)) } }
+        }
+        return false
+    }
+
+    /// Só do stub: fecha um MPR, como o usuário faria.
+    public func stubCloseMPR(_ window: IsiXMPRWindow) {
+        stubMPRWindows.removeAll { $0 === window }
+        stubMPRObservers.forEach { $0(.willClose(window.id)) }
+    }
 
     public func mprWindows() throws -> [IsiXMPRWindow] { stubMPRWindows }
 

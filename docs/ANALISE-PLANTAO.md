@@ -36,6 +36,10 @@ se repete em todo exame, depois o que pode levar a erro.
 | Ao voltar com ⌘← às séries de antes, todas recomeçavam do primeiro corte, que no sagital é só ar | Cada uma volta ao corte em que estava |
 | O exame anterior, com os blocos em outra inclinação, entrava até um corte fora e se desencontrava ao rolar | **U** o põe no mesmo lugar do mesmo disco, e ele segue assim pela coluna toda |
 | No MPR, **U** comparava o corte em que a série estava, e não o ponto que se olhava; na volta, o MPR ficava escondido atrás das séries | **U** parte do ponto da cruz, e **U** de novo volta ao MPR (02/01/2027) |
+| Com a cabeça em outra posição no exame anterior, nenhum corte de um é igual ao do outro. No MPR, era refazer os planos à mão nos dois | No crânio, **U** abre ao lado o MPR do anterior, no mesmo ponto e na mesma inclinação, e um acompanha o outro (02/01/2027) |
+| Ver nos três planos algo achado em um FLAIR de 5 mm pedia achar o T1 3D, abrir o MPR e levar a cruz até o mesmo ponto | **Y** com o ponteiro em cima faz tudo; **Y** de novo volta às séries, no ponto da cruz (02/01/2027) |
+| Dentro do MPR, toda letra pedia **⌃⌥** | Valem as mesmas letras das séries (02/01/2027) |
+| O painel fixo cobria a borda do MPR, e abri-lo escondia o MPR atrás das séries | O MPR fica na frente, ao lado dele (02/01/2027) |
 | Saber em que nível está um corte axial pedia voltar ao sagital e contar | **N R** escreve o nível no alto de cada corte |
 
 ### Medir
@@ -140,6 +144,8 @@ repositório.
 | **U**, encéfalo, coronal e sagital, RM | 1 paciente da GE com 6 exames em todas as combinações (90 pares) | não medido | coronal: 24 de 30 a até 5 mm do corte certo, no máximo 8; sagital: 54 de 60 a até 3 mm, e nos outros 6, sem resposta pela imagem, o aviso diz "aproximado". Com "no mesmo nível", no máximo 8 mm fora |
 | **U**, blocos finos (ouvidos, até 6 cm de altura) | 11 pares do mesmo paciente | 3 ficavam 13 a 23 mm fora, e o aviso dizia "no mesmo nível" | 10 a até 5 mm e 1 "aproximado"; "no mesmo nível" em 9, todos certos |
 | **U**, um bloco fino e a cabeça inteira | 172 blocos recortados de exames reais | 23 % a mais de 10 mm, até 11 cm | 3,5 % a mais de 10 mm; "no mesmo nível" em 145, dos quais 6 a mais de 8 mm |
+| **U** no MPR, encéfalo: o encaixe das duas cabeças | 99 pares de RM do mesmo paciente (T1 3D de voluntários, glioblastoma antes e depois da cirurgia, T2 de schwannoma vestibular, angio-RM), 4 pares de TC de crânio | não existia | RM: 93 com o MPR lado a lado, todos certos; em 6 entram as séries, com o aviso (4 encaixes errados, 1 sem resposta e 1 certo, mas duvidoso). Diferença para outro programa de alinhamento, no pior ponto da cabeça: mediana de 0,6 mm. TC: os 4 certos, a até 1 mm |
+| **U** no MPR, fora do encéfalo | 12 TC de pescoço e tronco | não existia | nenhum encaixe aceito: ali são sempre as séries |
 | **U**, coluna, RM | 7 pacientes com mais de um exame, em todas as combinações | na torácica, 15 de 29 comparações a mais de 12 mm, até 12 cm fora; no resto da coluna, 1 de 23 | de 78 comparações, "no mesmo nível" em 45, todas certas (eram 44 até 01/01/2027: em um campo grande, o ruído do ar atrapalhava a conta); nas outras, "aproximado" |
 | **U**, coluna, TC (reformatada por mim de TC de tórax e abdome) | 17 pares do mesmo paciente | com um bloco de 10 cm, 5 em outra vértebra | altura certa nos 17; "no mesmo nível" em 10, "aproximado" em 7 |
 | Coluna: a série adquirida, e não o 3D nem a reformatação dele | 467 exames e 91 pares com o anterior | em 4 exames (3 cervicais ou torácicos e uma lombar), abria o 3D ou a reformatação no lugar do T2 adquirido; em 1 par, **U** punha a reformatação ao lado do T2 | corrigido |
@@ -183,8 +189,10 @@ Limites que ficaram:
 - Se os dois blocos finos foram feitos em alturas diferentes (um nas órbitas e outro nos ouvidos), o nível pode sair até 2 cm fora,
   quase sempre com o aviso "aproximado" (em 172 pares assim, 12 saíram como "no mesmo nível", e 5 deles estavam mais de 8 mm fora): role
   e use **Sincronizar**. Sela e mastoides usam a mesma conta, mas não achei pares públicos para medir.
-- Com inclinações diferentes, os dois cortes só coincidem no meio da imagem: a 8 cm dele, 10° são 14 mm. O NeuroLaudo não refaz o corte
-  do exame anterior na inclinação do atual. Também não achei no acervo um paciente com duas TC de crânio: por isso os controles simulados.
+- Com inclinações diferentes, os dois cortes só coincidem no meio da imagem: a 8 cm dele, 10° são 14 mm. Com cortes finos nos dois exames,
+  compare no MPR (**Y**): ali os planos do anterior acompanham a inclinação. Entre séries de 5 mm, isso não tem conserto.
+- No MPR dos dois exames, o encaixe é o do crânio inteiro. Depois de uma cirurgia, ou com efeito de massa, o osso coincide, e o que saiu do
+  lugar aparece deslocado: é o que se quer ver. Só 4 dos pares de TC são de crânio de verdade (3 pacientes); confira o primeiro caso de TC.
 - Uma escoliose que mudou entre os exames não se corrige com um deslocamento só: o nível fica certo, e o lado, até 15 mm fora.
 - Com os ombros cortados pelo campo, no fim do pescoço, a segunda área pode não ser reconhecida como contralateral.
 - Se nem o nome nem o cabeçalho falam em contraste, a técnica diz "sem". Confira.

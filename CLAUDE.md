@@ -75,6 +75,13 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - Em um exame que acaba de abrir, o corte em que o IsiX pôs cada série não é escolha de ninguém (`ArrangedExam.atStart`): as sagitais vão
     para o meio, mesmo que só carreguem depois. O localizador que dá a janela não diz onde se lia (`PlaceKeeper.ignore`).
   - Tecla U com o MPR na frente: `underCross` leva a série de onde ele veio ao corte da cruz; na volta, o MPR fica na frente (`coveredReconstruction`).
+    No crânio, com cortes finos nos dois exames, entra também o MPR do anterior (`joinPlanes`, `Glue/PairedPlanes.swift`): `Core/RigidMatch.swift`
+    encaixa os dois volumes e `Core/PlaneLink.swift` leva cruz, planos, zoom e corte grosso de um ao outro. O limite de concordância (0,6) foi
+    medido em exames reais (`docs/ANALISE-PLANTAO.md`): na dúvida, só as séries. Pescoço e coluna, nunca. Exames sintéticos `rm-3d` e `rm-3d-anterior`.
+  - Tecla Y (`Glue/PointedPlanes.swift`): MPR com a cruz no ponto do ponteiro (`desk.pointed`); de uma série grossa, sai da melhor fina do exame
+    (`Core/VolumeChoice.swift`), que entra atrás da que se lê, sem mudar a arrumação (`opening(behind:)`). As teclas do MPR não vêm do kit:
+    `handleReconstructionKey`. O painel fixo, com o MPR na frente, arruma as séries por trás dele (`behindPlanes`). O MPR cuja janela passa a
+    outra série fica sem dono, e o IsiX não o fecha nem com o exame: `closeLostPlanes`.
   - Tecla U sem a mesma sequência no anterior: a mais parecida do mesmo plano (`PriorStudies.closest`) ou a primeira que os dois têm; o aviso
     diz (`Plan.lacking`, `instead`). Com o anterior ainda chegando, só a equivalente serve.
   - Tecla U, nível no exame anterior. Encéfalo: `Core/LevelMatch.swift` (conteúdo dos cortes; série com menos de 7 cm de altura também

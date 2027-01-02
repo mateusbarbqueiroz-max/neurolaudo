@@ -1,0 +1,34 @@
+//  NeuroLaudo — de que série sai o MPR quando a apontada tem cortes grossos: a lesão se acha no FLAIR de 5 mm e se vê nos três planos no T1 3D.
+
+enum VolumeChoice {
+    /// Sem a espessura no cabeçalho, mais imagens do que isto são cortes finos.
+    private static let manyImages = 80
+    private static let fewImages = 12
+
+    /// Da que mais serve para ver uma lesão à que menos serve.
+    private static let kinds: [SequenceKind] = [.t1Contrast, .t1, .flair, .t2, .stir, .cisternography, .mra, .swi, .t2Star,
+                                                .ctBrain, .ctContrast, .cta, .ctBone]
+
+    /// As séries de cortes finos do exame em que o ponto apontado em `pointed` também aparece, a melhor primeiro: as do mesmo tipo que ela, o
+    /// T1 com contraste, o T1 e as outras; na TC, partes moles antes de osso. `height`: a altura do ponto, em mm, para cima a cabeça.
+    static func candidates(for pointed: SeriesInfo, at height: Double, among series: [SeriesInfo]) -> [SeriesInfo] {
+        let kind = SeriesClassifier.classify(pointed), isCT = pointed.modality.uppercased() == "CT"
+        // Um MIP é feito das imagens da angiografia.
+        let own = kind == .mip ? (isCT ? .cta : .mra) : kind, order = (kinds.contains(own) ? [own] : []) + kinds
+        let found = series.compactMap { one -> (rank: Int, series: SeriesInfo)? in
+            // Com o paciente reposicionado, o mesmo ponto tem outras coordenadas.
+            guard one.uid != pointed.uid, one.modality.uppercased() == pointed.modality.uppercased(), isThin(one),
+                  one.header?.frameOfReference == pointed.header?.frameOfReference, one.coverage?.contains(height) ?? true,
+                  let rank = order.firstIndex(of: SeriesClassifier.classify(one)) else { return nil }
+            return (rank, one)
+        }
+        // Entre duas do mesmo tipo, a adquirida tem mais cortes do que a reformatação dela.
+        return found.sorted { a, b in
+            (a.rank, -a.series.imageCount, a.series.seriesNumber ?? .max) < (b.rank, -b.series.imageCount, b.series.seriesNumber ?? .max)
+        }.map(\.series)
+    }
+
+    private static func isThin(_ s: SeriesInfo) -> Bool {
+        s.imageCount >= fewImages && (s.header?.sliceThicknessMM.map { $0 <= SlicePlanes.thinMM } ?? (s.imageCount > manyImages))
+    }
+}

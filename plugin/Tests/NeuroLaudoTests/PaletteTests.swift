@@ -18,7 +18,8 @@ final class PaletteTests: XCTestCase {
 
     /// As letras diretas são só as que o IsiX deixa livres de fábrica.
     func testDirectLettersAreFreeInIsiX() {
-        let free: Set<String> = ["f", "g", "j", "k", "n", "u"]
+        // Y escolhe a cruz do MPR ortogonal, que não faz nada sobre uma série: o painel do IsiX diz se o usuário a deu a outra coisa.
+        let free: Set<String> = ["f", "g", "j", "k", "n", "u", "y"]
         XCTAssertTrue(free.contains(Palette.prefix))
         for action in Palette.actions where action.isDirect { XCTAssertTrue(free.contains(action.key), action.key) }
     }
@@ -52,8 +53,8 @@ final class PaletteTests: XCTestCase {
         XCTAssertEqual(router.route(key("\u{1B}", code: 53), isCT: false, now: t0), .disarm)
         // Uma letra sem ação não vai para o IsiX por engano: só desarma.
         _ = router.route(key("n"), isCT: false, now: t0)
-        XCTAssertEqual(router.route(key("y"), isCT: false, now: t0), .disarm)
-        XCTAssertEqual(router.route(key("y"), isCT: false, now: t0), .pass)
+        XCTAssertEqual(router.route(key("b"), isCT: false, now: t0), .disarm)
+        XCTAssertEqual(router.route(key("b"), isCT: false, now: t0), .pass)
     }
 
     func testWindowsOnCTOnly() {

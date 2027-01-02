@@ -53,8 +53,6 @@ import IsiXPluginKit
     var reference: @MainActor (_ series: String) -> String?
     /// Terminou de marcar.
     var finished: @MainActor (MeasureOutcome) -> Void = { _ in }
-    /// Começou ou parou de precisar das teclas do MPR.
-    var captureKeys: @MainActor (_ isOn: Bool) -> Void = { _ in }
 
     private(set) var spines: [Spine] = []
     private var marking: Marking?
@@ -83,7 +81,6 @@ import IsiXPluginKit
         marking = Marking(study: place.study, before: spines.filter { $0.place.study == place.study }, place: place)
         input = [try context.interceptInput([.mouseDown, .mouseDragged, .mouseUp]) { [weak self] in self?.handle($0) ?? false },
                  try context.interceptMPRInput { [weak self] in self?.handle($0) ?? false }]
-        captureKeys(true)
         refresh(place.study)
     }
 
@@ -122,7 +119,6 @@ import IsiXPluginKit
         input.forEach { $0.invalidate() }
         input = []
         guard let study = marking?.study else { return }
-        captureKeys(false)
         marking = nil
         spines.removeAll { $0.levels.isEmpty }
         refresh(study)

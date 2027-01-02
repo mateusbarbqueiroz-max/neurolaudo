@@ -186,7 +186,7 @@ def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", n
           campo=None, instituicao="CLINICA FANTOMA", hora="080000", sufixo="", escala=1, mesa=(0, 0, 0), protocolo=None):
     """Grava um exame. Cada série: (descrição, contraste, plano, passo em mm, extras do cabeçalho). `escala` multiplica a matriz;
     `mesa`: quanto a mesa deslocou o paciente, em mm. `_faixa` nos extras: as alturas, em mm, entre as quais ficam os cortes axiais; `_lado`: o mesmo nos sagitais, de um lado ao outro; `_ecos`:
-    (contraste, TE) de cada eco, todos na mesma série; `_referencia`: antes dos cortes, um sagital do meio, como nas reformatações da GE.
+    (contraste, TE) de cada eco, todos na mesma série; `_margem`: quantos pixels de ar a mais em volta, como em um campo de visão maior; `_referencia`: antes dos cortes, um sagital do meio, como nas reformatações da GE.
     `protocolo`: o nome do protocolo do aparelho, um só para o exame inteiro."""
     estudo, quadro = generate_uid(), generate_uid()
     rng = np.random.default_rng(3)
@@ -209,6 +209,10 @@ def grava(out, vol, series, *, modalidade, nome, ident, exame, data, sexo="F", n
         imagens = [(c, te, eco, corte) for eco, (c, te) in enumerate(ecos, start=1) for corte in cortes]
         for k, (nome_contraste, te, eco, (rotulos, posicao, orientacao)) in enumerate(imagens, start=1):
             tabela = np.array(CONTRASTES[nome_contraste], np.float32)
+            if extras.get("_margem"):
+                margem = extras["_margem"]
+                rotulos = np.pad(rotulos, margem, constant_values=AR)
+                posicao = [p - margem * SP * (l + c) for p, l, c in zip(posicao, orientacao[:3], orientacao[3:])]
             rotulos = rotulos.repeat(escala, 0).repeat(escala, 1)
             classe = CTImageStorage if tc else MRImageStorage
             if extras.get("_captura"):
@@ -290,11 +294,11 @@ EXAMES = {
     "rm-encefalo-anterior": dict(vol=lambda: cranio(0.6), modalidade="MR", nome="RM ENCEFALO", ident="PL03", exame="RM ENCEFALO", data="20260110",
                                  campo=1.5, fabricante="GE MEDICAL SYSTEMS", series=RM_GE),
     # Um T1 3D hoje (sagital) e outro meses antes (axial), com a cabeça mais fletida e a mesa em outro lugar: U com o MPR na frente põe os
-    # dois no mesmo ponto e na mesma inclinação.
+    # dois no mesmo ponto, na mesma inclinação e do mesmo tamanho. O campo de visão do anterior é maior.
     "rm-3d": dict(vol=lambda: cabeca(1), modalidade="MR", nome="RM 3D", ident="PL17", exame="RM ENCEFALO", data="20261229", campo=3, series=[
         RM_SIEMENS[0], RM_SIEMENS[3], RM_SIEMENS[6]]),
     "rm-3d-anterior": dict(vol=lambda: cabeca(0.6, flexao=14), modalidade="MR", nome="RM 3D", ident="PL17", exame="RM ENCEFALO", data="20260210", campo=1.5,
-                           fabricante="GE MEDICAL SYSTEMS", mesa=(5, -8, -32), series=[RM_GE[0], RM_GE[3], ("Ax T1 BRAVO", "t1", "ax", 1.6, {})]),
+                           fabricante="GE MEDICAL SYSTEMS", mesa=(5, -8, -32), series=[RM_GE[0], RM_GE[3], ("Ax T1 BRAVO", "t1", "ax", 1.6, {"_margem": 30})]),
     "rm-lombar": dict(vol=coluna, modalidade="MR", nome="RM LOMBAR", ident="PL04", exame="RM COLUNA LOMBAR", data="20261229", campo=1.5,
                       series=COLUNA_SIEMENS),
     # Com a curva de uma lombar de verdade e o axial em blocos, cada um no plano do disco.
