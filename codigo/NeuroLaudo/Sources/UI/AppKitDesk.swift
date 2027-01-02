@@ -560,6 +560,8 @@ import IsiXPluginKit
     }
 
     func tile(focus: SeriesPlace?, order: [SeriesPlace]) {
+        // Arrumadas de novo, todas as séries têm o seu lugar.
+        tucked = []
         arrange(focus: focus, order: order)
         // Mudar o tamanho da janela multiplica o zoom, e o de várias séries abertas de uma vez sai ao acaso: a cabeça fica cortada
         // ou pequena. Depois que as janelas param, o IsiX enquadra de novo, como quando abre uma série.
@@ -651,6 +653,8 @@ import IsiXPluginKit
     private var kept: [Kept] = []
     /// O MPR que estava na frente das séries quando a comparação foi pedida.
     private weak var coveredReconstruction: NSWindow?
+    /// As séries abertas só para o MPR, cada uma atrás de outra, no mesmo lugar.
+    private var tucked: [(window: NSWindow, front: NSWindow)] = []
     /// Os monitores em que o laudo cobria mais de um quarto das imagens quando a comparação foi pedida.
     private var underReport: [NSRect] = []
 
@@ -658,24 +662,33 @@ import IsiXPluginKit
         isAreaNew = false
         coveredReconstruction = reconstructionInFront
         let order = windowsInSight
-        underReport = Self.monitors.filter { screen in Self.area(screen).map { ScreenWindow.hidden($0, behind: order) > 0.25 } ?? false }.map(\.frame)
-        kept = shown.map { item in
-            let view = Self.image(item.window)
-            return Kept(window: item.window, frame: item.window.frame, place: item.place, scale: view.flatMap { Self.number($0, "scaleValue") },
-                        origin: view?.value(forKey: "origin") as? NSValue)
-        }
+        underReport = Self.monitors.filter { Self.isCovered($0, in: order) }.map(\.frame)
+        kept = shown.map(Self.asItIs)
+    }
+
+    /// O laudo cobre mais de um quarto das imagens deste monitor?
+    private static func isCovered(_ screen: NSScreen, in order: [ScreenWindow]) -> Bool {
+        area(screen).map { ScreenWindow.hidden($0, behind: order) > 0.25 } ?? false
+    }
+
+    private static func asItIs(_ item: Shown) -> Kept {
+        let view = image(item.window)
+        return Kept(window: item.window, frame: item.window.frame, place: item.place, scale: view.flatMap { number($0, "scaleValue") },
+                    origin: view?.value(forKey: "origin") as? NSValue)
     }
 
     func restoreLayout(focus: SeriesPlace?) -> Bool {
         stopSettling()
         let windows = shown, before = kept.filter { item in windows.contains { $0.window === item.window } }
         kept = []
-        guard !before.isEmpty, windows.count == before.count else { return false }
+        // As que `opening(behind:)` abriu durante a comparação continuam atrás das outras.
+        let behind = tucked.filter { item in !before.contains { $0.window === item.window } && windows.contains { $0.window === item.window } }
+        guard !before.isEmpty, windows.count == before.count + behind.count else { return false }
         let front = (windows.first { focus != nil && $0.place == focus } ?? windows[0]).window
         for item in before where Self.place(of: item.window) != item.place { load(item.place.series, into: item.window) }
-        // O MPR de onde se pediu a comparação volta a cobrir as séries, e a vez é dele: o IsiX ainda arruma as séries 0,3 s depois de
-        // fechar a janela do exame anterior, e as traz para a frente (`isStray`, `keepTurn`).
-        let reconstruction = coveredReconstruction.flatMap { $0.isVisible && !$0.isMiniaturized ? $0 : nil }
+        // O MPR de onde se pediu a comparação, ou o que se abriu por cima dela, volta a cobrir as séries, e a vez é dele: o IsiX ainda arruma
+        // as séries 0,3 s depois de fechar a janela do exame anterior, e as traz para a frente (`isStray`, `keepTurn`).
+        let reconstruction = reconstructionInFront ?? coveredReconstruction.flatMap { $0.isVisible && !$0.isMiniaturized ? $0 : nil }
         defer {
             if let reconstruction {
                 hold(reconstruction, among: windows.map(\.window))
@@ -695,6 +708,11 @@ import IsiXPluginKit
             // O IsiX muda o zoom quando a janela muda de tamanho, às vezes só ao desenhar, e o zoom do par passa para as outras
             // janelas do mesmo plano: por isso o zoom é conferido em todas as vezes, e não só quando a janela saiu do lugar.
             before.forEach(Self.putBack)
+            // Duas no mesmo lugar: a que estava por baixo continua por baixo.
+            for (index, item) in before.enumerated() {
+                if let over = before[..<index].first(where: { $0.frame == item.frame }) { Self.tuck(item.window, behind: over.window) }
+            }
+            for item in behind { Self.tuck(item.window, behind: item.front) }
         }
         return true
     }
@@ -785,18 +803,47 @@ import IsiXPluginKit
         return true
     }
 
-    func showPlanes(of place: SeriesPlace) -> Bool {
-        // A série de que ele sai pode ter acabado de abrir: o IsiX ainda a arruma, e o enquadramento dela continua por trás.
-        let pending = settlement
+    func showPlanes(of place: SeriesPlace, from pointed: SeriesPlace) -> Bool {
+        // A série de que ele sai pode ter acabado de abrir: o lugar dela ainda se acerta, por trás.
+        let pending = settlement, order = windowsInSight, home = shown.first { $0.place == pointed }?.window.screen
         guard let window = reconstruct(place) else { return false }
+        let room = window.screen.map { Self.isCovered($0, in: order) } ?? false ? home?.visibleFrame : nil
         hold(window, among: shown.map(\.window))
         settle { [weak window] in
             pending?()
             guard let window, window.isVisible else { return }
+            if let room, !Self.isPlaced(window, room) { window.setFrame(room, display: true) }
             let front = NSApp.orderedWindows.first { $0.isVisible && $0.screen === window.screen && (Self.isReconstruction($0) || Self.place(of: $0) != nil) }
             if front !== window { window.makeKeyAndOrderFront(nil) }
         }
         return true
+    }
+
+    func opening(behind place: SeriesPlace, _ open: () throws -> IsiXViewer) rethrows -> IsiXViewer {
+        let before = shown.map(Self.asItIs)
+        let viewer = try open()
+        guard let front = before.first(where: { $0.place == place }) else { return viewer }
+        let new = shown.map(\.window).filter { window in !before.contains { $0.window === window } }
+        tucked += new.map { ($0, front.window) }
+        front.window.makeKeyAndOrderFront(nil)
+        hold(front.window, among: before.map(\.window) + new)
+        settle {
+            before.forEach(Self.putBack)
+            for window in new { Self.tuck(window, behind: front.window) }
+        }
+        return viewer
+    }
+
+    /// No lugar de outra janela e logo atrás dela.
+    private static func tuck(_ window: NSWindow, behind front: NSWindow) {
+        guard window.isVisible, front.isVisible else { return }
+        if !isPlaced(window, front.frame) {
+            window.setFrame(front.frame, display: true)
+            frame([window])
+        } else if isZoomAbsurd(window) {
+            fit(window)
+        }
+        window.order(.below, relativeTo: front.windowNumber)
     }
 
     func showSeries(_ places: [SeriesPlace]) {

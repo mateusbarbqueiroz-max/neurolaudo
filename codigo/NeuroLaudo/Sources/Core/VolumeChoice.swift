@@ -12,7 +12,9 @@ enum VolumeChoice {
     /// As séries de cortes finos do exame em que o ponto apontado em `pointed` também aparece, a melhor primeiro: as do mesmo tipo que ela, o
     /// T1 com contraste, o T1 e as outras; na TC, partes moles antes de osso. `height`: a altura do ponto, em mm, para cima a cabeça.
     static func candidates(for pointed: SeriesInfo, at height: Double, among series: [SeriesInfo]) -> [SeriesInfo] {
-        let own = SeriesClassifier.classify(pointed), order = (kinds.contains(own) ? [own] : []) + kinds
+        let kind = SeriesClassifier.classify(pointed), isCT = pointed.modality.uppercased() == "CT"
+        // Um MIP é feito das imagens da angiografia.
+        let own = kind == .mip ? (isCT ? .cta : .mra) : kind, order = (kinds.contains(own) ? [own] : []) + kinds
         let found = series.compactMap { one -> (rank: Int, series: SeriesInfo)? in
             // Com o paciente reposicionado, o mesmo ponto tem outras coordenadas.
             guard one.uid != pointed.uid, one.modality.uppercased() == pointed.modality.uppercased(), isThin(one),

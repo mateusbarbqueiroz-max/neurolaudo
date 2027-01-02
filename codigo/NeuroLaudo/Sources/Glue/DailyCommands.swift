@@ -489,13 +489,15 @@ extension NeuroLaudoPlugin {
 
     func compare(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
         guard let front = viewer, front.isOpen else { throw PluginFailure("Abra a série que você quer comparar e repita o comando.") }
+        // O que se lê em um MPR. Visto antes de encerrar a comparação, que traz as séries para a frente dele.
+        var reading: (viewer: IsiXViewer, planes: IsiXMPRWindow?)?
         if let pair = pairShown {
             if joinPlanes(pair, from: front) { return }
             // O MPR na frente é de uma série que não está no par: é ela que se quer comparar, e um U só basta.
-            let (read, asked) = planes == nil ? underCross(front) : (front, nil)
-            let isOther = asked != nil && ![pair.viewer, pair.priorViewer].contains(read.id)
+            let under = underCross(front)
+            if let asked = under.planes, planes?.contains(asked.id) != true, ![pair.viewer, pair.priorViewer].contains(under.viewer.id) { reading = under }
             endPair(pair, from: front)
-            if !isOther, front.id == pair.viewer || front.id == pair.priorViewer {
+            if reading == nil, front.id == pair.viewer || front.id == pair.priorViewer {
                 presenter?.show(MeasureOutcome(title: "Todas as janelas", text: "U compara de novo.", copyText: ""), in: nil)
                 return
             }
@@ -514,7 +516,7 @@ extension NeuroLaudoPlugin {
             return try searchPrior(of: study)
         }
         do {
-            try putSideBySide(front, sides, window, isAsked: true)
+            try putSideBySide(front, sides, window, isAsked: true, reading: reading)
         } catch where [sides.current.uid, sides.prior.uid].contains(where: { autoOpen?.isArriving($0) == true }) {
             throw PluginFailure("O outro exame ainda está chegando do PACS. Espere alguns segundos e repita o comando.")
         }
@@ -621,8 +623,9 @@ extension NeuroLaudoPlugin {
 
     /// Põe os dois exames lado a lado, o mais novo à esquerda. Sem `isAsked`, a série da frente é a primeira do exame, que
     /// ninguém escolheu.
-    private func putSideBySide(_ shown: IsiXViewer, _ sides: (current: StudyInfo, prior: StudyInfo), _ window: NSWindow?, isAsked: Bool) throws {
-        let (front, asked) = isAsked ? underCross(shown) : (shown, nil)
+    private func putSideBySide(_ shown: IsiXViewer, _ sides: (current: StudyInfo, prior: StudyInfo), _ window: NSWindow?, isAsked: Bool,
+                              reading: (viewer: IsiXViewer, planes: IsiXMPRWindow?)? = nil) throws {
+        let (front, asked) = reading ?? (isAsked ? underCross(shown) : (shown, nil))
         guard let context, let autoOpen, let place = place(of: front) else { return }
         let database = try context.database(), onScreen = studiesOnScreen(), left = memory.gone(sides.current.uid)
         // Com um dos exames ainda chegando do PACS, a série que falta pode estar por vir.
@@ -801,6 +804,7 @@ extension NeuroLaudoPlugin {
 
     /// O IsiX avisa que um MPR se mexeu ou fechou.
     func planesChanged(_ event: IsiXMPREvent) {
+        if case .willClose(let id) = event { planesOrigins[id] = nil }
         guard let paired = planes else { return }
         switch event {
         case .planesChanged(let id): paired.changed(id)

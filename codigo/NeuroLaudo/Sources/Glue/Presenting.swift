@@ -251,8 +251,11 @@ struct PlanesOnScreen: Equatable, Sendable {
     @discardableResult func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
     /// Abre o MPR da série que esta janela mostra, ou traz o que já está aberto. Falso se não conseguiu.
     func openPlanes(of place: SeriesPlace) -> Bool
-    /// O mesmo, e o MPR continua na frente enquanto o IsiX ainda arruma as séries.
-    func showPlanes(of place: SeriesPlace) -> Bool
+    /// O mesmo, e o MPR continua na frente enquanto o IsiX ainda arruma as séries. Ele abre no monitor da série dele ou, se o laudo cobre esse
+    /// monitor, no de `pointed`, a série em que se apontou.
+    func showPlanes(of place: SeriesPlace, from pointed: SeriesPlace) -> Bool
+    /// Faz `open`, que abre uma série, e deixa a janela nova atrás da de `place`, no lugar dela: a arrumação da tela não muda.
+    func opening(behind place: SeriesPlace, _ open: () throws -> IsiXViewer) rethrows -> IsiXViewer
     /// As séries do monitor do MPR passam para a frente dele, cada uma no lugar em que está; `places` ficam na frente das outras, com a primeira ativa.
     func showSeries(_ places: [SeriesPlace])
     /// A imagem que está embaixo do ponteiro. `nil` se outra coisa está ali.
@@ -324,7 +327,7 @@ extension DeskManaging {
 }
 
 @MainActor final class SilentDesk: DeskManaging {
-    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), openPlanes(SeriesPlace), showPlanes(SeriesPlace), showSeries([SeriesPlace]), pairPlanes(SeriesPlace, SeriesPlace), unpairPlanes, changePlanes(SeriesPlace, PlanesChange), swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
+    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), openPlanes(SeriesPlace), showPlanes(SeriesPlace), openBehind(SeriesPlace), showSeries([SeriesPlace]), pairPlanes(SeriesPlace, SeriesPlace), unpairPlanes, changePlanes(SeriesPlace, PlanesChange), swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
     var requests: [Request] = []
     var takenKeys: Set<String> = []
     /// Chamado ao fechar exames, para o teste tirar as janelas.
@@ -358,7 +361,11 @@ extension DeskManaging {
     /// Chamado ao abrir o MPR de uma série; responde se conseguiu.
     var onOpenPlanes: ((SeriesPlace) -> Bool)?
     func openPlanes(of place: SeriesPlace) -> Bool { requests.append(.openPlanes(place)); return onOpenPlanes?(place) ?? false }
-    func showPlanes(of place: SeriesPlace) -> Bool {
+    func opening(behind place: SeriesPlace, _ open: () throws -> IsiXViewer) rethrows -> IsiXViewer {
+        requests.append(.openBehind(place))
+        return try open()
+    }
+    func showPlanes(of place: SeriesPlace, from pointed: SeriesPlace) -> Bool {
         requests.append(.showPlanes(place))
         isReconstructionInFront = onOpenPlanes?(place) ?? false
         return isReconstructionInFront
