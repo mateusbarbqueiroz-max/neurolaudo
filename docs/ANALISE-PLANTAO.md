@@ -206,6 +206,23 @@ vem de fábrica (a lista em um monitor, as imagens nos outros) e com imagens em 
 Abrir, comparar, concluir, trazer de volta, guardar a arrumação (N O) e as teclas ⌃⌥ com um editor de texto na frente passaram nas duas
 configurações. A comparação com dois monitores passou a fazer parte do teste automático de toda segunda-feira.
 
+**O laudo e a lista em um monitor, as imagens no outro** (02/01/2027, depois que você disse que lauda com dois monitores). Com um editor de
+texto no lugar do Laudite:
+
+- a cada exame que chegava e a cada clique em uma imagem, a lista de exames do IsiX cobria o laudo inteiro, e era preciso clicar no laudo de
+  novo. Agora o laudo continua à vista, e também o que estiver ao lado dele, como a página do PACS;
+- a lista aparece quando você a chama (o ícone do IsiX no Dock ou o botão **Banco de dados** da barra das imagens; com ⇧, ele não as fecha)
+  ou quando fecha a última imagem, e sai da frente quando um exame abre;
+- os avisos, as escalas, o ASPECTS e o painel de teclas saíam por cima do laudo. Agora saem no monitor das imagens;
+- um painel que você arrastava para o segundo monitor voltava para o do laudo depois de fechar o IsiX. Agora abre onde você o deixou.
+
+Conferi com exame aberto pelo link, pela lista e vindo de um PACS de teste, com a busca no PACS aberta atrás do laudo e com o laudo em tela
+cheia. Também li três exames seguidos só com as teclas ⌃⌥, e o laudo não saiu da vista em nenhum passo. O principal entrou no teste
+automático.
+
+Com imagens nos dois monitores e o laudo por cima das de um deles, um clique em uma imagem agora só muda o monitor em que foi dado. Com um
+monitor só, nada mudou: o clique traz o IsiX inteiro para a frente.
+
 ## Em tela Retina, como a do MacBook (01/01/2027)
 
 Todas as telas do teste eram comuns. Liguei uma Retina virtual, do tamanho da de um MacBook Pro de 14 polegadas, também como a única tela do

@@ -1,10 +1,11 @@
 // Mouse e teclado para os testes no servidor Mac, sobre a janela da frente do IsiX.
 // Posições em frações da janela (0 a 1); com "@" na frente, em pontos da tela.
 //   rato linha x0,y0,x1,y1 ...   arrasta o botão esquerdo
-//   rato clique x,y | duplo x,y | mover x,y
+//   rato clique x,y [ctrl|opt|cmd|shift] | duplo x,y | mover x,y
 //   rato rolar x,y,linhas,vezes [ctrl|opt|cmd|shift]  roda do mouse
 //   rato tecla código [ctrl] [opt] [cmd] [shift]
 //   rato janelas | telas | resolucao larguraxaltura
+//   rato avista PROGRAMA [janela]   quanto de uma janela de outro programa está à vista, e o que a cobre
 import CoreGraphics
 import Foundation
 
@@ -34,6 +35,7 @@ func ponto(_ x: Double, _ y: Double, _ s: String) -> CGPoint {
 func mouse(_ t: CGEventType, _ p: CGPoint, cliques: Int64 = 1) {
     let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)
     e?.setIntegerValueField(.mouseEventClickState, value: cliques)
+    if !modificadores.isEmpty { e?.flags = modificadores }
     e?.post(tap: .cghidEventTap)
     usleep(40000)
 }
@@ -67,8 +69,10 @@ case "linha":
 case "clique", "duplo", "mover":
     let a = args.count > 1 ? args[1] : "0.5,0.5", n = numeros(a), p = ponto(n[0], n[1], a)
     mouse(.mouseMoved, p)
+    segurar(true)
     if verbo != "mover" { mouse(.leftMouseDown, p); mouse(.leftMouseUp, p) }
     if verbo == "duplo" { mouse(.leftMouseDown, p, cliques: 2); mouse(.leftMouseUp, p, cliques: 2) }
+    segurar(false)
 case "rolar":
     let a = args[1], n = numeros(a)
     mouse(.mouseMoved, ponto(n[0], n[1], a))
@@ -90,6 +94,28 @@ case "tecla":
     }
 case "janelas":
     for j in janelasDoIsiX() { print("\(j.nome) | camada \(j.camada) | \(Int(j.r.minX)),\(Int(j.r.minY)) \(Int(j.r.width))x\(Int(j.r.height))") }
+case "avista":
+    let programa = args.count > 1 ? args[1] : "TextEdit", nome = args.count > 2 ? args[2] : ""
+    let lista = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    var todas: [(dono: String, nome: String, r: CGRect)] = []
+    for w in lista {
+        guard let dono = w[kCGWindowOwnerName as String] as? String, let d = w[kCGWindowBounds as String],
+              let r = CGRect(dictionaryRepresentation: d as! CFDictionary), (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
+              (0..<20).contains(w[kCGWindowLayer as String] as? Int ?? 0) else { continue }
+        todas.append((dono, w[kCGWindowName as String] as? String ?? "", r))
+    }
+    guard let i = todas.firstIndex(where: { $0.dono == programa && $0.nome.contains(nome) && $0.r.width > 200 && $0.r.height > 150 }) else {
+        print("sem janela de \(programa) \(nome)"); exit(1)
+    }
+    var vistos = 0, total = 0, cobertura: [String: Int] = [:]
+    for x in stride(from: todas[i].r.minX + 8, to: todas[i].r.maxX, by: 16) {
+        for y in stride(from: todas[i].r.minY + 8, to: todas[i].r.maxY, by: 16) {
+            total += 1
+            let coberta = todas[..<i].first { $0.r.contains(CGPoint(x: x, y: y)) }
+            if let coberta { cobertura["\(coberta.dono): \(coberta.nome.prefix(40))", default: 0] += 1 } else { vistos += 1 }
+        }
+    }
+    print("\(vistos * 100 / max(total, 1)) % à vista" + cobertura.map { "; \($0.value * 100 / total) % sob \($0.key)" }.sorted().joined())
 case "telas":
     let tela = CGMainDisplayID()
     print("atual: \(CGDisplayPixelsWide(tela))x\(CGDisplayPixelsHigh(tela))")

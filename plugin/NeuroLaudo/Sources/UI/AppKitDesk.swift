@@ -28,6 +28,16 @@ import CoreData
     private var lead: LeadWindow?
     private weak var leading: NSWindow?
     private var arranged: Set<Int> = []
+    /// As janelas do IsiX que as de outros programas cobriam quando ele veio para a frente; `nil`: ele não está na frente.
+    private var report: ReportScreen?
+    /// As que `uncover` mantém embaixo do laudo.
+    private var lowered: [ReportScreen.Place] = []
+    /// O clique que traz o IsiX para a frente chega antes do aviso do macOS.
+    private weak var clickedWindow: NSWindow?
+    private var clickedAt = 0.0
+    /// Quando `returnToPreviousApp` devolveu a vez ao laudo.
+    private var returnedAt = 0.0
+    private var uncovering: Task<Void, Never>?
     private var onTransfer: (@MainActor @Sendable (String) -> Void)?
 
     override init() {
@@ -39,6 +49,7 @@ import CoreData
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged(_:)),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(becameKey(_:)), name: NSWindow.didBecomeKeyNotification, object: nil)
+        watchReport()
     }
 
     @objc private func appActivated(_ note: Notification) {
@@ -50,6 +61,103 @@ import CoreData
         guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier, app.activationPolicy == .regular,
               app.bundleIdentifier != "com.apple.finder" else { return }
         previousApp = app
+    }
+
+    // MARK: o laudo no outro monitor
+
+    private func watchReport() {
+        NotificationCenter.default.addObserver(self, selector: #selector(willComeForward(_:)), name: NSApplication.willBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(wentBack(_:)), name: NSApplication.didResignActiveNotification, object: nil)
+        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            if let self, let window = event.window, window.level == .normal {
+                if self.report == nil {
+                    self.clickedWindow = window
+                    self.clickedAt = ProcessInfo.processInfo.systemUptime
+                } else {
+                    self.clicked(window)
+                }
+            }
+            return event
+        }
+    }
+
+    /// A cada aviso do macOS, e são pelo menos dois, o IsiX pede todas as janelas dele: só no primeiro elas ainda estão no lugar.
+    @objc private func willComeForward(_ note: Notification) {
+        guard report == nil else { return uncover(lowered) }
+        report = Self.reportScreen
+        let now = ProcessInfo.processInfo.systemUptime
+        // Ao concluir, o IsiX vem para a frente por um instante, por conta do próprio complemento.
+        if now - returnedAt > 1 { uncover([]) }
+        // Com o IsiX ocupado (um exame que ainda abre), o aviso demora.
+        if let clickedWindow, now - clickedAt < 5 { clicked(clickedWindow) }
+        clickedWindow = nil
+    }
+
+    @objc private func wentBack(_ note: Notification) {
+        report = nil
+        clickedWindow = nil
+    }
+
+    private func clicked(_ window: NSWindow) {
+        let screen = ScreenOrder.screen(of: window.frame, among: Self.monitors.map(\.frame))
+        uncover(report?.clicked(window.windowNumber, on: screen) ?? [])
+    }
+
+    func uncoverReport() { uncover(report?.opened() ?? []) }
+
+    /// Põe estas janelas embaixo do laudo, e de novo enquanto os pedidos atrasados do IsiX as trouxerem para a frente.
+    private func uncover(_ places: [ReportScreen.Place]) {
+        uncovering?.cancel()
+        lowered = places
+        guard !places.isEmpty else { return }
+        Self.lower(places)
+        uncovering = Task { @MainActor in
+            // Um quadro da tela por vez, enquanto o macOS ainda manda os avisos; depois, só por garantia.
+            for pause in Array(repeating: 16, count: 50) + [200, 500, 1000] {
+                try? await Task.sleep(nanoseconds: UInt64(pause) * 1_000_000)
+                guard !Task.isCancelled else { return }
+                Self.lower(places)
+            }
+        }
+    }
+
+    private static var reportScreen: ReportScreen {
+        ReportScreen(order: windowsOnScreen, images: monitors.map { area($0) ?? .null })
+    }
+
+    private static func lower(_ places: [ReportScreen.Place]) {
+        let order = windowsOnScreen.map(\.number)
+        for place in places {
+            guard let mine = order.firstIndex(of: place.window), let cover = order.firstIndex(of: place.under), mine < cover else { continue }
+            NSApp.window(withWindowNumber: place.window)?.order(.below, relativeTo: place.under)
+        }
+    }
+
+    /// As janelas à mostra de todos os programas, da frente para trás. Para dizer onde estão, o macOS não pede permissão nenhuma.
+    private static var windowsOnScreen: [ScreenWindow] {
+        let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let mine = ProcessInfo.processInfo.processIdentifier
+        return all.compactMap { info in
+            guard info[kCGWindowLayer as String] as? Int == 0, let number = info[kCGWindowNumber as String] as? Int,
+                  let owner = info[kCGWindowOwnerPID as String] as? pid_t, let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+            return ScreenWindow(number: number, isOurs: owner == mine, frame: frame)
+        }
+    }
+
+    /// O lugar de um monitor nas medidas de `windowsOnScreen`, em que a altura cresce para baixo.
+    private static func area(_ screen: NSScreen) -> CGRect? {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID).map(CGDisplayBounds)
+    }
+
+    /// O monitor em que saem os avisos e os painéis: o das imagens. Por cima do laudo, só se não há outro.
+    static var noticeScreen: NSScreen? {
+        let all = NSScreen.screens, frames = all.map(\.frame)
+        let images = NSApp.orderedWindows.filter { $0.isVisible && !$0.isMiniaturized && (place(of: $0) != nil || isReconstruction($0)) }
+            .compactMap { ScreenOrder.screen(of: $0.frame, among: frames) }
+        let chosen = NoticeScreen.choose(images: images, all: monitors.compactMap { all.firstIndex(of: $0) },
+                                         report: NSApp.isActive ? nil : NSScreen.main.flatMap { all.firstIndex(of: $0) })
+        return chosen.map { all[$0] } ?? NSScreen.main
     }
 
     // MARK: lugar do painel fixo
@@ -289,7 +397,16 @@ import CoreData
 
     /// A vez volta depois que os avisos atrasados do macOS passaram; antes, eles a tirariam de novo.
     @objc private func becameKey(_ note: Notification) {
-        guard let window = note.object as? NSWindow, isStray(window) else { return }
+        guard let window = note.object as? NSWindow else { return }
+        guard isStray(window) else {
+            // Ao concluir, o próprio complemento chama a lista, e ela fica embaixo do laudo.
+            guard ProcessInfo.processInfo.systemUptime - returnedAt > 1,
+                  let place = report?.called(window.windowNumber, sinceAction: min(Self.sinceClick, Self.sinceKey)) else { return }
+            uncover(lowered.filter { $0.screen != place.screen })
+            // Ao fechar a última imagem, a lista passa a ser a ativa: não pode ficar escondida atrás do laudo.
+            window.orderFront(nil)
+            return
+        }
         Task { @MainActor [weak self, weak window] in
             try? await Task.sleep(nanoseconds: 150_000_000)
             guard let self, let window, self.isStray(window) else { return }
@@ -301,12 +418,20 @@ import CoreData
     private func isStray(_ window: NSWindow) -> Bool {
         guard let lead, let leading, leading.isVisible, window !== leading, arranged.contains(window.windowNumber),
               window.screen !== leading.screen else { return false }
-        let now = ProcessInfo.processInfo.systemUptime, clicks: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        let click = clicks.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .infinity
+        let now = ProcessInfo.processInfo.systemUptime
         let shortcut = NSApp.currentEvent.flatMap { event in
             event.type == .keyDown && event.modifierFlags.contains(.command) ? now - event.timestamp : nil
         }
-        return lead.isStray(now: now, sinceClick: click, sinceShortcut: shortcut)
+        return lead.isStray(now: now, sinceClick: Self.sinceClick, sinceShortcut: shortcut)
+    }
+
+    /// Há quantos segundos o usuário clicou, em qualquer programa.
+    private static var sinceClick: Double {
+        [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].map { seconds(since: $0) }.min() ?? .infinity
+    }
+    private static var sinceKey: Double { seconds(since: .keyDown) }
+    private static func seconds(since type: CGEventType) -> Double {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type)
     }
 
     /// Enfileira as janelas na ordem pedida. O IsiX dá os lugares pela posição em que as encontra, e a cada série que abre
@@ -650,6 +775,7 @@ import CoreData
     }
 
     func returnToPreviousApp(next: String?) {
+        let covered = (report ?? Self.reportScreen).covered
         if shown.isEmpty {
             // A lista de exames fica aberta no IsiX, com o foco e com o próximo exame marcado. O IsiX deixa o foco na miniatura da
             // última série, e ali Enter abriria de novo o exame que acabou de ser concluído.
@@ -664,6 +790,9 @@ import CoreData
         guard let app = previousApp, !app.isTerminated else { return }
         NSApp.yieldActivation(to: app)
         app.activate(from: .current, options: [])
+        // O macOS só traz a janela do laudo: a página do PACS, ao lado dele, ficaria embaixo da lista.
+        returnedAt = ProcessInfo.processInfo.systemUptime
+        uncover(covered)
     }
 
     // MARK: lista de exames

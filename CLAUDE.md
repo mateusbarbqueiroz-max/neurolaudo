@@ -14,6 +14,7 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
 - Repositório: `mateusbarbqueiroz-max/neurolaudo`, público.
 - Para diagnóstico ele usa o OsiriX MD, que é certificado. O IsiX e o NeuroLaudo
   são apoio, sem certificação.
+- Ele lauda com **dois monitores**. De fábrica o IsiX põe a lista em um (o do laudo, provavelmente) e as imagens no outro.
 - Ele lauda por ditado de voz no Laudite (máscaras e frases prontas). O NeuroLaudo
   entrega texto para colar no laudo; não substitui o Laudite.
 
@@ -91,6 +92,10 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - Mais de um monitor: `Core/PairRoom.swift` diz onde fica o par do U. Ao arrumar, o macOS (com atraso) e o IsiX passam a vez a outra
     janela, e a tecla seguinte valeria para ela: `hold`, `becameKey` e `keepTurn` (`AppKitDesk`, `Core/LeadWindow.swift`) a devolvem à
     série que se lia, também com o Laudite na frente. Fatos em `docs/FATOS-ISIX.md`, "Mais de um monitor".
+  - O laudo em um dos monitores: o IsiX traz todas as janelas para a frente a cada clique, e `Core/ReportScreen.swift` diz quais voltam
+    para baixo dele (só muda o monitor em que se clicou). Avisos e painéis saem no monitor das imagens (`AppKitDesk.noticeScreen`), e cada
+    painel guarda o lugar em que foi deixado, um para cada conjunto de monitores (`Core/PanelPlace.swift`). Nos testes,
+    `rato avista PROGRAMA [janela]` diz quanto da janela está à vista.
   - `SDK/`: kit do IsiX 6.2.2 (`kit.yml` busca um mais novo). Não editar. Trocar o kit pode exigir um IsiX mais novo:
     ajustar `MINIMA` em `mac/instalar.sh`.
   - `LinuxCheck/`: imitação do kit, só para conferir e testar em Linux.

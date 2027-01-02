@@ -242,7 +242,8 @@ No dia a dia o menu não é necessário: tudo tem uma tecla. A folha para imprim
 
 **N N** abre um painel fixo com as frases, a técnica e todos os comandos por clique. Ele flutua também
 sobre o Laudite e some quando não há exame na tela. Encostado em um lado da tela, ele não cobre as imagens:
-elas ficam ao lado dele. Arraste-o para o lado (ou o monitor) que preferir.
+elas ficam ao lado dele. Arraste-o para o lado (ou o monitor) que preferir. Ele, as escalas e o ASPECTS abrem onde você os deixou;
+se você muda de monitores (em casa e no hospital, por exemplo), há um lugar guardado para cada conjunto.
 
 ### Do seu jeito
 
@@ -275,12 +276,22 @@ mesmo disco; do sagital para o axial e de volta, cada um volta ao seu corte, e a
 
 ### Mais de um monitor
 
-Com dois monitores, o IsiX deixa a lista de exames em um e abre as imagens no outro; com três, usa os outros dois. Para ter
-imagens também no monitor da lista, abra **Ajustes… > Janelas e telas** e ligue **Visualizadores 2D** naquela tela.
+Com dois monitores, o IsiX deixa a lista de exames em um e abre as imagens no outro; com três, usa os outros dois. Para mudar,
+abra **Ajustes… > Janelas e telas**: **Banco de dados** diz em que monitor fica a lista, e **Visualizadores 2D**, quais recebem
+imagens.
 
-Com imagens em mais de um monitor:
+**O laudo no monitor da lista, as imagens no outro** (como vem de fábrica):
+
+- o laudo continua à vista, e também o que estiver aberto ao lado dele, como a página do PACS. Sem o NeuroLaudo, o IsiX põe a lista
+  por cima a cada exame que chega e a cada clique em uma imagem;
+- para ver a lista, clique no ícone do IsiX no Dock ou, com **⇧** apertada, no botão **Banco de dados** da barra das imagens (sem ⇧, ele
+  também fecha as imagens). Ela sai da frente quando você abre um exame ou volta ao laudo;
+- os avisos, as escalas e o painel de teclas aparecem no monitor das imagens.
+
+**Imagens nos dois monitores** (ligue **Visualizadores 2D** também no da lista):
 
 - o exame abre repartido entre eles, e a primeira série fica ativa no da esquerda;
+- um clique em uma imagem só muda o monitor em que você clicou: o laudo que está por cima das imagens do outro continua ali;
 - **U** põe os dois exames lado a lado no monitor em que você estava lendo, e o outro continua com as séries dele. Com dois
   monitores em pé, cada exame ocupa um: o atual à esquerda, o anterior à direita. Se você lia na tela menor (a do MacBook, por
   exemplo) e há uma bem maior, os dois vão para a maior. **U** de novo devolve tudo ao lugar;

@@ -394,6 +394,20 @@ anteriores, com mouse e teclado; o que vem do código está marcado.
 - Com outro programa na frente (o Laudite), o IsiX não tem janela ativa e, ao arrumar, dá a vez à última janela que pôs no lugar
   (`ViewerWindowArranger.tile`): a tecla ⌃⌥ seguinte valia para outra série, também com um monitor só. O complemento devolve a vez
   (`AppKitDesk.keepTurn`).
+- Ao vir para a frente (um clique em uma imagem, um exame que chega por link), o IsiX traz todas as janelas dele
+  (`ApplicationLifecycle.willBecomeActive`, com `.activateAllWindows`): com a lista em um monitor e as imagens no outro, a lista cobria o
+  laudo inteiro. O clique chega antes do aviso do macOS, e o aviso vem duas vezes, a segunda meio segundo depois, já com a lista na frente. O
+  complemento anota a ordem das janelas no primeiro aviso e, nos monitores em que o usuário não clicou, põe as do IsiX de volta embaixo das
+  que as cobriam: `order(.below, relativeTo:)` aceita a janela de outro programa (`Core/ReportScreen.swift`, `UI/AppKitDesk.swift`). A cada
+  aviso repetido, que com o IsiX ocupado pode vir segundos depois, faz isso de novo. Medido no Mac Intel virtual, bem mais lento que um Mac de
+  verdade: o laudo fica coberto uns 50 a 100 milésimos de segundo por clique, e até meio segundo no primeiro clique depois de abrir um exame.
+- O botão **Banco de dados** da barra das imagens fecha as imagens e mostra a lista (`databaseWindow:`); com ⇧, só mostra a lista. Ao fechar a
+  última imagem com ⌘W, a lista passa a ser a janela ativa, e o complemento a põe à vista (`AppKitDesk.becameKey`).
+- O macOS guarda a posição de um painel (`setFrameAutosaveName`), mas, quando o IsiX é aberto de novo, leva para o monitor principal, na mesma
+  proporção, o que estava no segundo: as escalas voltavam para cima do laudo. O complemento guarda os lugares dele em `NeuroLaudoLugares`, um
+  para cada conjunto de monitores (`Core/PanelPlace.swift`, `UI/PanelKeeper.swift`).
+- **Ocultar a janela do banco de dados enquanto houver visualizadores 2D abertos**, na mesma tela de ajustes (`HidesDatabaseWindowWhileReading`),
+  vem desligada. Ligada, a lista some com a primeira imagem e volta quando a última fecha.
 - Os servidores do GitHub só têm uma tela; `mac/teste/tela.m` cria as outras com as classes de tela virtual do próprio macOS.
 
 **Séries e exames**

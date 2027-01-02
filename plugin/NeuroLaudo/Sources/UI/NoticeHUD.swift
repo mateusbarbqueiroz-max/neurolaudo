@@ -40,7 +40,7 @@ import AppKit
         panel.contentView = back
     }
 
-    /// Mostra embaixo, no meio da tela da janela `window`, por `seconds`; `nil`: até `hide`.
+    /// Mostra embaixo, no meio da tela da janela `window` ou, com o laudo na frente, da tela das imagens, por `seconds`; `nil`: até `hide`.
     func present(near window: NSWindow?, for seconds: TimeInterval?) {
         hiding?.cancel()
         stack.layoutSubtreeIfNeeded()
@@ -48,7 +48,7 @@ import AppKit
         let widest = stack.arrangedSubviews.map(\.fittingSize.width).max() ?? 0
         let size = NSSize(width: max(stack.fittingSize.width, widest + stack.edgeInsets.left + stack.edgeInsets.right).rounded(.up),
                           height: stack.fittingSize.height)
-        let screen = window?.screen ?? NSApp.mainWindow?.screen ?? NSScreen.main
+        let screen = (NSApp.isActive ? window?.screen ?? NSApp.mainWindow?.screen : nil) ?? AppKitDesk.noticeScreen
         let area = screen?.visibleFrame ?? .zero
         panel.setFrame(NSRect(x: (area.midX - size.width / 2).rounded(), y: area.minY + 56, width: size.width, height: size.height), display: true)
         panel.alphaValue = 1

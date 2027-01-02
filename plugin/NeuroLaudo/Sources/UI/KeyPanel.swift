@@ -6,6 +6,7 @@ import AppKit
 final class KeyPanel: NSPanel {
     /// Devolve verdadeiro se usou a tecla.
     var onKey: ((_ letter: String, _ code: UInt16) -> Bool)?
+    private var keeper: PanelKeeper?
 
     init(title: String, size: NSSize) {
         // `nonactivatingPanel`: chamado com o programa do laudo na frente, recebe as teclas e, ao fechar, elas voltam para o laudo.
@@ -19,18 +20,16 @@ final class KeyPanel: NSPanel {
         appearance = NSAppearance(named: .darkAqua)
     }
 
-    /// Do tamanho do conteúdo e, na primeira vez, embaixo à direita, para não cobrir a imagem que se está avaliando. Depois,
-    /// onde o usuário deixou.
+    /// Do tamanho do conteúdo e onde o usuário o deixou; antes disso, embaixo à direita, para não cobrir a imagem que se está avaliando.
     func settle(name: String) {
         contentView?.layoutSubtreeIfNeeded()
-        let size = contentView?.fittingSize ?? frame.size
-        setContentSize(size)
-        if let area = NSScreen.main?.visibleFrame { setFrameOrigin(NSPoint(x: area.maxX - frame.width - 20, y: area.minY + 20)) }
-        setFrameAutosaveName(name)
-        // A posição guardada traz também o tamanho de antes.
-        let top = NSPoint(x: frame.minX, y: frame.maxY)
-        setContentSize(size)
-        setFrameTopLeftPoint(top)
+        setContentSize(contentView?.fittingSize ?? frame.size)
+        keeper = PanelKeeper(self, name: name) { area, size in NSPoint(x: area.maxX - size.width - 20, y: area.minY + size.height + 20) }
+    }
+
+    override func makeKeyAndOrderFront(_ sender: Any?) {
+        keeper?.place()
+        super.makeKeyAndOrderFront(sender)
     }
 
     override var canBecomeKey: Bool { true }

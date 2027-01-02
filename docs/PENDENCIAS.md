@@ -114,6 +114,11 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
   monitores, exames sintéticos e o IsiX 6.2.2 em português. Corrigido: o exame que abria com uma série por monitor e não era arrumado, o
   **U** que empurrava séries de um monitor para o outro, a série ativa que mudava sozinha e o **N Z** que trazia série já fechada. A mudança
   da série ativa acontecia também com um monitor só, com o Laudite na frente (`docs/ANALISE-PLANTAO.md`). Falta ver nos monitores do usuário.
+- **O laudo em um monitor e as imagens no outro** (02/01/2027), o arranjo de fábrica, depois que o usuário disse que lauda com dois monitores.
+  Corrigido: a lista de exames que cobria o laudo a cada exame e a cada clique em uma imagem; os avisos e painéis que saíam por cima dele; e os
+  painéis arrastados para o segundo monitor, que voltavam para o do laudo ao reabrir o IsiX. Com imagens nos dois monitores, o clique em uma
+  imagem só muda o monitor em que foi dado. Conferido com um editor de texto no lugar do Laudite, em telas virtuais. Falta ver nos monitores
+  do usuário, com o Laudite de verdade.
 - **Versão publicada em 01/01/2027**: 698 testes do complemento e 80 do motor em Linux e, dentro do IsiX 6.2.2, o teste completo com
   77 de 77 conferências (servidor com chip da Apple, macOS 26). O que mudou desde 30/12:
   - a revisão do programa inteiro e o uso com exames reais públicos, também dentro do IsiX: erros corrigidos, medidas e limites em

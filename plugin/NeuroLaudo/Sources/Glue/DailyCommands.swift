@@ -1111,6 +1111,7 @@ extension NeuroLaudoPlugin {
         guard before != place.study else { return }
         if let before { left(before) }
         let others = memory.studies(besides: id)
+        if !others.contains(place.study) { desk?.uncoverReport() }
         let mine = patient(of: place.study)
         if let toolStudy, !patient(of: toolStudy).isSame(as: mine) { closeTools() }
         if others.union(before.map { [$0] } ?? []).contains(where: { patient(of: $0).isSame(as: mine) }) {

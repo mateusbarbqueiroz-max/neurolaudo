@@ -199,6 +199,17 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    func testTheReportInTheOtherMonitorComesBackOncePerExam() throws {
+        try onMain { h in
+        for (study, series, count) in [("study-1", "a", 1), ("study-1", "b", 1), ("study-2", "c", 2)] {
+            let viewer = h.addViewer(study: study, series: series)
+            h.context.stubEmit(.viewerOpened(viewer.id), kind: .viewerOpened)
+            // K com a lista de exames à mostra: outra série do mesmo exame não a esconde.
+            XCTAssertEqual(h.desk.uncovered, count, "\(study), série \(series)")
+        }
+        }
+    }
+
     func testKneeIsLeftAtTheFirstSlice() throws {
         try onMain { h in
         h.loadPatients()
