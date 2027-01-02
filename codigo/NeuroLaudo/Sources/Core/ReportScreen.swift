@@ -42,16 +42,17 @@ struct ReportScreen {
     /// As janelas que voltam para baixo do laudo com um clique em `window`, no monitor de imagens `screen`; `nil`: fora deles.
     mutating func clicked(_ window: Int, on screen: Int?) -> [Place] {
         // O painel do complemento também pode estar no monitor do laudo: um clique nele não é ir à lista.
-        if screen != nil { visited.insert(screen) } else { called(window) }
+        if screen != nil { visited.insert(screen) } else { called(window, sinceAction: 0) }
         return screen == nil ? [] : covered.filter { !visited.contains($0.screen) }
     }
 
-    /// Esta janela foi ativada por um comando do IsiX. Devolve se é uma das que voltariam para baixo do laudo.
+    /// Esta janela do IsiX passou a ser a ativa. Se foi o usuário que a chamou, devolve-a: as do monitor dela ficam à vista. O macOS também
+    /// passa a vez, com atraso, a uma imagem de outro monitor: ali só vale o que vem logo depois de um clique ou de uma tecla (`sinceAction`).
     @discardableResult
-    mutating func called(_ window: Int) -> Bool {
-        guard let place = covered.first(where: { $0.window == window }) else { return false }
+    mutating func called(_ window: Int, sinceAction: Double) -> Place? {
+        guard let place = covered.first(where: { $0.window == window }), place.screen == nil || sinceAction < 1 else { return nil }
         visited.insert(place.screen)
-        return true
+        return place
     }
 
     /// Um exame abriu: a lista já serviu, e as imagens novas ficam à vista em todos os monitores delas.

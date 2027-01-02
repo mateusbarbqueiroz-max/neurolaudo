@@ -28,9 +28,12 @@ import CoreData
     private var lead: LeadWindow?
     private weak var leading: NSWindow?
     private var arranged: Set<Int> = []
-    /// As janelas do IsiX que o laudo cobria quando o IsiX veio para a frente, com as imagens em outro monitor; `nil`: ele não está na frente.
+    /// As janelas do IsiX que as de outros programas cobriam quando ele veio para a frente; `nil`: ele não está na frente.
     private var report: ReportScreen?
     private var cameForwardAt = 0.0
+    /// As que `uncover` mantém embaixo do laudo.
+    private var lowered: [ReportScreen.Place] = []
+    /// O clique que traz o IsiX para a frente chega antes do aviso do macOS.
     private weak var clickedWindow: NSWindow?
     private var clickedAt = 0.0
     /// Quando `returnToPreviousApp` devolveu a vez ao laudo.
@@ -63,31 +66,52 @@ import CoreData
 
     // MARK: o laudo no outro monitor
 
+    private static var antigo: Bool { UserDefaults.standard.bool(forKey: "NeuroLaudoProva") }
+    private static var marco = 0.0
+    private static func prova(_ text: String) {
+        PluginLog.note("PROVA \(Int((ProcessInfo.processInfo.systemUptime - marco) * 1000)) ms: \(text)")
+    }
+
     private func watchReport() {
         NotificationCenter.default.addObserver(self, selector: #selector(willComeForward(_:)), name: NSApplication.willBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(wentBack(_:)), name: NSApplication.didResignActiveNotification, object: nil)
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             if let self, let window = event.window, window.level == .normal {
-                self.clickedWindow = window
-                self.clickedAt = ProcessInfo.processInfo.systemUptime
-                self.clicked(window)
+                Self.marco = ProcessInfo.processInfo.systemUptime
+                Self.prova("clique na janela \(window.windowNumber), feito \(Int((Self.marco - event.timestamp) * 1000)) ms antes; na frente: \(self.report != nil)")
+                if self.report == nil || Self.antigo {
+                    self.clickedWindow = window
+                    self.clickedAt = ProcessInfo.processInfo.systemUptime
+                } else {
+                    self.clicked(window)
+                }
             }
             return event
         }
     }
 
-    /// O IsiX pede ao macOS todas as janelas dele, e o macOS avisa duas vezes: só na primeira elas ainda estão no lugar.
+    /// A cada aviso do macOS, e são pelo menos dois, o IsiX pede todas as janelas dele: só no primeiro elas ainda estão no lugar.
     @objc private func willComeForward(_ note: Notification) {
-        guard report == nil else { return }
+        guard report == nil else {
+            Self.prova("aviso repetido; embaixo: \(lowered.count)")
+            if !Self.antigo { uncover(lowered) }
+            return
+        }
         report = Self.reportScreen
+        Self.prova("primeiro aviso; cobertas: \(report?.covered.count ?? 0); idade do clique: \(Int((ProcessInfo.processInfo.systemUptime - clickedAt) * 1000))")
         cameForwardAt = ProcessInfo.processInfo.systemUptime
         // Ao concluir, o IsiX vem para a frente por um instante, por conta do próprio complemento.
-        if cameForwardAt - returnedAt > 1 { uncovering?.cancel() }
-        // O clique que traz o IsiX para a frente chega antes deste aviso.
-        if let clickedWindow, cameForwardAt - clickedAt < 1 { clicked(clickedWindow) }
+        if cameForwardAt - returnedAt > 1 { uncover([]) }
+        // Com o IsiX ocupado (um exame que ainda abre), o aviso demora.
+        if let clickedWindow, cameForwardAt - clickedAt < (Self.antigo ? 1 : 5) { clicked(clickedWindow) }
+        clickedWindow = nil
     }
 
-    @objc private func wentBack(_ note: Notification) { report = nil }
+    @objc private func wentBack(_ note: Notification) {
+        Self.prova("saiu da frente")
+        report = nil
+        clickedWindow = nil
+    }
 
     private func clicked(_ window: NSWindow) {
         let screen = ScreenOrder.screen(of: window.frame, among: Self.monitors.map(\.frame))
@@ -99,6 +123,8 @@ import CoreData
     /// Põe estas janelas embaixo do laudo, e de novo enquanto os pedidos atrasados do IsiX as trouxerem para a frente.
     private func uncover(_ places: [ReportScreen.Place]) {
         uncovering?.cancel()
+        lowered = places
+        Self.prova("embaixo do laudo: \(places.map(\.window))")
         guard !places.isEmpty else { return }
         Self.lower(places)
         uncovering = Task { @MainActor in
@@ -119,6 +145,7 @@ import CoreData
         let order = windowsOnScreen.map(\.number)
         for place in places {
             guard let mine = order.firstIndex(of: place.window), let cover = order.firstIndex(of: place.under), mine < cover else { continue }
+            prova("volta para baixo: \(place.window)")
             NSApp.window(withWindowNumber: place.window)?.order(.below, relativeTo: place.under)
         }
     }
@@ -388,9 +415,13 @@ import CoreData
     /// A vez volta depois que os avisos atrasados do macOS passaram; antes, eles a tirariam de novo.
     @objc private func becameKey(_ note: Notification) {
         guard let window = note.object as? NSWindow else { return }
+        Self.prova("ativa: \(window.windowNumber) \(window.className); há \(Int(Self.sinceClick * 1000)) ms do clique; perdida: \(isStray(window))")
         guard isStray(window) else {
             // Logo que vem para a frente, sem imagens na tela, o IsiX ativa a lista por conta própria.
-            if ProcessInfo.processInfo.systemUptime - cameForwardAt > 1, report?.called(window.windowNumber) == true { uncovering?.cancel() }
+            guard ProcessInfo.processInfo.systemUptime - cameForwardAt > 1,
+                  let place = report?.called(window.windowNumber, sinceAction: Self.antigo ? 0 : min(Self.sinceClick, Self.sinceKey)) else { return }
+            Self.prova("chamada: \(place.window)")
+            uncover(lowered.filter { $0.screen != place.screen })
             return
         }
         Task { @MainActor [weak self, weak window] in
@@ -404,12 +435,20 @@ import CoreData
     private func isStray(_ window: NSWindow) -> Bool {
         guard let lead, let leading, leading.isVisible, window !== leading, arranged.contains(window.windowNumber),
               window.screen !== leading.screen else { return false }
-        let now = ProcessInfo.processInfo.systemUptime, clicks: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        let click = clicks.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .infinity
+        let now = ProcessInfo.processInfo.systemUptime
         let shortcut = NSApp.currentEvent.flatMap { event in
             event.type == .keyDown && event.modifierFlags.contains(.command) ? now - event.timestamp : nil
         }
-        return lead.isStray(now: now, sinceClick: click, sinceShortcut: shortcut)
+        return lead.isStray(now: now, sinceClick: Self.sinceClick, sinceShortcut: shortcut)
+    }
+
+    /// Há quantos segundos o usuário clicou, em qualquer programa.
+    private static var sinceClick: Double {
+        [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].map { seconds(since: $0) }.min() ?? .infinity
+    }
+    private static var sinceKey: Double { seconds(since: .keyDown) }
+    private static func seconds(since type: CGEventType) -> Double {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type)
     }
 
     /// Enfileira as janelas na ordem pedida. O IsiX dá os lugares pela posição em que as encontra, e a cada série que abre
