@@ -499,6 +499,7 @@ extension NeuroLaudoPlugin {
     func compare(_ viewer: IsiXViewer?, _ window: NSWindow?) throws {
         guard let front = viewer, front.isOpen else { throw PluginFailure("Abra a série que você quer comparar e repita o comando.") }
         if let pair = pairShown {
+            if joinPlanes(pair, from: front) { return }
             endPair(pair, from: front)
             if front.id == pair.viewer || front.id == pair.priorViewer {
                 presenter?.show(MeasureOutcome(title: "Todas as janelas", text: "U compara de novo.", copyText: ""), in: nil)
@@ -645,7 +646,7 @@ extension NeuroLaudoPlugin {
         if let closes { memory.openedAside(closes) }
         pairShown = ShownPair(viewer: current.id, priorViewer: prior.id, current: plan.current, prior: plan.prior, closes: closes,
                               isWaiting: !plan.isMatched)
-        askedFrom = asked
+        askedFrom = asked.flatMap { PairedPlanes.pose($0) == nil ? nil : $0 }
         roles = (prior: plan.prior.study, current: plan.current.study)
         memory.focus(on: current.id, reading: plan.current.study, at: now(), isCertain: true)
         guard plan.isMatched else {
@@ -721,6 +722,8 @@ extension NeuroLaudoPlugin {
             self.presenter?.show(CompareCommand.outcome(plan, level: level, isFirst: isFirst, note: opens ? "Preparando o MPR dele…" : nil), in: window)
             guard opens else { return }
             if let problem = await self.openPlanes(plan, current, prior), !Task.isCancelled, self.isShowing(plan) {
+                // Com a comparação já na tela, as séries dela estão atrás do MPR que se abriu.
+                if !isFirst { self.desk?.pair(plan.current, with: plan.prior) }
                 self.presenter?.show(CompareCommand.outcome(plan, level: level, isFirst: isFirst, note: problem), in: window)
             }
         }
@@ -735,8 +738,9 @@ extension NeuroLaudoPlugin {
 
     /// Abre o MPR do outro exame ao lado do que estava na frente, no mesmo ponto e com a mesma inclinação. Devolve o que dizer se não abriu.
     private func openPlanes(_ plan: CompareCommand.Plan, _ current: IsiXViewer, _ prior: IsiXViewer) async -> String? {
-        guard let asked = askedFrom, let desk, let source = try? asked.snapshot().source, PairedPlanes.pose(asked) != nil else { return nil }
+        guard let asked = askedFrom, let desk, let source = try? asked.snapshot().source else { return nil }
         askedFrom = nil
+        triedPlanes.insert(asked.id)
         guard let own = await PairedPlanes.volume(of: current), let other = await PairedPlanes.volume(of: prior) else {
             return "O MPR dele não abre: a série não é um volume de cortes finos."
         }
@@ -769,6 +773,19 @@ extension NeuroLaudoPlugin {
         }
         presenter?.show(CompareCommand.planesOutcome(plan), in: nil)
         return nil
+    }
+
+    /// A comparação já estava na tela quando se abriu o MPR de uma das duas séries: o do outro exame entra ao lado, e é o U seguinte que
+    /// desfaz o par.
+    private func joinPlanes(_ pair: ShownPair, from front: IsiXViewer) -> Bool {
+        guard planes == nil, !pair.isWaiting, desk?.isReconstructionInFront == true, let context else { return false }
+        let (viewer, window) = underCross(front)
+        guard let window, !triedPlanes.contains(window.id), PairedPlanes.pose(window) != nil, viewer.id == pair.viewer || viewer.id == pair.priorViewer,
+              isHead(viewer), let plan = try? CompareCommand.plan(for: pair.current, with: pair.prior, database: context.database()),
+              plan.lacking == nil else { return false }
+        askedFrom = window
+        level(plan, nil)
+        return true
     }
 
     /// O MPR que acabou de abrir a partir desta janela, quando o IsiX terminar de montá-lo.

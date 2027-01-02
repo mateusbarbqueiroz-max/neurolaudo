@@ -697,6 +697,8 @@ import CoreData
     func pair(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool {
         // Com a área de antes: se ela mudou, o que se guardou não serve mais.
         let before = isAreaNew ? [] : kept
+        // A comparação que já estava na tela, com um MPR aberto depois por cima dela.
+        if coveredReconstruction?.isVisible != true { coveredReconstruction = reconstructionInFront }
         arrange(focus: current)
         let windows = shown, screens = Self.monitors.map(\.frame)
         guard let left = windows.first(where: { $0.place == current })?.window,
@@ -767,6 +769,9 @@ import CoreData
               left !== right else { return false }
         // O MPR ocupa a parte útil do monitor inteiro, e não a área das imagens: é assim que o IsiX o abre.
         let screens = Self.monitors, frames = screens.map(\.frame), read = planesKept.first?.frame ?? left.frame
+        // Ao desfazer o par, é o MPR do exame atual que fica, no tamanho do que estava aberto.
+        coveredReconstruction = left
+        if !planesKept.contains(where: { $0.window === left }) { planesKept.append((left, read)) }
         let room = PairRoom.frames(areas: screens.map(\.visibleFrame), home: ScreenOrder.screen(of: read, among: frames) ?? 0,
                                    hidden: Set(frames.indices.filter { underReport.contains(frames[$0]) }))
         hold(left, among: shown.map(\.window) + [right])

@@ -97,6 +97,7 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
             if pairShown == nil {
                 planes = nil
                 askedFrom = nil
+                triedPlanes = []
             }
             if pairShown == nil { desk?.captureSeriesKeys(nil) } else { desk?.captureSeriesKeys { [weak self] step in self?.stepPair(step) } }
         }
@@ -107,6 +108,8 @@ public final class NeuroLaudoPlugin: IsiXPlugin {
     }
     /// O MPR que estava na frente quando se pediu a comparação: o do outro exame entra ao lado dele.
     var askedFrom: IsiXMPRWindow?
+    /// Os MPR que já receberam, ou não puderam receber, o do outro exame: neles, U desfaz a comparação.
+    var triedPlanes: Set<UUID> = []
     /// O encaixe dos dois volumes; trocado pelos testes, em que ele demora.
     var matchVolumes: @Sendable (CoarseVolume, CoarseVolume) -> RigidFit? = { RigidMatch.fit(from: $0, to: $1) }
     /// Os exames que U pôs lado a lado, enquanto os dois estiverem na tela e ninguém desfizer: mesmo sem o par, a janela do
