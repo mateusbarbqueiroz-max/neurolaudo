@@ -636,10 +636,15 @@ extension NeuroLaudoPlugin {
         // Com um dos exames ainda chegando do PACS, a série que falta pode estar por vir.
         let others = [sides.current.uid, sides.prior.uid].contains(where: autoOpen.isArriving) ? nil
             : (try? ProtocolCommands.order(of: place.study, database: database, store: settingsInUse)) ?? []
-        let plan = sides.current.uid == place.study
-            ? try CompareCommand.plan(for: place, at: CompareCommand.height(shownIn: front), inPrior: sides.prior.uid, orElse: others, database: database)
-            : try CompareCommand.plan(prior: place, at: CompareCommand.height(shownIn: front), inCurrent: sides.current.uid, reading: left?.focus, isAsked: isAsked,
-                                      isArriving: autoOpen.isArriving(sides.prior.uid), database: database)
+        let isFromPlanes = asked.map { PairedPlanes.pose($0) != nil } ?? false, usual = Result {
+            sides.current.uid == place.study
+                ? try CompareCommand.plan(for: place, at: CompareCommand.height(shownIn: front), inPrior: sides.prior.uid, orElse: others, database: database)
+                : try CompareCommand.plan(prior: place, at: CompareCommand.height(shownIn: front), inCurrent: sides.current.uid, reading: left?.focus, isAsked: isAsked,
+                                          isArriving: autoOpen.isArriving(sides.prior.uid), database: database)
+        }
+        let volume = isFromPlanes && others != nil && sides.current.uid == place.study && isHead(front)
+            ? try CompareCommand.volume(for: place, inPrior: sides.prior.uid, insteadOf: try? usual.get(), database: database) : nil
+        let plan = try volume ?? usual.get()
         // O exame que se lia e que saiu da tela para o antigo entrar: volta agora em uma janela e, depois do par, inteiro.
         let returned = left.flatMap { memory.replaced(by: place.study).contains($0.study) && !onScreen.contains($0.study) ? $0 : nil }
         desk?.keepLayout()
@@ -654,7 +659,7 @@ extension NeuroLaudoPlugin {
         if let closes { memory.openedAside(closes) }
         pairShown = ShownPair(viewer: current.id, priorViewer: prior.id, current: plan.current, prior: plan.prior, closes: closes,
                               isWaiting: !plan.isMatched)
-        askedFrom = asked.flatMap { PairedPlanes.pose($0) == nil ? nil : $0 }
+        askedFrom = isFromPlanes ? asked : nil
         roles = (prior: plan.prior.study, current: plan.current.study)
         memory.focus(on: current.id, reading: plan.current.study, at: now(), isCertain: true)
         guard plan.isMatched else {
@@ -709,8 +714,8 @@ extension NeuroLaudoPlugin {
         }
     }
 
-    /// Leva o exame anterior ao nível do atual, trava os dois e diz o que está à mostra.
-    private func level(_ plan: CompareCommand.Plan, _ window: NSWindow?, isFirst: Bool = false) {
+    /// Leva o exame anterior ao nível do atual, trava os dois e diz o que está à mostra. `note`: o que mais dizer.
+    private func level(_ plan: CompareCommand.Plan, _ window: NSWindow?, isFirst: Bool = false, note: String? = nil) {
         levelTask?.cancel()
         pairShown?.twins = nil
         levelTask = Task { @MainActor [weak self] in
@@ -726,10 +731,12 @@ extension NeuroLaudoPlugin {
             guard !Task.isCancelled, self.pairShown?.prior == plan.prior else { return }
             if level != .unavailable { self.desk?.lockSeries() }
             self.pairShown?.twins = twins
-            let opens = self.askedFrom != nil && plan.lacking == nil && spine == .notSpine && self.isHead(current)
-            self.presenter?.show(CompareCommand.outcome(plan, level: level, isFirst: isFirst, note: opens ? "Preparando o MPR dele…" : nil), in: window)
+            let opens = self.askedFrom != nil && plan.instead == nil && spine == .notSpine && self.isHead(current)
+            self.presenter?.show(CompareCommand.outcome(plan, level: level, isFirst: isFirst, note: opens ? "Preparando o MPR dele…" : note), in: window)
             guard opens else { return }
             if let problem = await self.openPlanes(plan, current, prior), !Task.isCancelled, self.isShowing(plan) {
+                // A série do anterior só entrou para o MPR: sem ele, volta a que se compara corte a corte.
+                if let usual = plan.usual.first, (try? self.show(usual, inFront: !isFirst, note: problem)) != nil { return }
                 // Com a comparação já na tela, as séries dela estão atrás do MPR que se abriu.
                 if !isFirst { self.desk?.pair(plan.current, with: plan.prior) }
                 self.presenter?.show(CompareCommand.outcome(plan, level: level, isFirst: isFirst, note: problem), in: window)
@@ -762,7 +769,9 @@ extension NeuroLaudoPlugin {
         guard !Task.isCancelled, isShowing(plan) else { return nil }
         PluginLog.note("MPR dos dois exames: " + (fit.map { "semelhança \(Fmt.number($0.score, decimals: 2)), confirmado em \(Int(($0.agreement * 100).rounded())) %, \(Int($0.move.degrees.rounded())) graus" }
             ?? "sem encaixe"))
-        guard let fit, fit.isCertain else { return "O MPR dele não abriu: não deu para alinhar os dois exames com segurança." }
+        guard let fit, fit.isCertain(isMixed: CompareCommand.isMixed(plan, database: try? context?.database())) else {
+            return "O MPR dele não abriu: não deu para alinhar os dois exames com segurança."
+        }
         await closeUncorrected(missing, place)
         guard !Task.isCancelled, isShowing(plan) else { return nil }
         guard desk.openPlanes(of: place), let opened = await planesWindow(of: missing) else {
@@ -800,9 +809,12 @@ extension NeuroLaudoPlugin {
         guard planes == nil, !pair.isWaiting, desk?.isReconstructionInFront == true, let context else { return false }
         let (viewer, window) = underCross(front)
         guard let window, !triedPlanes.contains(window.id), PairedPlanes.pose(window) != nil, viewer.id == pair.viewer || viewer.id == pair.priorViewer,
-              isHead(viewer), let plan = try? CompareCommand.plan(for: pair.current, with: pair.prior, database: context.database()),
-              plan.lacking == nil else { return false }
+              isHead(viewer), let database = try? context.database(),
+              let plan = try? CompareCommand.plan(for: pair.current, with: pair.prior, database: database) else { return false }
         askedFrom = window
+        // A do anterior tem cortes grossos: entra a fina dele.
+        if viewer.id == pair.viewer, let volume = try? CompareCommand.volume(for: pair.current, inPrior: pair.prior.study, insteadOf: plan, database: database),
+           (try? show(volume)) != nil { return true }
         level(plan, nil)
         return true
     }
@@ -986,8 +998,8 @@ extension NeuroLaudoPlugin {
         }
     }
 
-    /// Mostra outro par de séries nas mesmas duas janelas.
-    private func show(_ plan: CompareCommand.Plan) throws {
+    /// Mostra outro par de séries nas mesmas duas janelas. `inFront`: elas podem estar atrás de um MPR.
+    private func show(_ plan: CompareCommand.Plan, inFront: Bool = false, note: String? = nil) throws {
         guard let pair = pairShown else { return }
         // Antes de trocar: o IsiX avisa da série nova durante a troca.
         pairShown?.current = plan.current
@@ -1000,7 +1012,8 @@ extension NeuroLaudoPlugin {
             throw PluginFailure("Não consegui trocar a série. Escolha-a pela miniatura.")
         }
         pairShown?.isWaiting = false
-        level(plan, nil)
+        if inFront { desk?.pair(plan.current, with: plan.prior) }
+        level(plan, nil, note: note)
     }
 
     /// Fora do aviso do IsiX que pediu: a janela ainda está sendo montada.

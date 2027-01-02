@@ -15,6 +15,10 @@ import IsiXPluginKit
         var lacking: String?
         /// A série do exame atual que entrou no lugar dela.
         var instead: String?
+        /// A do anterior entrou pelos cortes finos, para o MPR dele.
+        var isVolume = false
+        /// Nesse caso, a que entraria sem o MPR, se é outra: volta se ele não abrir. No máximo uma.
+        var usual: [Plan] = []
     }
 
     /// Os dois exames a pôr lado a lado, com `front` na frente; `nil` se o paciente não tem outro comparável neste Mac.
@@ -114,6 +118,24 @@ import IsiXPluginKit
         throw PluginFailure("O exame anterior\(dateText(study.date)) não tem série equivalente a «\(info.description)».")
     }
 
+    /// Com o MPR de `current` na frente, o que se compara é outro MPR: serve a série do anterior que tem cortes finos, mesmo de outro plano, com
+    /// ou sem contraste. `usual`: o par de sempre. `nil`: ele já serve, ou o anterior não tem outra.
+    static func volume(for current: SeriesPlace, inPrior prior: String, insteadOf usual: Plan?, database: IsiXDatabase) throws -> Plan? {
+        let isSame = usual?.current == current
+        if isSame, let series = usual?.priorSeries, VolumeChoice.isThin(series) { return nil }
+        guard let info = try HeaderReader.info(ofSeries: current.series, database: database),
+              let best = VolumeChoice.twin(of: info, in: try HeaderReader.series(inStudy: prior, database: database)) else { return nil }
+        return Plan(current: current, prior: SeriesPlace(study: prior, series: best.uid), priorStudy: try studyInfo(prior, database), priorSeries: best,
+                    lacking: SeriesClassifier.classify(best) == SeriesClassifier.classify(info) ? nil : info.description, isVolume: true,
+                    usual: isSame ? [usual].compactMap { $0 } : [])
+    }
+
+    /// Um T1 com contraste ao lado de um sem contraste.
+    static func isMixed(_ plan: Plan, database: IsiXDatabase?) -> Bool {
+        guard let database, let now = try? HeaderReader.info(ofSeries: plan.current.series, database: database) else { return false }
+        return Set([SeriesClassifier.classify(now), SeriesClassifier.classify(plan.priorSeries)]) == [.t1, .t1Contrast]
+    }
+
     /// O par com a série do exame anterior que o usuário escolheu.
     static func plan(for current: SeriesPlace, with prior: SeriesPlace, database: IsiXDatabase) throws -> Plan {
         guard let series = try HeaderReader.info(ofSeries: prior.series, database: database) else {
@@ -165,9 +187,7 @@ import IsiXPluginKit
     /// `note`: o que dizer no lugar de como seguir.
     static func outcome(_ plan: Plan, level: Level, isFirst: Bool, note: String? = nil) -> MeasureOutcome {
         var text = "«\(plan.priorSeries.description)»\(dateText(plan.priorStudy.date))"
-        if let lacking = plan.lacking {
-            text = "O exame anterior não tem equivalente a «\(lacking)». Comparando " + (plan.instead.map { "«\($0)» " } ?? "") + "com " + text
-        }
+        if let lacks = lackingText(plan) { text = lacks + "Comparando " + (plan.instead.map { "«\($0)» " } ?? "") + "com " + text }
         switch level {
         case .matched: text += ", no mesmo nível."
         case .tilted(let degrees):
@@ -180,9 +200,14 @@ import IsiXPluginKit
         return MeasureOutcome(title: "Exame anterior na tela", text: text, copyText: "")
     }
 
+    private static func lackingText(_ plan: Plan) -> String? {
+        plan.lacking.map { "O exame anterior não tem equivalente a «\($0)»" + (plan.isVolume ? " em cortes finos. " : ". ") }
+    }
+
     /// O que dizer com os MPR dos dois exames lado a lado.
     static func planesOutcome(_ plan: Plan) -> MeasureOutcome {
-        MeasureOutcome(title: "MPR dos dois exames", text: "«\(plan.priorSeries.description)»\(dateText(plan.priorStudy.date)) ao lado, no mesmo ponto e na mesma "
+        MeasureOutcome(title: "MPR dos dois exames", text: (lackingText(plan) ?? "")
+            + "«\(plan.priorSeries.description)»\(dateText(plan.priorStudy.date)) ao lado, no mesmo ponto e na mesma "
             + "inclinação. Mexa em um e o outro acompanha. Y volta às séries, e U, ao MPR de antes.", copyText: "")
     }
 
