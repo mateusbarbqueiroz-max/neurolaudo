@@ -643,7 +643,7 @@ extension NeuroLaudoPlugin {
                                           isArriving: autoOpen.isArriving(sides.prior.uid), database: database)
         }
         let volume = isFromPlanes && others != nil && sides.current.uid == place.study && isHead(front)
-            ? try CompareCommand.volume(for: place, inPrior: sides.prior.uid, insteadOf: try? usual.get(), database: database) : nil
+            ? try? CompareCommand.volume(for: place, inPrior: sides.prior.uid, insteadOf: try? usual.get(), database: database) : nil
         let plan = try volume ?? usual.get()
         // O exame que se lia e que saiu da tela para o antigo entrar: volta agora em uma janela e, depois do par, inteiro.
         let returned = left.flatMap { memory.replaced(by: place.study).contains($0.study) && !onScreen.contains($0.study) ? $0 : nil }
@@ -769,7 +769,7 @@ extension NeuroLaudoPlugin {
         guard !Task.isCancelled, isShowing(plan) else { return nil }
         PluginLog.note("MPR dos dois exames: " + (fit.map { "semelhança \(Fmt.number($0.score, decimals: 2)), confirmado em \(Int(($0.agreement * 100).rounded())) %, \(Int($0.move.degrees.rounded())) graus" }
             ?? "sem encaixe"))
-        guard let fit, fit.isCertain(isMixed: CompareCommand.isMixed(plan, database: try? context?.database())) else {
+        guard let fit, fit.isCertain(isMixed: plan.isMixedT1) else {
             return "O MPR dele não abriu: não deu para alinhar os dois exames com segurança."
         }
         await closeUncorrected(missing, place)

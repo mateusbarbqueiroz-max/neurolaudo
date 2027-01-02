@@ -9,6 +9,7 @@ import IsiXPluginKit
         var prior: SeriesPlace
         var priorStudy: StudyInfo
         var priorSeries: SeriesInfo
+        var currentSeries: SeriesInfo?
         /// Falso enquanto a série equivalente do anterior ainda não chegou do PACS.
         var isMatched = true
         /// A série que se lia, se o exame anterior não tem equivalente a ela.
@@ -19,6 +20,14 @@ import IsiXPluginKit
         var isVolume = false
         /// Nesse caso, a que entraria sem o MPR, se é outra: volta se ele não abrir. No máximo uma.
         var usual: [Plan] = []
+
+        private var onlyPriorHasContrast: Bool? {
+            currentSeries.flatMap { VolumeChoice.hasOnlyPriorContrast(SeriesClassifier.classify($0), SeriesClassifier.classify(priorSeries)) }
+        }
+        /// Um T1 com contraste ao lado de um sem contraste.
+        var isMixedT1: Bool { onlyPriorHasContrast != nil && [.t1, .t1Contrast].contains(SeriesClassifier.classify(priorSeries)) }
+        /// Um realce só de um dos lados não pode parecer novo, nem ter sumido.
+        var contrastText: String { onlyPriorHasContrast.map { $0 ? " (com contraste)" : " (ao que consta, sem contraste)" } ?? "" }
     }
 
     /// Os dois exames a pôr lado a lado, com `front` na frente; `nil` se o paciente não tem outro comparável neste Mac.
@@ -73,7 +82,7 @@ import IsiXPluginKit
         }
         func plan(_ now: SeriesInfo, _ before: SeriesInfo) -> Plan {
             Plan(current: SeriesPlace(study: current, series: now.uid), prior: SeriesPlace(study: prior.study, series: before.uid),
-                 priorStudy: study, priorSeries: before)
+                 priorStudy: study, priorSeries: before, currentSeries: now)
         }
         let chosen = match(prior.series, at: height, of: old, in: new).map { plan($0.other, $0.own) }
         let read = match(reading?.series, at: nil, of: new, in: old).map { plan($0.own, $0.other) }
@@ -101,7 +110,7 @@ import IsiXPluginKit
         let own = try HeaderReader.series(inStudy: current.study, database: database), old = try HeaderReader.series(inStudy: prior, database: database)
         func pair(_ place: SeriesPlace, _ item: SeriesInfo, at height: Double?, isClosest: Bool = false) -> Plan? {
             counterpart(of: item, at: height, among: own, in: old, study: study, isClosest: isClosest, database: database).map {
-                Plan(current: place, prior: SeriesPlace(study: prior, series: $0.uid), priorStudy: study, priorSeries: $0)
+                Plan(current: place, prior: SeriesPlace(study: prior, series: $0.uid), priorStudy: study, priorSeries: $0, currentSeries: item)
             }
         }
         if let same = pair(current, info, at: height) { return same }
@@ -126,14 +135,8 @@ import IsiXPluginKit
         guard let info = try HeaderReader.info(ofSeries: current.series, database: database),
               let best = VolumeChoice.twin(of: info, in: try HeaderReader.series(inStudy: prior, database: database)) else { return nil }
         return Plan(current: current, prior: SeriesPlace(study: prior, series: best.uid), priorStudy: try studyInfo(prior, database), priorSeries: best,
-                    lacking: SeriesClassifier.classify(best) == SeriesClassifier.classify(info) ? nil : info.description, isVolume: true,
+                    currentSeries: info, lacking: SeriesClassifier.classify(best) == SeriesClassifier.classify(info) ? nil : info.description, isVolume: true,
                     usual: isSame ? [usual].compactMap { $0 } : [])
-    }
-
-    /// Um T1 com contraste ao lado de um sem contraste.
-    static func isMixed(_ plan: Plan, database: IsiXDatabase?) -> Bool {
-        guard let database, let now = try? HeaderReader.info(ofSeries: plan.current.series, database: database) else { return false }
-        return Set([SeriesClassifier.classify(now), SeriesClassifier.classify(plan.priorSeries)]) == [.t1, .t1Contrast]
     }
 
     /// O par com a série do exame anterior que o usuário escolheu.
@@ -141,7 +144,8 @@ import IsiXPluginKit
         guard let series = try HeaderReader.info(ofSeries: prior.series, database: database) else {
             throw PluginFailure("Não encontrei a série do exame anterior no banco de dados local.")
         }
-        return Plan(current: current, prior: prior, priorStudy: try studyInfo(prior.study, database), priorSeries: series)
+        return Plan(current: current, prior: prior, priorStudy: try studyInfo(prior.study, database), priorSeries: series,
+                    currentSeries: try? HeaderReader.info(ofSeries: current.series, database: database))
     }
 
     private static func studyInfo(_ uid: String, _ database: IsiXDatabase) throws -> StudyInfo {
@@ -160,7 +164,7 @@ import IsiXPluginKit
             .compactMap { item in
                 counterpart(of: item, at: nil, among: new, in: old, study: study, database: database).map {
                     Plan(current: SeriesPlace(study: current, series: item.uid), prior: SeriesPlace(study: prior, series: $0.uid),
-                         priorStudy: study, priorSeries: $0)
+                         priorStudy: study, priorSeries: $0, currentSeries: item)
                 }
             }
     }
@@ -186,7 +190,7 @@ import IsiXPluginKit
     /// `isFirst`: explica as teclas do par; ao passar de série em série, só o nome.
     /// `note`: o que dizer no lugar de como seguir.
     static func outcome(_ plan: Plan, level: Level, isFirst: Bool, note: String? = nil) -> MeasureOutcome {
-        var text = "«\(plan.priorSeries.description)»\(dateText(plan.priorStudy.date))"
+        var text = "«\(plan.priorSeries.description)»\(plan.contrastText)\(dateText(plan.priorStudy.date))"
         if let lacks = lackingText(plan) { text = lacks + "Comparando " + (plan.instead.map { "«\($0)» " } ?? "") + "com " + text }
         switch level {
         case .matched: text += ", no mesmo nível."
@@ -207,7 +211,7 @@ import IsiXPluginKit
     /// O que dizer com os MPR dos dois exames lado a lado.
     static func planesOutcome(_ plan: Plan) -> MeasureOutcome {
         MeasureOutcome(title: "MPR dos dois exames", text: (lackingText(plan) ?? "")
-            + "«\(plan.priorSeries.description)»\(dateText(plan.priorStudy.date)) ao lado, no mesmo ponto e na mesma "
+            + "«\(plan.priorSeries.description)»\(plan.contrastText)\(dateText(plan.priorStudy.date)) ao lado, no mesmo ponto e na mesma "
             + "inclinação. Mexa em um e o outro acompanha. Y volta às séries, e U, ao MPR de antes.", copyText: "")
     }
 

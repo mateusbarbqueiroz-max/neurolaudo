@@ -147,7 +147,7 @@ struct RigidFit: Equatable, Sendable {
 
     /// Sem dúvida. Nos exames reais públicos em que se mediu, os encaixes errados ficaram todos abaixo disto (`docs/ANALISE-PLANTAO.md`).
     /// `isMixed`: T1 com contraste em um exame e sem ele no outro. Cada pedaço da cabeça se parece menos, mesmo no lugar certo.
-    func isCertain(isMixed: Bool = false) -> Bool { agreement >= (isMixed ? 0.5 : 0.6) }
+    func isCertain(isMixed: Bool = false) -> Bool { agreement >= (isMixed ? 0.55 : 0.6) }
 }
 
 enum RigidMatch {

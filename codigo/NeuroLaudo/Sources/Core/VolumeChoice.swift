@@ -29,8 +29,8 @@ enum VolumeChoice {
         }.map(\.series)
     }
 
-    /// Entre estas, as duas cabeças se encaixam com segurança, medido em exames reais (`docs/ANALISE-PLANTAO.md`): no T1, com contraste ou sem ele;
-    /// na TC, pelo osso. Entre FLAIR e T2, quase nunca.
+    /// Entre estas, as duas cabeças se encaixam bem (`docs/ANALISE-PLANTAO.md`): no T1, com contraste ou sem ele; na TC, com qualquer filtro. Entre
+    /// FLAIR e T2, quase nunca.
     private static let alike: [Set<SequenceKind>] = [[.t1Contrast, .t1], [.ctBrain, .ctContrast, .ctBone]]
 
     /// A série de cortes finos do outro exame que serve para pôr os dois MPR lado a lado: a mesma sequência ou, sem ela, a que se encaixa com ela.
@@ -44,6 +44,13 @@ enum VolumeChoice {
             return ([place, SeriesClassifier.normalize(one.description) == name ? 0 : 1, -one.imageCount, one.seriesNumber ?? .max], one)
         }
         return found.min { $0.rank.lexicographicallyPrecedes($1.rank) }?.series
+    }
+
+    /// De duas séries iguais no resto, só a do exame anterior (`true`) ou só a do atual (`false`) tem contraste. `nil`: nisso não diferem.
+    static func hasOnlyPriorContrast(_ current: SequenceKind, _ prior: SequenceKind) -> Bool? {
+        let with: Set<SequenceKind> = [.t1Contrast, .ctContrast]
+        guard with.contains(current) != with.contains(prior), alike.contains(where: { $0.contains(current) && $0.contains(prior) }) else { return nil }
+        return with.contains(prior)
     }
 
     static func isThin(_ s: SeriesInfo) -> Bool {
