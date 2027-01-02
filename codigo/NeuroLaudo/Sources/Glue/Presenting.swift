@@ -266,6 +266,8 @@ struct PlanesOnScreen: Equatable, Sendable {
     @discardableResult func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool
     /// O MPR que já estava aberto volta ao tamanho que tinha antes de `openPlanes`.
     func unpairPlanes()
+    /// Fecha o MPR desta série.
+    func closePlanes(of place: SeriesPlace)
     /// Faz `arrange`, que arruma as séries, sem tirar da frente delas os MPR que as cobrem.
     func behindPlanes(_ arrange: () -> Void)
     /// Como o MPR desta série está na tela. `nil` se não há MPR dela.
@@ -332,7 +334,7 @@ extension DeskManaging {
 }
 
 @MainActor final class SilentDesk: DeskManaging {
-    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), openPlanes(SeriesPlace), showPlanes(SeriesPlace), openBehind(SeriesPlace), showSeries([SeriesPlace]), pairPlanes(SeriesPlace, SeriesPlace), unpairPlanes, planesOverSeries, changePlanes(SeriesPlace, PlanesChange), swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
+    enum Request: Equatable { case tile, keep, restore, pair(SeriesPlace, SeriesPlace), openPlanes(SeriesPlace), showPlanes(SeriesPlace), openBehind(SeriesPlace), showSeries([SeriesPlace]), pairPlanes(SeriesPlace, SeriesPlace), unpairPlanes, closePlanes(SeriesPlace), planesOverSeries, changePlanes(SeriesPlace, PlanesChange), swap(SeriesPlace, String), lock, close(Set<String>), closeWindow(SeriesPlace), select(String), previousApp, retrieve(String, String) }
     var requests: [Request] = []
     var takenKeys: Set<String> = []
     /// Chamado ao fechar exames, para o teste tirar as janelas.
@@ -385,6 +387,9 @@ extension DeskManaging {
     var sourceInFront: SeriesPlace?
     func pairPlanes(_ current: SeriesPlace, with prior: SeriesPlace) -> Bool { requests.append(.pairPlanes(current, prior)); return true }
     func unpairPlanes() { requests.append(.unpairPlanes) }
+    /// Chamado ao fechar o MPR de uma série, para o teste tirar a janela.
+    var onClosePlanes: ((SeriesPlace) -> Void)?
+    func closePlanes(of place: SeriesPlace) { requests.append(.closePlanes(place)); onClosePlanes?(place) }
     func behindPlanes(_ arrange: () -> Void) {
         arrange()
         if isReconstructionInFront { requests.append(.planesOverSeries) }

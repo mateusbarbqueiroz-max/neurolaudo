@@ -767,7 +767,8 @@ extension NeuroLaudoPlugin {
             return "O IsiX não abriu o MPR dele."
         }
         guard !PairedPlanes.isTilted(missing) else {
-            return "O MPR dele abriu sem a correção da inclinação do gantry, e assim não acompanha o outro: feche-o, abra de novo e responda «Sim» ao IsiX."
+            desk.closePlanes(of: isFromPrior ? plan.current : plan.prior)
+            return "O MPR dele não fica aberto sem a correção da inclinação do gantry. Para tentar de novo: U duas vezes, e responda «Sim» ao IsiX."
         }
         guard !Task.isCancelled, isShowing(plan) else { return nil }
         let paired = PairedPlanes(current: .init(window: isFromPrior ? opened : asked, place: plan.current),

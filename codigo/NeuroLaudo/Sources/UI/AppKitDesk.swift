@@ -931,6 +931,10 @@ import IsiXPluginKit
         planesKept = []
     }
 
+    func closePlanes(of place: SeriesPlace) {
+        for window in Self.planesShown where Self.source(of: window) == place { window.close() }
+    }
+
     /// Os MPR que cobrem as séries do monitor deles, da frente para trás.
     private static var planesOverSeries: [NSWindow] {
         var open: [NSScreen] = [], planes: [NSWindow] = []
