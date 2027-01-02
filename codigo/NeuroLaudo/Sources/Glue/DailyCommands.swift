@@ -1372,8 +1372,12 @@ extension NeuroLaudoPlugin {
     /// As imagens ficam ao lado do painel, também enquanto ele espera o próximo exame.
     func makeRoomForPanel() {
         let isWanted = settingsInUse?.bool(forKey: Self.panelOpenKey) == true
-        guard desk?.makeRoom(beside: isWanted ? presenter?.panelFrame : nil) == true, !studiesOnScreen().isEmpty else { return }
-        if let pair = pairShown { desk?.pair(pair.current, with: pair.prior) } else { desk?.tile() }
+        guard let desk, desk.makeRoom(beside: isWanted ? presenter?.panelFrame : nil), !studiesOnScreen().isEmpty else { return }
+        desk.behindPlanes {
+            if let pair = pairShown { desk.pair(pair.current, with: pair.prior) } else { desk.tile() }
+        }
+        // Os MPR dos dois exames dividem o que sobrou do monitor.
+        if let planes, let front = desk.sourceInFront, planes.side(of: front) != nil { desk.pairPlanes(planes.current.place, with: planes.prior.place) }
     }
 
     /// Atualiza o painel logo depois do que está acontecendo; vários pedidos seguidos viram um.

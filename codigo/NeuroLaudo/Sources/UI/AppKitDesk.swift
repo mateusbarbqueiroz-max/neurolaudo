@@ -267,6 +267,7 @@ import IsiXPluginKit
     /// Muda a área do menu Visualizador 2D › Área da tela. A escolha que o usuário fez ali fica guardada, também se o IsiX cair, e volta
     /// quando o painel sai ou o IsiX é encerrado.
     func makeRoom(beside panel: CGRect?) -> Bool {
+        let before = panelPlace
         panelPlace = panel
         let name = NSSelectorFromString("identifierForScreen:"), read = NSSelectorFromString("fractionsForScreen:"),
             write = NSSelectorFromString("setFractions:forScreen:")
@@ -290,10 +291,29 @@ import IsiXPluginKit
         UserDefaults.standard.set(reserved.isEmpty ? nil : reserved, forKey: Self.reservedKey)
         guard isChanged else { return false }
         isAreaNew = true
+        // Os MPR também: o IsiX os abre na parte útil do monitor inteiro, e não na área das imagens.
+        for screen in NSScreen.screens {
+            let old = Self.planesRoom(screen, beside: before), new = Self.planesRoom(screen, beside: panel)
+            guard old != new else { continue }
+            for window in Self.planesShown where Self.isPlaced(window.frame, old) { window.setFrame(new, display: true) }
+            planesKept = planesKept.map { Self.isPlaced($0.frame, old) ? ($0.window, new) : $0 }
+        }
         // Como faz o menu do IsiX: a barra de ferramentas e a coluna das miniaturas também mudam de lugar. Sem imagem na tela,
         // elas já aparecem no lugar novo com o próximo exame.
         if !shown.isEmpty { NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp) }
         return true
+    }
+
+    /// O lugar de um MPR em um monitor.
+    private static func planesRoom(_ screen: NSScreen, beside panel: CGRect?) -> NSRect {
+        panel.flatMap { PanelRoom.area(screen.visibleFrame, beside: $0) } ?? screen.visibleFrame
+    }
+
+    /// Com o painel fixo à mostra, o MPR que acabou de abrir vai para o lado dele.
+    private func putBesidePanel(_ window: NSWindow) {
+        guard panelPlace != nil, let screen = window.screen, Self.isPlaced(window.frame, screen.visibleFrame) else { return }
+        let room = Self.planesRoom(screen, beside: panelPlace)
+        if room != screen.visibleFrame { window.setFrame(room, display: true) }
     }
 
     @objc private func willQuit(_ note: Notification) { _ = makeRoom(beside: nil) }
@@ -511,6 +531,7 @@ import IsiXPluginKit
     /// A vez volta depois que os avisos atrasados do macOS passaram; antes, eles a tirariam de novo.
     @objc private func becameKey(_ note: Notification) {
         guard let window = note.object as? NSWindow else { return }
+        if Self.isReconstruction(window) { putBesidePanel(window) }
         guard isStray(window) else {
             // Ao concluir, o próprio complemento chama a lista, e ela fica embaixo do laudo.
             guard ProcessInfo.processInfo.systemUptime - returnedAt > 1,
@@ -760,7 +781,7 @@ import IsiXPluginKit
         settle { [weak left, weak right] in
             guard let left, let right, left.isVisible, right.isVisible else { return }
             others.forEach(Self.putBack)
-            if !Self.isPlaced(left, room.current) || !Self.isPlaced(right, room.prior) {
+            if !Self.isPlaced(left.frame, room.current) || !Self.isPlaced(right.frame, room.prior) {
                 right.setFrame(room.prior, display: true)
                 left.setFrame(room.current, display: true)
                 right.orderFront(nil)
@@ -807,12 +828,12 @@ import IsiXPluginKit
         // A série de que ele sai pode ter acabado de abrir: o lugar dela ainda se acerta, por trás.
         let pending = settlement, order = windowsInSight, home = shown.first { $0.place == pointed }?.window.screen
         guard let window = reconstruct(place) else { return false }
-        let room = window.screen.map { Self.isCovered($0, in: order) } ?? false ? home?.visibleFrame : nil
+        let room = window.screen.map { Self.isCovered($0, in: order) } ?? false ? home.map { Self.planesRoom($0, beside: panelPlace) } : nil
         hold(window, among: shown.map(\.window))
-        settle { [weak window] in
+        settle { [weak self, weak window] in
             pending?()
             guard let window, window.isVisible else { return }
-            if let room, !Self.isPlaced(window, room) { window.setFrame(room, display: true) }
+            if let room { if !Self.isPlaced(window.frame, room) { window.setFrame(room, display: true) } } else { self?.putBesidePanel(window) }
             let front = NSApp.orderedWindows.first { $0.isVisible && $0.screen === window.screen && (Self.isReconstruction($0) || Self.place(of: $0) != nil) }
             if front !== window { window.makeKeyAndOrderFront(nil) }
         }
@@ -837,7 +858,7 @@ import IsiXPluginKit
     /// No lugar de outra janela e logo atrás dela.
     private static func tuck(_ window: NSWindow, behind front: NSWindow) {
         guard window.isVisible, front.isVisible else { return }
-        if !isPlaced(window, front.frame) {
+        if !isPlaced(window.frame, front.frame) {
             window.setFrame(front.frame, display: true)
             frame([window])
         } else if isZoomAbsurd(window) {
@@ -883,7 +904,7 @@ import IsiXPluginKit
         // Ao desfazer o par, é o MPR do exame atual que fica, no tamanho do que estava aberto.
         coveredReconstruction = left
         if !planesKept.contains(where: { $0.window === left }) { planesKept.append((left, read)) }
-        let room = PairRoom.frames(areas: screens.map(\.visibleFrame), home: ScreenOrder.screen(of: read, among: frames) ?? 0,
+        let room = PairRoom.frames(areas: screens.map { Self.planesRoom($0, beside: panelPlace) }, home: ScreenOrder.screen(of: read, among: frames) ?? 0,
                                    hidden: Set(frames.indices.filter { underReport.contains(frames[$0]) }))
         // As duas séries ainda estão sendo postas lado a lado, atrás deles: é a elas que Y volta.
         let pending = settlement
@@ -891,8 +912,8 @@ import IsiXPluginKit
         settle { [weak left, weak right] in
             pending?()
             guard let left, let right, left.isVisible, right.isVisible else { return }
-            if !Self.isPlaced(left, room.current) { left.setFrame(room.current, display: true) }
-            if !Self.isPlaced(right, room.prior) { right.setFrame(room.prior, display: true) }
+            if !Self.isPlaced(left.frame, room.current) { left.setFrame(room.current, display: true) }
+            if !Self.isPlaced(right.frame, room.prior) { right.setFrame(room.prior, display: true) }
             // O IsiX ainda arruma as séries, que passariam para a frente. Se os dois já estão na frente delas, fica a ordem em que o usuário os pôs.
             let front = NSApp.orderedWindows.filter { $0.isVisible && (Self.isReconstruction($0) || Self.place(of: $0) != nil) }.prefix(2)
             guard !front.contains(left) || !front.contains(right) else { return }
@@ -906,6 +927,32 @@ import IsiXPluginKit
         stopSettling()
         for item in planesKept where item.window.isVisible && item.window.frame != item.frame { item.window.setFrame(item.frame, display: true) }
         planesKept = []
+    }
+
+    /// Os MPR que cobrem as séries do monitor deles, da frente para trás.
+    private static var planesOverSeries: [NSWindow] {
+        var open: [NSScreen] = [], planes: [NSWindow] = []
+        for window in NSApp.orderedWindows where window.isVisible && !window.isMiniaturized {
+            guard let screen = window.screen else { continue }
+            if place(of: window) != nil { open.append(screen) } else if isReconstruction(window), !open.contains(screen) { planes.append(window) }
+        }
+        return planes
+    }
+
+    func behindPlanes(_ arrange: () -> Void) {
+        let planes = Self.planesOverSeries, isLeading = isReconstructionInFront
+        arrange()
+        guard let first = planes.first else { return }
+        let pending = settlement
+        if isLeading { hold(first, among: shown.map(\.window) + planes.dropFirst()) }
+        settle { [weak self] in
+            pending?()
+            let over = Self.planesOverSeries
+            guard planes.contains(where: { $0.isVisible && !over.contains($0) }) else { return }
+            for window in planes.reversed() where window.isVisible { window.orderFront(nil) }
+            // Com as imagens em dois monitores, a série que se lia no outro continua sendo a da vez.
+            if isLeading { first.makeKeyAndOrderFront(nil) } else { self?.leading?.orderFront(nil) }
+        }
     }
 
     /// O MPR desta série e os três quadros dele, na ordem do IsiX.
@@ -961,8 +1008,7 @@ import IsiXPluginKit
         }
     }
 
-    private static func isPlaced(_ window: NSWindow, _ frame: NSRect) -> Bool {
-        let now = window.frame
+    private static func isPlaced(_ now: NSRect, _ frame: NSRect) -> Bool {
         let isWide = abs(now.minX - frame.minX) < 5 && abs(now.maxX - frame.maxX) < 5
         return isWide && abs(now.minY - frame.minY) < 5 && abs(now.maxY - frame.maxY) < 5
     }

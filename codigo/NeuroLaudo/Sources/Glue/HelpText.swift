@@ -11,6 +11,9 @@ enum HelpText {
               coluna com o axial em partes: passa para a próxima parte, nas mesmas janelas
           U   exame anterior ao lado, no mesmo nível, rolando junto (U de novo: volta)
               se ele não está neste Mac, U o traz do PACS
+              no MPR do crânio, com cortes finos nos dois exames: o MPR dele ao lado, alinhado, e um acompanha o outro
+          Y   MPR com a cruz no ponto em que está o ponteiro; de uma série de cortes grossos, o do T1 3D do exame
+              Y de novo volta às séries, no corte em que a cruz ficou; com a comparação na tela, os MPR dos dois exames
           J   fechar as janelas de outros pacientes
           N   mostrar as letras; N duas vezes abre o painel fixo
 
@@ -26,7 +29,7 @@ enum HelpText {
           Z   voltar ao exame que estava aberto antes deste, inclusive o que já foi concluído
           P   próximo por laudar, na ordem da lista do IsiX; o que está na tela sai sem ser concluído
 
-        Em qualquer janela do IsiX, inclusive o MPR e a lista de exames: ⌃⌥ e a mesma letra.
+        No MPR 3D valem as mesmas letras. Em qualquer janela do IsiX, inclusive a lista de exames: ⌃⌥ e a letra.
         Com o cursor no Laudite, sem clicar na imagem: também, se a opção do painel estiver ligada.
         Na TC: 1 encéfalo, 2 AVC, 3 subdural, 4 osso, 5 angio-TC, 6 partes moles.
         Do próprio IsiX: Option e a roda do mouse, corte grosso em MIP.
