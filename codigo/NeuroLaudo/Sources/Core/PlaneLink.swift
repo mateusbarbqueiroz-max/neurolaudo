@@ -1,7 +1,7 @@
 //  NeuroLaudo — dois MPR lado a lado, o do exame atual e o do anterior, sempre no mesmo ponto da cabeça e com a mesma inclinação.
 //
-//  O IsiX move os três planos de um MPR juntos, como um corpo só: basta dizer a um plano por que pontos ele passa. Aqui se decide que plano
-//  de uma janela corresponde a qual da outra e por onde ele tem de passar.
+//  Um complemento só pode girar os três planos de um MPR juntos, como um corpo. O usuário, não: ao girar as linhas em um plano, os outros
+//  dois se inclinam e a imagem daquele fica parada. Por isso o que se iguala são os cortes, e não como cada imagem está virada.
 
 import Foundation
 
@@ -20,65 +20,100 @@ struct PlanePose: Equatable, Sendable {
     }
 }
 
-/// O que pedir ao outro MPR.
+/// O que pedir a um MPR: levar a cruz e, se preciso, girar os três planos.
 struct PlaneOrder: Equatable, Sendable {
-    /// Um plano, pelo sentido que as linhas e as colunas dele devem ter. Os outros dois vão junto.
-    struct Turn: Equatable, Sendable {
-        var plane: Int
-        var row: Vec3
-        var column: Vec3
-    }
-
     var cross: Vec3
-    /// `nil`: a inclinação já está certa, e basta levar a cruz.
-    var turn: Turn?
+    /// O sentido que as linhas e as colunas do primeiro plano devem ter; os outros dois vão junto. `nil`: a inclinação já está certa.
+    var row: Vec3?
+    var column: Vec3?
 }
 
-enum PlaneLink {
+/// Que corte de um MPR (quem é seguido) cada plano do outro (quem segue) mostra. Escolhe-se uma vez, ao abrir, e se mantém: por muito que se
+/// gire um deles, o axial não passa para o quadro do sagital.
+struct PlaneLink: Equatable, Sendable {
     /// Diferenças menores que estas não se veem, e o IsiX não precisa redesenhar por elas.
     static let sameMM = 0.15
     static let sameDegrees = 0.15
 
-    /// O que falta para `other` mostrar, no exame dele, o mesmo que `own` mostra no seu. `nil`: nada.
-    static func order(for other: PlanePose, toFollow own: PlanePose, by move: RigidMove) -> PlaneOrder? {
-        guard own.rows.count == other.rows.count, own.columns.count == own.rows.count, other.columns.count == other.rows.count, !own.rows.isEmpty else { return nil }
-        let cross = move.apply(own.cross), wanted = zip(own.rows, own.columns).map { (row: move.turn($0), column: move.turn($1)) }
-        let pairs = partners(other, wanted)
-        /// O plano que se usa para girar: o que já está mais perto do que deve mostrar.
-        func off(_ plane: Int) -> Double {
-            let goal = facing(other, plane, wanted[pairs[plane]])
-            return max(angle(other.rows[plane], goal.row), angle(other.columns[plane], goal.column))
+    /// A cada plano de quem segue, o de quem é seguido.
+    private var partner: [Int]
+    /// 1 se os dois mostram o corte pelo mesmo lado; -1, pelo lado de trás.
+    private var side: [Double]
+
+    private init(partner: [Int], side: [Double]) {
+        self.partner = partner
+        self.side = side
+    }
+
+    /// A escolha que deixa as imagens dos dois MPR mais parecidas; no empate, cada quadro com o mesmo quadro. `nil` se não são três planos.
+    init?(_ follower: PlanePose, to leader: PlanePose, by move: RigidMove) {
+        guard [follower.rows, follower.columns, leader.rows, leader.columns].allSatisfy({ $0.count == 3 }) else { return nil }
+        let orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+        var best: (link: PlaneLink, likeness: Double)?
+        for order in orders {
+            for code in 0..<8 {
+                let link = PlaneLink(partner: order, side: (0..<3).map { code >> $0 & 1 == 0 ? 1 : -1 })
+                guard let turn = link.turn(of: follower, toFollow: leader, by: move) else { continue }
+                var likeness = order == orders[0] ? 0.01 : 0
+                for plane in 0..<3 {
+                    likeness += turn.turn(follower.rows[plane]).dot(move.turn(leader.rows[order[plane]]))
+                    likeness += turn.turn(follower.columns[plane]).dot(move.turn(leader.columns[order[plane]]))
+                }
+                if likeness > (best?.likeness ?? -.infinity) { best = (link, likeness) }
+            }
         }
-        let worst = other.rows.indices.map(off).max() ?? 0
-        let plane = other.rows.indices.min { off($0) < off($1) } ?? 0
-        let isFar = (cross - other.cross).length > sameMM
-        guard worst > sameDegrees else { return isFar ? PlaneOrder(cross: cross, turn: nil) : nil }
-        let goal = facing(other, plane, wanted[pairs[plane]])
-        return PlaneOrder(cross: cross, turn: PlaneOrder.Turn(plane: plane, row: goal.row, column: goal.column))
+        guard let found = best?.link else { return nil }
+        self = found
     }
 
-    /// A cada plano de `other`, o de `own` que ele deve mostrar. O IsiX põe o plano em que a série foi feita no primeiro quadro: com uma
-    /// série sagital e uma axial, o axial está em quadros diferentes.
-    private static func partners(_ other: PlanePose, _ wanted: [(row: Vec3, column: Vec3)]) -> [Int] {
-        let theirs = other.normals, ours = wanted.map { $0.row.cross($0.column) }
-        let orders = ours.count == 3 ? [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] : [Array(ours.indices)]
-        func fit(_ order: [Int]) -> Double { order.indices.reduce(0) { $0 + abs(theirs[$1].dot(ours[order[$1]])) } }
-        // No empate, cada um com o do mesmo quadro.
-        return orders.max { fit($0) + ($0 == orders[0] ? 1e-6 : 0) < fit($1) + ($1 == orders[0] ? 1e-6 : 0) } ?? Array(ours.indices)
+    /// O mesmo par, com quem era seguido seguindo.
+    var reversed: PlaneLink {
+        var back = self
+        for plane in partner.indices {
+            back.partner[partner[plane]] = plane
+            back.side[partner[plane]] = side[plane]
+        }
+        return back
     }
 
-    /// O sentido das linhas e das colunas que o plano `plane` de `other` deve ter: o do plano que ele mostra, na volta de 90 graus (ou
-    /// espelhado) mais perto de como a imagem já está. Assim ela não vira de ponta-cabeça quando as duas séries têm planos diferentes.
-    private static func facing(_ other: PlanePose, _ plane: Int, _ wanted: (row: Vec3, column: Vec3)) -> (row: Vec3, column: Vec3) {
-        let axes = [wanted.row, wanted.column, wanted.row * -1, wanted.column * -1]
-        let row = axes.max { $0.dot(other.rows[plane]) < $1.dot(other.rows[plane]) } ?? wanted.row
-        let column = axes.filter { abs($0.dot(row)) < 0.5 }.max { $0.dot(other.columns[plane]) < $1.dot(other.columns[plane]) } ?? wanted.column
-        return (row, column)
+    /// O que falta para `follower` mostrar, no exame dele, os mesmos cortes que `leader` mostra no seu. `nil`: nada.
+    func order(for follower: PlanePose, toFollow leader: PlanePose, by move: RigidMove) -> PlaneOrder? {
+        let cross = move.apply(leader.cross)
+        guard let turn = turn(of: follower, toFollow: leader, by: move), turn.degrees > Self.sameDegrees else {
+            return (cross - follower.cross).length > Self.sameMM ? PlaneOrder(cross: cross) : nil
+        }
+        return PlaneOrder(cross: cross, row: turn.turn(follower.rows[0]), column: turn.turn(follower.columns[0]))
     }
 
-    private static func angle(_ a: Vec3, _ b: Vec3) -> Double {
-        // Pelo seno, que não perde a precisão nos ângulos pequenos.
-        atan2(a.cross(b).length, a.dot(b)) * 180 / .pi
+    /// A que distância as duas cruzes estão uma da outra, na mesma cabeça, e quantos graus separam os cortes.
+    func gap(of follower: PlanePose, to leader: PlanePose, by move: RigidMove) -> (mm: Double, degrees: Double)? {
+        guard let turn = turn(of: follower, toFollow: leader, by: move) else { return nil }
+        return ((move.apply(leader.cross) - follower.cross).length, turn.degrees)
+    }
+
+    /// Quanto os planos de `follower` têm de girar. `nil` se girar não basta: eles seriam a imagem no espelho dos de `leader`.
+    private func turn(of follower: PlanePose, toFollow leader: PlanePose, by move: RigidMove) -> RigidMove? {
+        let theirs = follower.normals, ours = leader.normals
+        guard theirs.count == 3, ours.count == 3 else { return nil }
+        let wanted = (0..<3).map { move.turn(ours[partner[$0]]) * side[$0] }
+        guard let turn = RigidMove.turning(theirs[0], theirs[1], to: wanted[0], wanted[1]), turn.turn(theirs[2]).dot(wanted[2]) > 0.5 else { return nil }
+        return turn
+    }
+}
+
+extension RigidMove {
+    /// O giro que leva o sentido `x` ao sentido `u` e o plano de `x` e `y` ao de `u` e `v`. `nil` se os dois de um lado são paralelos.
+    static func turning(_ x: Vec3, _ y: Vec3, to u: Vec3, _ v: Vec3) -> RigidMove? {
+        func axes(_ a: Vec3, _ b: Vec3) -> [Vec3]? {
+            let n = a.cross(b)
+            guard a.length > 1e-8, n.length > 1e-8 else { return nil }
+            let first = a * (1 / a.length), third = n * (1 / n.length)
+            return [first, third.cross(first), third]
+        }
+        guard let from = axes(x, y), let to = axes(u, v) else { return nil }
+        func line(_ part: (Vec3) -> Double) -> Vec3 { from[0] * part(to[0]) + from[1] * part(to[1]) + from[2] * part(to[2]) }
+        let zero = Vec3(x: 0, y: 0, z: 0)
+        return RigidMove(rotation: [line(\.x), line(\.y), line(\.z)], center: zero, target: zero)
     }
 }
 
@@ -87,16 +122,9 @@ extension PlanePose {
     func following(_ order: PlaneOrder) -> PlanePose {
         var out = self
         out.cross = order.cross
-        guard let turn = order.turn, rows.indices.contains(turn.plane) else { return out }
-        func basis(_ row: Vec3, _ column: Vec3) -> [Vec3] {
-            let u = row * (1 / row.length), n = row.cross(column)
-            let w = n * (1 / n.length)
-            return [u, w.cross(u), w]
-        }
-        let from = basis(rows[turn.plane], columns[turn.plane]), to = basis(turn.row, turn.column)
-        func rotate(_ v: Vec3) -> Vec3 { (0..<3).reduce(Vec3(x: 0, y: 0, z: 0)) { $0 + to[$1] * from[$1].dot(v) } }
-        out.rows = rows.map(rotate)
-        out.columns = columns.map(rotate)
+        guard let row = order.row, let column = order.column, let turn = RigidMove.turning(rows[0], columns[0], to: row, column) else { return out }
+        out.rows = rows.map(turn.turn)
+        out.columns = columns.map(turn.turn)
         return out
     }
 }

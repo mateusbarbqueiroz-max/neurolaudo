@@ -13,11 +13,15 @@ import IsiXPluginKit
     /// Leva um ponto do exame atual ao mesmo ponto do anterior.
     let move: RigidMove
 
+    /// Que plano do anterior mostra o corte de cada plano do atual.
+    private var link: PlaneLink?
     /// Os que se mexeram e ainda não foram seguidos.
     private var waiting: Set<UUID> = []
     /// Como o complemento deixou cada um da última vez: o IsiX também avisa do que não foi o usuário que fez.
     private var placed: [UUID: PlanePose] = [:]
     private var rest: Task<Void, Never>?
+    /// O complemento moveu um deles depois do último registro.
+    private var hasMoved = false
 
     init(current: IsiXMPRWindow, prior: IsiXMPRWindow, move: RigidMove) {
         self.current = current
@@ -40,12 +44,12 @@ import IsiXPluginKit
         let start = ProcessInfo.processInfo.systemUptime
         follow()
         let spent = ProcessInfo.processInfo.systemUptime - start
-        PluginLog.note("SONDA: acompanhou em \(Int(spent * 1000)) ms, quem mexeu: \(id == current.id ? "atual" : "anterior")")
         rest = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(max(spent, 0.01) * 1_000_000_000))
             guard let self, !Task.isCancelled else { return }
             self.rest = nil
-            if let next = self.waiting.first { self.changed(next) }
+            if let next = self.waiting.first { return self.changed(next) }
+            self.report(spent)
         }
     }
 
@@ -60,20 +64,35 @@ import IsiXPluginKit
         }
     }
 
+    /// Para o registro: se os dois ficaram juntos.
+    private func report(_ seconds: Double) {
+        guard hasMoved else { return }
+        hasMoved = false
+        guard let link, let own = Self.pose(current), let other = Self.pose(prior), let gap = link.gap(of: other, to: own, by: move) else { return }
+        PluginLog.note("MPR dos dois exames a \(Fmt.mm(gap.mm)) e \(Fmt.number(gap.degrees, decimals: 1)) graus um do outro, em \(Int(seconds * 1000)) ms")
+    }
+
     /// Leva `follower` ao ponto e à inclinação de `leader`. Falso se o IsiX não o moveu.
     @discardableResult
     func bring(_ follower: IsiXMPRWindow, to leader: IsiXMPRWindow) -> Bool {
+        let isCurrent = leader.id == current.id, way = isCurrent ? move : move.inverse
         guard let own = Self.pose(leader), let other = Self.pose(follower) else { return false }
+        if link == nil {
+            let first = PlaneLink(other, to: own, by: way)
+            link = isCurrent ? first : first?.reversed
+        }
+        guard let link = isCurrent ? link : link?.reversed else { return false }
         placed[leader.id] = nil
-        guard let order = PlaneLink.order(for: other, toFollow: own, by: leader.id == current.id ? move : move.inverse) else { return true }
+        guard let order = link.order(for: other, toFollow: own, by: way) else { return true }
         do {
-            if let turn = order.turn, let index = try follower.snapshot().planes.map(\.index).dropFirst(turn.plane).first {
+            if let row = order.row, let column = order.column, let index = try follower.snapshot().planes.first?.index {
                 let arm = 50.0
-                try follower.align(index, through: Self.vector(order.cross), Self.vector(order.cross + turn.row * arm), Self.vector(order.cross + turn.column * arm))
+                try follower.align(index, through: Self.vector(order.cross), Self.vector(order.cross + row * arm), Self.vector(order.cross + column * arm))
             } else {
                 try follower.moveCross(to: Self.vector(order.cross))
             }
             placed[follower.id] = Self.pose(follower)
+            hasMoved = true
             return true
         } catch {
             PluginLog.note("MPR do outro exame parado: \(error)")

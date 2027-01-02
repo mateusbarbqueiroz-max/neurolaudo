@@ -63,7 +63,7 @@ extension NeuroLaudoPlugin {
         }
         // Só as lesões e as curvaturas têm número: com outra medida no exame atual, a do anterior recebe o dela.
         let number = outcome.entry.flatMap { $0.kind == .lesion || $0.kind == .cobb ? $0.number : nil }
-        if let before = try? run(prior, sameStudy(as: prior), number), !Self.isElsewhere(before, than: outcome, in: current) {
+        if let before = try? run(prior, sameStudy(as: prior), number), !isElsewhere(before, than: outcome, in: current) {
             let date = (try? context?.database().study(withInstanceUID: pair.prior.study))?.studyDate
             outcome = outcome.compared(with: before, on: date.map(Fmt.date))
         }
@@ -84,9 +84,11 @@ extension NeuroLaudoPlugin {
 
     /// A marca guardada no exame anterior pode ser de outra lesão com o mesmo número: longe desta, não é comparada.
     /// As linhas que o usuário acabou de desenhar valem sempre.
-    private static func isElsewhere(_ before: MeasureOutcome, than now: MeasureOutcome, in viewer: IsiXViewer) -> Bool {
+    private func isElsewhere(_ before: MeasureOutcome, than now: MeasureOutcome, in viewer: IsiXViewer) -> Bool {
         guard before.isKnownMark, now.entry?.kind == .lesion, let old = before.entry?.place, let new = now.entry?.place,
               let geometry = try? viewer.geometry() else { return false }
+        // Com os MPR dos dois exames alinhados, sabe-se onde cada ponto de um está no outro.
+        if let move = planes?.move { return (move.apply(new.center) - old.center).length > 20 }
         let shift = new.center - old.center, x = shift.dot(Vec3(geometry.rowDirection)), y = shift.dot(Vec3(geometry.columnDirection))
         return (x * x + y * y).squareRoot() > 20
     }
