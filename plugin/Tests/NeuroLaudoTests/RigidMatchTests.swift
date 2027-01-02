@@ -25,14 +25,26 @@ final class RigidMatchTests: XCTestCase {
         let current = try XCTUnwrap(axial(still, lesion: true)), prior = try XCTUnwrap(axial(place, gain: 1.7))
         let fit = RigidMatch.fit(from: current, to: prior)
         XCTAssertLessThan(error(fit, place), 1)
-        XCTAssertEqual(fit?.isCertain, true)
+        XCTAssertEqual(fit?.isCertain(), true)
     }
 
     func testAnAxialFitsASagittal() throws {
         let place = moved(Vec3(x: -9, y: 2, z: -4), Vec3(x: -6, y: 10, z: -12))
         let fit = RigidMatch.fit(from: try XCTUnwrap(axial(still)), to: try XCTUnwrap(sagittal(place)))
         XCTAssertLessThan(error(fit, place), 1)
-        XCTAssertEqual(fit?.isCertain, true)
+        XCTAssertEqual(fit?.isCertain(), true)
+    }
+
+    /// Fora do círculo da imagem, alguns tomógrafos preenchem com -2048, bem abaixo do ar. A borda do círculo é igual nos dois exames e não pode
+    /// prender a cabeça.
+    func testTheCircleOfACTDoesNotHoldTheHead() throws {
+        for (degrees, shift) in [(Vec3(x: 3, y: 1, z: -2), Vec3(x: 4, y: -6, z: 9)), (Vec3(x: -2, y: 0, z: 3), Vec3(x: -3, y: 8, z: -4))] {
+            let place = moved(degrees, shift)
+            func scan(_ place: RigidMove) -> CoarseVolume? { HeadPhantom(place: place, isCT: true).volume(.axial()) }
+            let fit = RigidMatch.fit(from: try XCTUnwrap(scan(still)), to: try XCTUnwrap(scan(place)))
+            XCTAssertLessThan(error(fit, place), 1)
+            XCTAssertGreaterThan(fit?.agreement ?? 0, 0.9)
+        }
     }
 
     /// Uma angio-RM é um bloco; a do outro exame pode cobrir a cabeça inteira.
@@ -40,7 +52,7 @@ final class RigidMatchTests: XCTestCase {
         let place = moved(Vec3(x: 6, y: 0, z: 3), Vec3(x: 3, y: 5, z: -18))
         let fit = RigidMatch.fit(from: try XCTUnwrap(axial(still)), to: try XCTUnwrap(axial(place, slices: -60...25)))
         XCTAssertLessThan(error(fit, place), 1.5)
-        XCTAssertEqual(fit?.isCertain, true)
+        XCTAssertEqual(fit?.isCertain(), true)
     }
 
     /// Com o gantry inclinado, cada corte anda no plano da imagem: o passo não é perpendicular a ele.
@@ -58,7 +70,7 @@ final class RigidMatchTests: XCTestCase {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
             noise.values[i] = Float(seed >> 40) / Float(1 << 24) * 600
         }
-        XCTAssertNotEqual(RigidMatch.fit(from: try XCTUnwrap(axial(still)), to: noise)?.isCertain, true)
+        XCTAssertNotEqual(RigidMatch.fit(from: try XCTUnwrap(axial(still)), to: noise)?.isCertain(), true)
     }
 
     /// O pescoço dobra: cada parte foi para um lugar, e um encaixe só não serve para as duas, por mais parecidos que os exames fiquem.
@@ -67,7 +79,14 @@ final class RigidMatchTests: XCTestCase {
         let other = try XCTUnwrap(axial(moved(Vec3(x: 24, y: 0, z: 0), Vec3(x: 12, y: 15, z: 0)))), half = bent.values.count / 2
         bent.values.replaceSubrange(half..., with: other.values[half...])
         let fit = try XCTUnwrap(RigidMatch.fit(from: try XCTUnwrap(axial(still)), to: bent))
-        XCTAssertFalse(fit.isCertain, "confirmado em \(fit.agreement)")
+        XCTAssertFalse(fit.isCertain(), "confirmado em \(fit.agreement)")
+    }
+
+    /// Com contraste em um dos exames e sem ele no outro, cada pedaço da cabeça se parece menos, mesmo no lugar certo: o limite é menor.
+    func testTheLimitBetweenT1WithAndWithoutContrast() {
+        func fit(_ agreement: Double) -> RigidFit { RigidFit(move: still, score: 0.6, agreement: agreement) }
+        XCTAssertEqual([0.52, 0.57, 0.65].map { fit($0).isCertain() }, [false, false, true])
+        XCTAssertEqual([0.52, 0.57, 0.65].map { fit($0).isCertain(isMixed: true) }, [false, true, true])
     }
 
     func testThereAndBack() {
@@ -120,7 +139,7 @@ final class RigidMatchTests: XCTestCase {
     func testATiltedVolumeMatchesTheStraightOne() throws {
         let tilted = try XCTUnwrap(HeadPhantom().volume(.tilted(20))), other = try XCTUnwrap(HeadPhantom(place: PlanesExam.place, gain: 1.4).volume(.axial(-80...130, every: 2.5)))
         let fit = try XCTUnwrap(RigidMatch.fit(from: tilted, to: other))
-        XCTAssertTrue(fit.isCertain)
+        XCTAssertTrue(fit.isCertain())
         for point in [Vec3(x: 60, y: 0, z: 0), Vec3(x: -60, y: 20, z: 30), Vec3(x: 0, y: -80, z: 10), Vec3(x: 0, y: 30, z: -60)] {
             XCTAssertLessThan((fit.move.apply(point) - PlanesExam.place.apply(point)).length, 1.5)
         }

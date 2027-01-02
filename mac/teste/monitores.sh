@@ -1,7 +1,7 @@
 #!/bin/bash
 # Dois monitores, com imagens nos dois: uma etapa de isix.yml. Os servidores do GitHub só têm uma tela; a segunda é virtual (tela.m).
 # Precisa de APP, RATO e RUNNER_TEMP, e dos exames sintéticos rm-encefalo e rm-encefalo-anterior em $RUNNER_TEMP/monitores,
-# rm-lombar-curva em $RUNNER_TEMP/retina e rm-3d e rm-3d-anterior em $RUNNER_TEMP/mpr.
+# rm-lombar-curva em $RUNNER_TEMP/retina e rm-3d, rm-3d-gd e os anteriores deles em $RUNNER_TEMP/mpr.
 aqui="$(cd "$(dirname "$0")" && pwd)"
 RAIZ="${RAIZ:-$(cd "$aqui/../.." && pwd)}"
 BANCO="${BANCO:-$RUNNER_TEMP/banco}"
@@ -258,6 +258,15 @@ sete 16; sleep 4; sete 32; espera "Ax T1 BRAVO"; sete 124 "command down"; sleep 
 conferir "outra sequência nos dois exames: o MPR da que saiu não fica por trás" quantos_mpr 0
 sete 7 "$CO"; sleep 4
 conferir "exame concluído: nenhum MPR dele fica na tela" quantos_mpr 0
+# O anterior só tem o T1 com contraste em 5 mm, e o T1 3D dele é sem contraste e de outro plano: no MPR, é o 3D que entra.
+abrir PL20261229 3; sleep 6
+rato mover "$(na_imagem t2_tirm 41 69)"; sleep 0.5; sete 16; sleep 10; sete 32; sleep 18
+screencapture -x "$RUNNER_TEMP/comum.png" "$SAIDA/12h-mpr-sem-contraste.png" || echo "captura falhou"
+com_o_3d_do_anterior() { rato janelas | grep -q "^MPR: Ax T1 BRAVO.*| camada 0 |" && mpr_lado_a_lado; }
+conferir "U no MPR: entra o T1 3D do anterior, sem contraste e de outro plano, no mesmo ponto" com_o_3d_do_anterior
+sete 32; sleep 7
+conferir "U de novo: só o MPR do exame atual" quantos_mpr 1
+sete 7 "$CO"; sleep 4
 
 fechar_isix; abrir_isix; sleep 2
 abrir PL03261229 6; sleep 3; laudo; sete 14 "$CO"; sleep 2

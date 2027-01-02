@@ -310,6 +310,127 @@ final class PairedPlanesTests: XCTestCase {
         XCTAssertEqual(h.context.stubMPRWindows.count, 2)
     }
 
+    // MARK: sem a mesma sequência em cortes finos no anterior
+
+    /// Dá outro nome a uma série do banco, ou a acrescenta.
+    @MainActor private func rename(_ h: Harness, _ uid: String, _ study: String, _ name: String, _ count: Int) {
+        let database = h.context.stubDatabase
+        let number = database.stubSeries.first { $0.seriesInstanceUID == uid }?.seriesNumber ?? 9
+        database.stubSeries.removeAll { $0.seriesInstanceUID == uid }
+        database.stubSeries.append(IsiXSeries(stubUID: uid, studyUID: study, description: name, modality: "MR", number: number, imageCount: count))
+    }
+
+    private static func agreeing(_ agreement: Double) -> @Sendable (CoarseVolume, CoarseVolume) -> RigidFit? {
+        { _, _ in RigidFit(move: place, score: 0.6, agreement: agreement) }
+    }
+
+    /// Um T1 3D com contraste hoje e sem contraste antes: o MPR dele entra do mesmo jeito, e o aviso diz. O limite é o dessa mistura.
+    @MainActor func testTheT1WithoutContrastAlsoEnters() async throws {
+        for (agreement, series, opens) in [(0.57, "t1_mprage_tra_GD", true), (0.52, "t1_mprage_tra_GD", false), (0.57, "t1_mprage_tra", false)] {
+            let h = try Harness(), (viewer, _) = try openToday(h), isMixed = series.hasSuffix("GD")
+            rename(h, "h-t1", "hoje", series, 72)
+            h.plugin.matchVolumes = Self.agreeing(agreement)
+            XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+            await h.plugin.levelTask?.value
+            XCTAssertEqual(h.desk.requests, [.keep, .pair(today, before), .lock] + (opens ? [.openPlanes(before), .pairPlanes(today, before)] : []), series)
+            XCTAssertEqual(h.plugin.planes != nil, opens, series)
+            let text = try XCTUnwrap(h.presenter.shown.last).text
+            XCTAssertEqual(text.hasPrefix("O exame anterior não tem equivalente a «t1_mprage_tra_GD». "), isMixed, text)
+            XCTAssertTrue(text.contains(opens ? "no mesmo ponto" : "segurança"), text)
+            XCTAssertEqual(text.contains("» (ao que consta, sem contraste) de "), isMixed, text)
+        }
+    }
+
+    /// Um realce só de um dos lados não pode parecer novo nem ter sumido: o aviso diz qual dos dois exames tem contraste.
+    @MainActor func testTheNoticeTellsWhenOnlyThePriorHasContrast() async throws {
+        let h = try Harness(), (viewer, _) = try openToday(h)
+        rename(h, "h-t1", "hoje", "t1_mprage_tra", 72)
+        rename(h, "a-t1", "antes", "Ax T1 BRAVO GD", 84)
+        h.plugin.matchVolumes = Self.agreeing(0.7)
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        await h.plugin.levelTask?.value
+        XCTAssertNotNil(h.plugin.planes)
+        let text = try XCTUnwrap(h.presenter.shown.last).text
+        XCTAssertTrue(text.contains("«Ax T1 BRAVO GD» (com contraste) de "), text)
+    }
+
+    /// O anterior tem o T1 com contraste em 5 mm e, em outro plano, o T1 3D sem contraste: para o MPR, serve o 3D. Se os dois não se encaixam, volta o
+    /// de 5 mm, que se compara corte a corte.
+    @MainActor func testTheThinSeriesEntersInsteadOfTheThickOne() async throws {
+        for opens in [true, false] {
+            let h = try Harness(), (viewer, _) = try openToday(h), thick = SeriesPlace(study: "antes", series: "a-gd")
+            rename(h, "h-t1", "hoje", "t1_mprage_tra_GD", 72)
+            rename(h, "a-t1", "antes", "Sag T1 BRAVO", 84)
+            rename(h, "a-gd", "antes", "Ax T1 GD", 24)
+            h.context.stubDatabase.stubSeriesSlices["a-gd"] = try HeadPhantom(place: Self.place).slices(.axial())
+            PlanesExam.looseOnSwap(h)
+            h.plugin.matchVolumes = Self.agreeing(opens ? 0.7 : 0.3)
+            XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+            await h.plugin.levelTask?.value
+            await h.plugin.levelTask?.value
+            XCTAssertEqual(h.desk.requests, [.keep, .pair(today, before), .lock] + (opens ? [.openPlanes(before), .pairPlanes(today, before)] : [.swap(before, "a-gd"), .lock]))
+            XCTAssertEqual(h.plugin.pairShown?.prior, opens ? before : thick)
+            XCTAssertEqual(h.context.stubViewers.map(\.stubSeries.seriesInstanceUID), ["h-t1", opens ? "a-t1" : "a-gd"])
+            let text = try XCTUnwrap(h.presenter.shown.last).text
+            XCTAssertTrue(text.hasPrefix(opens ? "O exame anterior não tem equivalente a «t1_mprage_tra_GD» em cortes finos. " : "«Ax T1 GD» de "), text)
+            XCTAssertTrue(text.contains(opens ? "no mesmo ponto" : "segurança"), text)
+            // U de novo desfaz o que houver.
+            h.advance(5)
+            XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+            XCTAssertNil(h.plugin.pairShown)
+        }
+    }
+
+    /// Sem nada parecido no mesmo plano, comparava-se outra sequência. Com o MPR na frente, entra o T1 3D que o anterior tem em outro plano.
+    @MainActor func testTheThinSeriesEntersInsteadOfAnotherSequence() async throws {
+        for opens in [true, false] {
+            let h = try Harness(), (viewer, _) = try openToday(h)
+            rename(h, "h-t1", "hoje", "t1_mprage_tra_GD", 72)
+            rename(h, "a-t1", "antes", "Sag T1 BRAVO", 84)
+            h.plugin.matchVolumes = Self.agreeing(opens ? 0.7 : 0.3)
+            XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+            await h.plugin.levelTask?.value
+            XCTAssertEqual(h.desk.requests, [.keep, .pair(today, before), .lock] + (opens ? [.openPlanes(before), .pairPlanes(today, before)] : []))
+            XCTAssertEqual(h.plugin.pairShown?.prior, before)
+        }
+        // Das séries, como sempre: a primeira que os dois exames têm.
+        let h = try Harness(), (viewer, _) = try openToday(h)
+        rename(h, "h-t1", "hoje", "t1_mprage_tra_GD", 72)
+        rename(h, "a-t1", "antes", "Sag T1 BRAVO", 84)
+        h.desk.isReconstructionInFront = false
+        XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+        XCTAssertEqual(h.plugin.pairShown?.prior.series, "a-dwi")
+    }
+
+    /// Com a comparação do T1 de 5 mm já na tela, o MPR do de hoje traz o 3D do anterior; se não der, a de 5 mm volta e vem para a frente.
+    @MainActor func testWithTheThickComparisonOnScreenTheThinSeriesEnters() async throws {
+        for opens in [true, false] {
+            let h = try Harness(), (viewer, mpr) = try openToday(h), thick = SeriesPlace(study: "antes", series: "a-gd")
+            rename(h, "h-t1", "hoje", "t1_mprage_tra_GD", 72)
+            rename(h, "a-t1", "antes", "Sag T1 BRAVO", 84)
+            rename(h, "a-gd", "antes", "Ax T1 GD", 24)
+            h.context.stubDatabase.stubSeriesSlices["a-gd"] = try HeadPhantom(place: Self.place).slices(.axial())
+            PlanesExam.looseOnSwap(h)
+            h.plugin.matchVolumes = Self.agreeing(opens ? 0.7 : 0.3)
+            h.context.stubCloseMPR(mpr)
+            h.desk.isReconstructionInFront = false
+            XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+            await h.plugin.levelTask?.value
+            XCTAssertEqual(h.plugin.pairShown?.prior, thick)
+            h.advance(5)
+            h.desk.requests = []
+            h.context.stubOpenMPR(window(of: viewer, cross: IsiXVector3(x: -35, y: 10, z: 20)))
+            h.desk.isReconstructionInFront = true
+            XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
+            await h.plugin.levelTask?.value
+            await h.plugin.levelTask?.value
+            XCTAssertEqual(h.desk.requests, [.swap(thick, "a-t1"), .lock] + (opens ? [.openPlanes(before), .pairPlanes(today, before)]
+                : [.swap(before, "a-gd"), .pair(today, thick), .lock]))
+            XCTAssertEqual(h.plugin.planes != nil, opens)
+            XCTAssertEqual(h.plugin.pairShown?.prior, opens ? before : thick)
+        }
+    }
+
     /// Um encaixe de que se duvida não move o MPR de ninguém.
     @MainActor func testADoubtfulMatchDoesNotOpenIt() async throws {
         let h = try Harness(), (viewer, _) = try openToday(h)

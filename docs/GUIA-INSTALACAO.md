@@ -267,6 +267,8 @@ estivesse em outra posição naquele dia. Com a comparação das séries já na 
 - **Meça nos dois** e aperte **G**: a frase sai com a comparação.
 - **Y** volta às duas séries, no ponto da cruz, e de novo aos dois MPR. **U** fecha o anterior, e o seu MPR volta ao tamanho de antes.
 - **Outra sequência:** volte às séries (**Y**) e aperte **⌘→**. Os MPR da sequência que saiu fecham; **Y** abre os da que estiver na tela.
+- **Não precisa ser a mesma série.** Se o anterior só tem o T1 3D sem contraste, ou feito em outro plano, é ele que entra. O aviso diz
+  qual dos dois tem contraste, para um realce não parecer novo. Na TC, serve a série fina com qualquer filtro.
 - **Se não dá**, porque o anterior não tem cortes finos ou porque o NeuroLaudo não consegue alinhar os dois com segurança, o aviso diz, e
   entram as séries, no ponto da cruz. No pescoço e na coluna são sempre as séries: ali cada parte se move por si.
 - O alinhamento é o do crânio inteiro. O que mudou de lugar dentro dele (efeito de massa, ventrículos, cirurgia) aparece deslocado.

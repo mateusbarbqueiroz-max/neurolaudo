@@ -1,4 +1,5 @@
 //  NeuroLaudo — de que série sai o MPR quando a apontada tem cortes grossos: a lesão se acha no FLAIR de 5 mm e se vê nos três planos no T1 3D.
+//  E de qual sai o do exame anterior, quando ele não tem a mesma sequência em cortes finos.
 
 enum VolumeChoice {
     /// Sem a espessura no cabeçalho, mais imagens do que isto são cortes finos.
@@ -28,7 +29,31 @@ enum VolumeChoice {
         }.map(\.series)
     }
 
-    private static func isThin(_ s: SeriesInfo) -> Bool {
+    /// Entre estas, as duas cabeças se encaixam bem (`docs/ANALISE-PLANTAO.md`): no T1, com contraste ou sem ele; na TC, com qualquer filtro. Entre
+    /// FLAIR e T2, quase nunca.
+    private static let alike: [Set<SequenceKind>] = [[.t1Contrast, .t1], [.ctBrain, .ctContrast, .ctBone]]
+
+    /// A série de cortes finos do outro exame que serve para pôr os dois MPR lado a lado: a mesma sequência ou, sem ela, a que se encaixa com ela.
+    /// O plano em que foi feita não importa: o MPR mostra os três.
+    static func twin(of current: SeriesInfo, in other: [SeriesInfo]) -> SeriesInfo? {
+        let kind = SeriesClassifier.classify(current), name = SeriesClassifier.normalize(current.description)
+        let near = alike.first { $0.contains(kind) } ?? [], order = [kind] + kinds.filter { $0 != kind && near.contains($0) }
+        let found = other.compactMap { one -> (rank: [Int], series: SeriesInfo)? in
+            guard one.modality.uppercased() == current.modality.uppercased(), isThin(one),
+                  let place = order.firstIndex(of: SeriesClassifier.classify(one)) else { return nil }
+            return ([place, SeriesClassifier.normalize(one.description) == name ? 0 : 1, -one.imageCount, one.seriesNumber ?? .max], one)
+        }
+        return found.min { $0.rank.lexicographicallyPrecedes($1.rank) }?.series
+    }
+
+    /// De duas séries iguais no resto, só a do exame anterior (`true`) ou só a do atual (`false`) tem contraste. `nil`: nisso não diferem.
+    static func hasOnlyPriorContrast(_ current: SequenceKind, _ prior: SequenceKind) -> Bool? {
+        let with: Set<SequenceKind> = [.t1Contrast, .ctContrast]
+        guard with.contains(current) != with.contains(prior), alike.contains(where: { $0.contains(current) && $0.contains(prior) }) else { return nil }
+        return with.contains(prior)
+    }
+
+    static func isThin(_ s: SeriesInfo) -> Bool {
         s.imageCount >= fewImages && (s.header?.sliceThicknessMM.map { $0 <= SlicePlanes.thinMM } ?? (s.imageCount > manyImages))
     }
 }

@@ -9,6 +9,8 @@ struct HeadPhantom {
     /// Só em um dos exames.
     var hasLesion = false
     var gain: Float = 1
+    /// Em unidades Hounsfield, com o ar em -1000 e -2048 fora do círculo do aparelho, que não anda com a cabeça.
+    var isCT = false
 
     /// O sinal em um ponto da cabeça reta. A borda se mistura em 5 mm, como nas células da imagem.
     func value(_ p: Vec3) -> Float {
@@ -70,7 +72,10 @@ struct HeadPhantom {
         for y in 0..<box.size.1 {
             let line = box.origin + box.down * Double(y) + box.step * Double(slice)
             for x in 0..<box.size.0 {
-                pixels.append(value(back.apply(line + box.along * Double(x))) * gain + Float((x * 7 + y * 13 + slice * 5) % 11))
+                let signal = value(back.apply(line + box.along * Double(x))) * gain + Float((x * 7 + y * 13 + slice * 5) % 11)
+                let side = Double(x) - Double(box.size.0 - 1) / 2, height = Double(y) - Double(box.size.1 - 1) / 2
+                let isOutside = (side * side + height * height).squareRoot() > Double(min(box.size.0, box.size.1)) / 2
+                pixels.append(isCT ? (isOutside ? -2048 : signal * 1.7 - 1000) : signal)
             }
         }
         return pixels

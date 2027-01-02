@@ -75,9 +75,11 @@ Horos/OsiriX. Plano aprovado em `docs/PLANO.md`.
   - Em um exame que acaba de abrir, o corte em que o IsiX pôs cada série não é escolha de ninguém (`ArrangedExam.atStart`): as sagitais vão
     para o meio, mesmo que só carreguem depois. O localizador que dá a janela não diz onde se lia (`PlaceKeeper.ignore`).
   - Tecla U com o MPR na frente: `underCross` leva a série de onde ele veio ao corte da cruz; na volta, o MPR fica na frente (`coveredReconstruction`).
-    No crânio, com cortes finos nos dois exames, entra também o MPR do anterior (`joinPlanes`, `Glue/PairedPlanes.swift`): `Core/RigidMatch.swift`
-    encaixa os dois volumes e `Core/PlaneLink.swift` leva cruz, planos, zoom e corte grosso de um ao outro. O limite de concordância (0,6) foi
-    medido em exames reais (`docs/ANALISE-PLANTAO.md`): na dúvida, só as séries. Pescoço e coluna, nunca. Exames sintéticos `rm-3d` e `rm-3d-anterior`.
+    No crânio, com cortes finos nos dois exames, entra também o MPR do anterior (`joinPlanes`, `Glue/PairedPlanes.swift`), da mesma sequência ou da
+    que se encaixa com ela (`VolumeChoice.twin`: T1 com e sem contraste, e o aviso diz qual o tem; TC com qualquer filtro). `Core/RigidMatch.swift`
+    encaixa os dois volumes (na TC, o que está abaixo do ar conta como ar) e `Core/PlaneLink.swift` leva cruz, planos, zoom e corte grosso de um ao
+    outro. O limite de concordância (0,6; 0,55 entre T1 com e sem contraste) foi medido em exames reais (`docs/ANALISE-PLANTAO.md`): na dúvida, só as
+    séries. Pescoço e coluna, nunca. Exames sintéticos `rm-3d`, `rm-3d-gd` e os anteriores deles.
   - Tecla Y (`Glue/PointedPlanes.swift`): MPR com a cruz no ponto do ponteiro (`desk.pointed`); de uma série grossa, sai da melhor fina do exame
     (`Core/VolumeChoice.swift`), que entra atrás da que se lê, sem mudar a arrumação (`opening(behind:)`). As teclas do MPR não vêm do kit:
     `handleReconstructionKey`. O painel fixo, com o MPR na frente, arruma as séries por trás dele (`behindPlanes`). O MPR cuja janela passa a

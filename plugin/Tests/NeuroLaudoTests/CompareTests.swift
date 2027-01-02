@@ -232,7 +232,7 @@ final class CompareTests: XCTestCase {
         XCTAssertTrue(h.context.stubPress("u", viewer: viewer))
         XCTAssertEqual(onScreen(h), ["h-gd", "a-t1"])
         await h.plugin.levelTask?.value
-        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.text).hasPrefix("O exame anterior não tem equivalente a «t1_mprage_sag_GD». Comparando com «Sag T1» de "),
+        XCTAssertTrue(try XCTUnwrap(h.presenter.shown.last?.text).hasPrefix("O exame anterior não tem equivalente a «t1_mprage_sag_GD». Comparando com «Sag T1» (ao que consta, sem contraste) de "),
                       h.presenter.shown.last?.text ?? "")
         // Com o par na tela, a miniatura também traz a parecida.
         h.replace(viewer, series: "h-swi", study: "hoje")

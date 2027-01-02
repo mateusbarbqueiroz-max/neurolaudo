@@ -128,6 +128,11 @@ anos"), e acima de 86 diz "percentis extrapolados acima de 86 anos".
   mesma inclinação e no mesmo tamanho, e o que se faz em um o outro acompanha. O encaixe das duas cabeças foi medido em 99 pares de RM e 4 de
   TC de crânio de pacientes reais do acervo público: nenhum errado passou; na dúvida, entram as séries, e o aviso diz. Nos outros casos, **U**
   compara as séries no ponto da cruz. **U** de novo devolve o MPR. Conferido no IsiX com exames sintéticos, com um e com dois monitores.
+- **MPR do anterior com outra sequência** (02/01/2027): se o anterior só tem o T1 3D sem contraste, ou feito em outro plano, é ele que entra, e o
+  aviso diz qual dos dois tem contraste. Na TC, serve a série fina com qualquer filtro. Medido em 75 pares reais de T1 com e sem contraste: 42
+  lado a lado, todos certos; nos outros, a dúvida fica dita e entram as séries.
+- **Encaixe de duas TC de crânio** (02/01/2027): em aparelhos que preenchem com −2048 o que fica fora do círculo da imagem, o encaixe podia
+  passar com 5 mm de erro. Corrigido e medido de novo em 6 pares reais: 5 certos (até 2,8 mm no pior ponto) e 1 recusado, por dúvida.
 - **Tecla Y** (02/01/2027): MPR com a cruz no ponto em que está o ponteiro. De uma série de cortes grossos, abre o do T1 3D do exame. **Y** de novo
   volta às séries, no ponto da cruz; com a comparação na tela, abre os MPR dos dois exames. As letras do NeuroLaudo passaram a valer também
   dentro do MPR, sem **⌃⌥**, e ele fica ao lado do painel fixo. Conferido no IsiX, com o laudo na frente e sem ele, com as imagens em um e nos

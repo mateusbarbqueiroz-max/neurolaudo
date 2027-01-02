@@ -106,6 +106,7 @@ import XCTest
                 window.stubIsLost = true
                 exams[window.id] = place.study
             }
+            viewer.stubSlices = h.context.stubDatabase.stubSeriesSlices[series] ?? []
             h.replace(viewer, series: series, study: place.study)
             return true
         }

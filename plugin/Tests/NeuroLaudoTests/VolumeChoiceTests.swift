@@ -73,4 +73,42 @@ final class VolumeChoiceTests: XCTestCase {
         XCTAssertEqual(names(flair, [series("T1 3D", mm: nil, count: 160), series("T1", mm: nil, count: 24), series("localizer", mm: 2, count: 90),
                                      series("TOF MIP", mm: 1, count: 90), series("perfusion", mm: 2, count: 900)]), ["T1 3D"])
     }
+
+    // MARK: a do outro exame
+
+    private func twin(_ current: SeriesInfo, _ prior: [SeriesInfo]) -> String? { VolumeChoice.twin(of: current, in: prior)?.description }
+
+    /// O MPR mostra os três planos: o anterior em cortes finos serve, seja qual for o plano em que foi feito, e o de 5 mm do mesmo plano, não.
+    func testTheTwinIsThinInAnyPlane() {
+        let today = series("t1_mprage_tra_GD", mm: 1, count: 176, is3D: true), thick = series("Ax T1 GD", mm: 5, count: 24, frame: "2")
+        let sagittal = series("Sag T1 BRAVO GD", mm: 1, count: 170, frame: "2", is3D: true), plain = series("Ax T1 BRAVO", mm: 1, count: 200, frame: "2", is3D: true)
+        XCTAssertEqual(twin(today, [thick, plain, sagittal]), "Sag T1 BRAVO GD")
+        XCTAssertNil(twin(today, [thick]))
+    }
+
+    /// Sem a mesma sequência, o T1 sem contraste no lugar do com contraste, e o contrário. As outras não se encaixam com segurança.
+    func testAT1ServesForTheOther() {
+        let plain = series("t1_mprage_sag", mm: 1, count: 176, is3D: true), contrast = series("t1_mprage_sag_GD", mm: 1, count: 176, is3D: true)
+        let flair = series("Sag T2 FLAIR CUBE", mm: 1.2, count: 160, is3D: true), t2 = series("Sag T2 CUBE", mm: 1, count: 170, is3D: true)
+        XCTAssertEqual(twin(contrast, [flair, t2, plain]), "t1_mprage_sag")
+        XCTAssertEqual(twin(plain, [flair, t2, contrast]), "t1_mprage_sag_GD")
+        XCTAssertNil(twin(contrast, [flair, t2]))
+        XCTAssertNil(twin(flair, [t2, plain]))
+        XCTAssertEqual(twin(flair, [t2, plain, series("Ax FLAIR 3D", mm: 1, count: 150, is3D: true)]), "Ax FLAIR 3D")
+    }
+
+    /// Na TC, o osso é o mesmo com contraste ou sem ele, com um filtro ou com o outro.
+    func testWhichSideHasContrast() {
+        let cases: [(SequenceKind, SequenceKind, Bool?)] = [(.t1, .t1Contrast, true), (.t1Contrast, .t1, false), (.ctContrast, .ctBrain, false), (.ctBone, .ctContrast, true),
+                                                            (.t1, .t1, nil), (.t1Contrast, .t1Contrast, nil), (.flair, .t1Contrast, nil), (.ctBrain, .ctBone, nil)]
+        for (now, before, expected) in cases { XCTAssertEqual(VolumeChoice.hasOnlyPriorContrast(now, before), expected, "\(now) \(before)") }
+    }
+
+    func testOnCTTheTwinMayHaveAnotherFilter() {
+        let soft = series("CRANIO 1.0 H31s", mm: 1, count: 160, modality: "CT", kernel: "H31s"), bone = series("CRANIO 0.6 H60s OSSO", mm: 0.6, count: 260, modality: "CT", kernel: "H60s")
+        let thick = series("CRANIO 5.0 H31s", mm: 5, count: 32, modality: "CT", kernel: "H31s")
+        XCTAssertEqual(twin(soft, [thick, bone]), "CRANIO 0.6 H60s OSSO")
+        XCTAssertEqual(twin(soft, [thick, bone, soft]), "CRANIO 1.0 H31s")
+        XCTAssertNil(twin(soft, [series("t1_mprage_sag", mm: 1, count: 176, is3D: true)]))
+    }
 }
